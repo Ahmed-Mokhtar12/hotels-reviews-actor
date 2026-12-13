@@ -1,0 +1,200 @@
+# Hotel Reviews Scraper – Agoda, Booking.com, Trip.com, Hostelworld
+
+Get hotel reviews from **Agoda, Booking.com (as published on Agoda), Trip.com and Hostelworld in one normalized dataset**: same fields for every channel, every rating on a /10 scale with the original kept, plus a free summary row for each hotel. Built by **DigitLab**.
+
+## What does it do?
+
+You give it hotels as URLs, channel IDs or plain hotel names. It collects the public reviews from each supported channel and writes them all to one dataset with the same columns, so you can compare channels without writing a separate parser for each site.
+
+| Channel | How it is read | Status |
+|---|---|---|
+| Agoda | Agoda public review pages | Supported |
+| Booking.com | Booking.com reviews as published on Agoda's hotel pages | Supported for hotels listed on Agoda |
+| Trip.com | Ctrip's public review feed (same review pool as Trip.com) | Supported |
+| Hostelworld | Hostelworld public review pages | Supported |
+| TripAdvisor, Expedia / Hotels.com, Booking.com direct, HolidayCheck, Google | – | Not supported yet (Google is planned) |
+
+**Booking.com note:** Agoda displays Booking.com guest reviews on many of its hotel pages. This Actor reads those reviews from Agoda. It does not scrape booking.com itself, so hotels that are not listed on Agoda get no Booking.com reviews. Each row records this as `source: "booking"`, `via: "agoda"`.
+
+## Features
+
+- **One schema for every channel.** It always includes `rating10` (0–10), and also keeps the original `rating` and `ratingScale`.
+- **Three row types** marked by `rowType`:
+  - `review`: one per review, and the only charged row.
+  - `hotelSummary`: free. One per hotel per source, with review count, average rating, match confidence and a `partial` flag.
+  - `error`: free. Explains why a hotel or channel produced nothing.
+- **Hotel name matching.** Hotel names are looked up through Agoda search and get a `matchConfidence` score. If the match is weak, the Actor does not guess: it skips the hotel and writes a free error row.
+- **Incremental runs** with `onlyNew`. The Actor remembers the last reviews it saw for each hotel and source, so scheduled runs return (and charge for) only new reviews.
+- **Filters:** `sinceDate`, `maxReviewsPerHotel`, `language`.
+- **Privacy switch:** `includeReviewerNames` is on by default. Set it to `false` to blank out reviewer names.
+- **Hotel replies:** management responses are included with their dates when the channel publishes them.
+
+## Use cases
+
+- **Revenue and reputation managers:** watch every channel's reviews in one feed.
+- **Competitor benchmarking:** compare average /10 scores and review volume across a competitive set.
+- **Sentiment analysis:** send clean `text`, `positives` and `negatives` fields to an LLM or NLP pipeline.
+- **Review response tracking:** see which reviews have a `hotelReply` and how quickly replies come.
+- **OTA comparison:** see how the same hotel scores on Agoda, Booking.com, Trip.com and Hostelworld.
+
+## How it works
+
+1. Each `hotels` entry is resolved to a channel and hotel ID. Names are matched via Agoda search.
+2. For each requested channel, reviews are fetched newest first over plain HTTP, using only public pages and feeds with no login.
+3. Fetching stops when it reaches `maxReviewsPerHotel`, a review older than `sinceDate`, or (with `onlyNew`) a review it has already seen.
+4. Rows are normalized and pushed to the dataset. Each hotel then gets a summary row.
+
+## Input
+
+| Field | Type | Description |
+|---|---|---|
+| `hotels` | array | Hotel URLs, `channel:id` strings (e.g. `agoda:123456`), or hotel names |
+| `channels` | array | `agoda`, `booking`, `tripcom`, `hostelworld`. Leave empty to use every channel the hotel supports |
+| `maxReviewsPerHotel` | integer | Cap on reviews per hotel per source |
+| `sinceDate` | string | Only reviews on or after this date (YYYY-MM-DD) |
+| `onlyNew` | boolean | Return only reviews not seen in earlier runs |
+| `resetState` | boolean | Forget the remembered reviews and start fresh |
+| `includeReviewerNames` | boolean | Default `true`. Set `false` to output `reviewerName: null` |
+| `language` | string | Preferred review language where the channel supports it |
+
+```json
+{
+  "hotels": [
+    "https://www.agoda.com/hotel-example-dubai/hotel/dubai-ae.html",
+    "hostelworld:12345",
+    "Atlantis The Palm Dubai"
+  ],
+  "channels": ["agoda", "booking", "tripcom", "hostelworld"],
+  "maxReviewsPerHotel": 500,
+  "sinceDate": "2026-01-01",
+  "onlyNew": false,
+  "includeReviewerNames": true,
+  "language": "en"
+}
+```
+
+## Output
+
+Results are in the dataset, which has two ready-made views: **Reviews** and **Hotel summaries**. You can download it as JSON, CSV, Excel, XML or HTML.
+
+**Review row**
+
+```json
+{
+  "rowType": "review",
+  "source": "booking",
+  "via": "agoda",
+  "hotelId": "1234567",
+  "hotelName": "Example Marina Hotel",
+  "hotelUrl": "https://www.agoda.com/example-marina-hotel/hotel/dubai-ae.html",
+  "reviewId": "889900112",
+  "reviewUrl": null,
+  "rating": 9,
+  "ratingScale": 10,
+  "rating10": 9,
+  "title": "Great location, friendly staff",
+  "text": "Room was spotless and the breakfast had lots of choice. Check-in took a while.",
+  "textTranslated": null,
+  "positives": "Location, staff, breakfast",
+  "negatives": "Slow check-in",
+  "language": "en",
+  "reviewDate": "2026-11-28T00:00:00.000Z",
+  "stayDate": "2026-11-01T00:00:00.000Z",
+  "travelerType": "Family with young children",
+  "roomType": "Deluxe King Room",
+  "reviewerName": "Mohammed",
+  "reviewerCountry": "Saudi Arabia",
+  "hotelReply": "Thank you for your stay, we hope to welcome you back soon.",
+  "hotelReplyDate": "2026-11-30T00:00:00.000Z",
+  "subRatings": { "cleanliness": 9.4, "location": 9.6, "staff": 9.2, "valueForMoney": 8.5 },
+  "helpfulVotes": null,
+  "scrapedAt": "2026-12-13T09:15:02.311Z"
+}
+```
+
+**Hotel summary row (free)**
+
+```json
+{
+  "rowType": "hotelSummary",
+  "source": "agoda",
+  "via": "agoda",
+  "hotelId": "1234567",
+  "hotelName": "Example Marina Hotel",
+  "hotelUrl": "https://www.agoda.com/example-marina-hotel/hotel/dubai-ae.html",
+  "input": "Example Marina Hotel Dubai",
+  "matchedHotelName": "Example Marina Hotel",
+  "matchConfidence": 0.93,
+  "totalReviewsOnChannel": 4812,
+  "avgRating10": 8.7,
+  "reviewsReturned": 500,
+  "newestReviewDate": "2026-12-11T00:00:00.000Z",
+  "partial": false,
+  "partialReason": null,
+  "scrapedAt": "2026-12-13T09:15:40.020Z"
+}
+```
+
+**Error row (free)**
+
+```json
+{
+  "rowType": "error",
+  "source": null,
+  "input": "Grand Hotel",
+  "hotelId": null,
+  "errorCode": "LOW_MATCH_CONFIDENCE",
+  "message": "Hotel name matched with low confidence; add a city or use a URL.",
+  "supported": true,
+  "scrapedAt": "2026-12-13T09:15:03.100Z"
+}
+```
+
+## Pricing
+
+**Pay per event: $1.50 per 1,000 reviews.** You pay only for `review` rows. Summary and error rows are free, and the Actor stops once it reaches the maximum charge you set for the run.
+
+| Reviews | Price |
+|---|---|
+| 1,000 | $1.50 |
+| 10,000 | $15.00 |
+| 100,000 | $150.00 |
+
+With `onlyNew` turned on, a daily monitoring run for a hotel that gets 5 new reviews a day costs less than $0.01.
+
+## Integrations
+
+- **API:** start runs and read datasets through the Apify API or the JS/Python clients.
+- **Make, Zapier, n8n:** use the Apify apps or nodes to send new reviews to Sheets, Slack, a CRM or a BI tool.
+- **Schedules and webhooks:** run on a schedule with `onlyNew: true` and get a webhook when each run finishes.
+
+## FAQ
+
+**Is it legal to scrape hotel reviews?**
+The Actor collects only publicly visible reviews. It never logs in and never gets past paywalls. Check that your use complies with the channels' terms and the laws that apply to you.
+
+**What about GDPR and personal data?**
+Reviewer names and countries can count as personal data under GDPR (the EU General Data Protection Regulation) and similar laws. You are responsible for having a lawful basis to process them. If you do not need names, set `includeReviewerNames: false`.
+
+**Why are TripAdvisor, Expedia or Google missing?**
+Each channel ships only once it can be collected reliably from public data without logins or anti-bot workarounds. Google is next on the roadmap.
+
+**What does `partial: true` mean?**
+Some review pages for that hotel could not be fetched, for example because the channel temporarily blocked or rate-limited requests. The reviews that were fetched are correct, but the list may be incomplete. `partialReason` explains why.
+
+**How do I monitor reviews on a schedule?**
+Create a schedule with `onlyNew: true`. Each run returns only reviews that are new since the last run, for each hotel and source. To re-fetch everything, run once with `resetState: true`.
+
+**Why did a hotel name return an error row?**
+The search match was not confident enough. To avoid returning reviews for the wrong hotel, the Actor skips it. Add the city to the name, or pass the hotel URL instead.
+
+## Limitations
+
+- Booking.com reviews are available only for hotels listed on Agoda.
+- Each channel controls how many reviews it exposes and which fields it publishes, so some fields can be `null`.
+- `language` filtering and translations depend on what each channel provides.
+- Hotel name matching uses Agoda search, so hotels that are not on Agoda need a URL or a `channel:id` string.
+
+## Disclaimer
+
+This Actor is an independent tool. It is not affiliated with, endorsed by, or sponsored by Agoda, Booking.com, Trip.com, Ctrip or Hostelworld. Brand names are used only to describe compatibility.

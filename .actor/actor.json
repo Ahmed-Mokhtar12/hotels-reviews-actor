@@ -1,0 +1,11 @@
+{
+  "actorSpecification": 1,
+  "name": "hotels-reviews-scraper",
+  "title": "Hotel Reviews Scraper – Agoda, Booking.com, Trip.com, Hostelworld",
+  "description": "Scrape hotel reviews from Agoda, Booking.com (as published on Agoda), Trip.com and Hostelworld into one normalized dataset with ratings on a /10 scale.",
+  "version": "0.1",
+  "buildTag": "latest",
+  "input": "./input_schema.json",
+  "storages": { "dataset": "./dataset_schema.json" },
+  "dockerfile": "../Dockerfile"
+}

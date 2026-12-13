@@ -1,0 +1,31 @@
+{
+  "title": "Hotel Reviews Scraper input",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "hotels": {
+      "title": "Hotels",
+      "type": "array",
+      "editor": "stringList",
+      "description": "One hotel per line: an Agoda, Booking.com, Trip.com or Hostelworld hotel URL, a channel:id value (agoda:239394, tripcom:984964, hostelworld:319464), or a hotel name with city (matched via Agoda search).",
+      "prefill": ["https://www.trip.com/hotels/dubai-hotel-detail-984964/atlantis-the-palm-dubai/"]
+    },
+    "channels": {
+      "title": "Channels",
+      "type": "array",
+      "editor": "select",
+      "description": "Which review sources to collect. Booking.com reviews are read as published on Agoda.",
+      "items": { "type": "string", "enum": ["agoda", "booking", "tripcom", "hostelworld"], "enumTitles": ["Agoda", "Booking.com (via Agoda)", "Trip.com", "Hostelworld"] },
+      "default": ["agoda", "booking", "tripcom", "hostelworld"]
+    },
+    "maxReviewsPerHotel": { "title": "Max reviews per hotel", "type": "integer", "description": "Upper limit of review rows per hotel input (Agoda inputs share it between Agoda and Booking.com).", "minimum": 1, "default": 100, "prefill": 20 },
+    "sinceDate": { "title": "Only reviews since", "type": "string", "editor": "datepicker", "description": "Skip reviews older than this date (YYYY-MM-DD)." },
+    "onlyNew": { "title": "Only new reviews (incremental)", "type": "boolean", "description": "Remember reviews already returned per hotel and return only new ones on the next run. Ideal for schedules.", "default": false },
+    "resetState": { "title": "Reset remembered reviews", "type": "boolean", "description": "Forget what onlyNew remembered and start fresh.", "default": false },
+    "includeReviewerNames": { "title": "Include reviewer names", "type": "boolean", "description": "Reviewer display names are personal data. Turn off to leave them empty. You are responsible for lawful use.", "default": true },
+    "language": { "title": "Language (optional)", "type": "string", "editor": "textfield", "description": "Preferred review language code where the channel supports it, e.g. en." },
+    "maxConcurrency": { "title": "Hotels in parallel", "type": "integer", "description": "How many hotels to process at once (1–5).", "minimum": 1, "maximum": 5, "default": 3 },
+    "useDatacenterProxy": { "title": "Use Apify datacenter proxy for re-asks", "type": "boolean", "description": "Agoda sometimes returns empty pages; re-asks may use the Apify datacenter proxy (never residential).", "default": true }
+  },
+  "required": ["hotels"]
+}

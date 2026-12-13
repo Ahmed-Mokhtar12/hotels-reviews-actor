@@ -1,0 +1,58 @@
+// Turn one input string into a target: { channel, hotelId, input, hotelUrl?, hotelName?, matchedHotelName?, matchConfidence? }
+import * as agoda from './channels/agoda.js';
+import * as tripcom from './channels/tripcom.js';
+import * as hostelworld from './channels/hostelworld.js';
+
+export const CHANNELS = { agoda, tripcom, hostelworld };
+const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\b(the|hotel|hotels|and|by|a|an|resort|apartments?)\b/g, ' ').replace(/\s+/g, ' ').trim();
+export function similarity(a, b) {
+    const A = new Set(norm(a).split(' ').filter(Boolean)); const B = new Set(norm(b).split(' ').filter(Boolean));
+    if (!A.size || !B.size) return 0;
+    let inter = 0; for (const t of A) if (B.has(t)) inter++;
+    return Math.round((2 * inter / (A.size + B.size)) * 100) / 100;
+}
+export const MIN_CONFIDENCE = 0.6;
+
+export class InputError extends Error { constructor(code, msg, supported = true) { super(msg); this.code = code; this.supported = supported; } }
+
+const UNSUPPORTED = [
+    [/tripadvisor\./i, 'TripAdvisor'], [/expedia\.|hotels\.com/i, 'Expedia/Hotels.com'], [/holidaycheck\./i, 'HolidayCheck'],
+    [/google\.[a-z.]+\/(travel|maps)|goo\.gl\/maps|maps\.app\.goo\.gl/i, 'Google'], [/airbnb\./i, 'Airbnb'], [/yelp\./i, 'Yelp'],
+];
+
+function bookingSlugName(u) {
+    const m = u.pathname.match(/\/hotel\/[a-z]{2}\/([^/.]+)/i);
+    return m ? m[1].replace(/-/g, ' ') : null;
+}
+
+async function byName(name, http, input, extra = {}) {
+    const hits = await agoda.searchAgoda(name, http);
+    if (!hits.length) throw new InputError('HOTEL_NOT_FOUND', `No Agoda match for "${name}"`);
+    const scored = hits.map((h) => ({ ...h, score: similarity(name, `${h.name}`) })).sort((a, b) => b.score - a.score);
+    const best = scored[0];
+    if (best.score < MIN_CONFIDENCE) throw new InputError('LOW_MATCH_CONFIDENCE', `Best match "${best.name}" (${best.city || ''}) confidence ${best.score} < ${MIN_CONFIDENCE}. Use an Agoda URL or agoda:<id> instead.`);
+    return { channel: 'agoda', hotelId: best.hotelId, input, hotelName: best.name, matchedHotelName: best.name, matchConfidence: best.score, ...extra };
+}
+
+export async function resolveInput(raw, http) {
+    const input = String(raw || '').trim();
+    if (!input) throw new InputError('EMPTY_INPUT', 'Empty hotel entry');
+    for (const [re, name] of UNSUPPORTED) if (re.test(input)) throw new InputError('CHANNEL_NOT_SUPPORTED', `${name} is not supported yet`, false);
+    for (const mod of Object.values(CHANNELS)) {
+        const t = mod.parseTarget(input);
+        if (t) return { ...t, input, hotelUrl: t.extra?.url || (/^https?:/i.test(input) ? input : null), hotelName: t.extra?.hotelName || null };
+    }
+    let u = null; try { if (/^https?:\/\//i.test(input)) u = new URL(input); } catch { /* not url */ }
+    if (u && /(^|\.)agoda\.com$/i.test(u.hostname)) {
+        const hid = await agoda.resolveAgodaUrl(input, http);
+        if (!hid) throw new InputError('HOTEL_ID_NOT_FOUND', 'Could not read the hotel id from this Agoda page');
+        return { channel: 'agoda', hotelId: String(hid), input, hotelUrl: input };
+    }
+    if (u && /(^|\.)booking\.com$/i.test(u.hostname)) {
+        const name = bookingSlugName(u);
+        if (!name) throw new InputError('BAD_URL', 'Booking.com URL must be a hotel page (booking.com/hotel/<cc>/<name>.html)');
+        return byName(name, http, input, { bookingUrl: input });
+    }
+    if (u) throw new InputError('CHANNEL_NOT_SUPPORTED', `${u.hostname} is not supported yet`, false);
+    return byName(input, http, input);
+}

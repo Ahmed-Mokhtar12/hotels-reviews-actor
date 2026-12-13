@@ -1,0 +1,16 @@
+# Changelog
+
+## 0.1.0 – 2026-12-13
+
+Initial release.
+
+- Channels: Agoda; Booking.com (as published on Agoda); Trip.com (read via Ctrip's public review feed); Hostelworld.
+- One normalized row schema across channels, with `rating10` (0–10) plus the original `rating` / `ratingScale`.
+- `rowType` field: `review` (charged), `hotelSummary` (free), `error` (free).
+- Input accepts hotel URLs, `channel:id` strings, or hotel names (matched via Agoda search with `matchConfidence`; low-confidence matches return a free error row).
+- Filters: `channels`, `maxReviewsPerHotel`, `sinceDate`, `language`.
+- Incremental runs with `onlyNew` (state kept per hotel and source in a named key-value store) and `resetState`.
+- `includeReviewerNames` (default `true`) to omit reviewer names.
+- `partial` / `partialReason` on summary rows when review pages could not be fetched.
+- Dataset views: Reviews and Hotel summaries.
+- Pay per event: $1.50 per 1,000 reviews; respects the run's maximum charge.

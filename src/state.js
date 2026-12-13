@@ -1,0 +1,18 @@
+// onlyNew state: named KV store, key per channel+hotel. Keeps last N review ids + newest date per source.
+import { Actor } from 'apify';
+const STORE = 'hotels-reviews-state';
+const KEEP = 400;
+let store;
+const keyOf = (channel, hotelId) => `${channel}-${hotelId}`.replace(/[^a-zA-Z0-9!\-_.'()]/g, '_').slice(0, 250);
+export async function openState() { store = await Actor.openKeyValueStore(STORE); return store; }
+export async function loadState(channel, hotelId) {
+    const v = await store.getValue(keyOf(channel, hotelId));
+    return { ids: new Set(v?.ids || []), newest: v?.newest || {} };
+}
+export async function saveState(channel, hotelId, prev, newRows) {
+    const ids = [...newRows.map((r) => r.reviewId), ...prev.ids].slice(0, KEEP);
+    const newest = { ...prev.newest };
+    for (const r of newRows) if (r.reviewDate && (!newest[r.source] || r.reviewDate > newest[r.source])) newest[r.source] = r.reviewDate;
+    await store.setValue(keyOf(channel, hotelId), { ids, newest, updatedAt: new Date().toISOString() });
+}
+export async function resetState() { const s = await Actor.openKeyValueStore(STORE); await s.drop(); store = await Actor.openKeyValueStore(STORE); }
