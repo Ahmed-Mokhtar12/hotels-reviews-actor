@@ -1,0 +1,64 @@
+// Normalized row schema (frozen v1). Do not add required fields without updating CONTRACT.md.
+export const ROW_TYPES = { REVIEW: 'review', SUMMARY: 'hotelSummary', ERROR: 'error' };
+
+const num = (v) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
+export function toTen(value, scaleMax) {
+    const v = num(value); const m = num(scaleMax);
+    if (v === null || !m) return null;
+    return Math.round((v / m) * 10 * 100) / 100;
+}
+const iso = (d) => {
+    if (!d) return null;
+    const t = new Date(typeof d === 'string' && /^\d{4}-\d{2}-\d{2} \d/.test(d) ? d.replace(' ', 'T') + 'Z' : d);
+    return Number.isNaN(t.getTime()) ? null : t.toISOString();
+};
+const str = (s) => (s === null || s === undefined ? null : (String(s).trim() || null));
+
+export function makeReview(f, { includeReviewerNames = true } = {}) {
+    return {
+        rowType: ROW_TYPES.REVIEW,
+        source: f.source,                    // 'agoda' | 'booking' | 'tripcom' | 'hostelworld'
+        via: f.via || f.source,              // where it was read: e.g. booking via 'agoda', tripcom via 'ctrip'
+        hotelId: String(f.hotelId),          // id on the channel we read
+        hotelName: str(f.hotelName),
+        hotelUrl: str(f.hotelUrl),
+        reviewId: String(f.reviewId),
+        reviewUrl: str(f.reviewUrl),
+        rating: num(f.rating),
+        ratingScale: num(f.ratingScale),
+        rating10: toTen(f.rating, f.ratingScale),
+        title: str(f.title),
+        text: str(f.text),
+        textTranslated: str(f.textTranslated),
+        positives: str(f.positives),
+        negatives: str(f.negatives),
+        language: str(f.language),
+        reviewDate: iso(f.reviewDate),
+        stayDate: iso(f.stayDate),
+        travelerType: str(f.travelerType),
+        roomType: str(f.roomType),
+        reviewerName: includeReviewerNames ? str(f.reviewerName) : null,
+        reviewerCountry: str(f.reviewerCountry),
+        hotelReply: str(f.hotelReply),
+        hotelReplyDate: iso(f.hotelReplyDate),
+        subRatings: f.subRatings || null,    // { cleanliness: 9.2, ... } on /10 where possible
+        helpfulVotes: num(f.helpfulVotes),
+        scrapedAt: new Date().toISOString(),
+    };
+}
+
+export function makeSummary(f) {
+    return {
+        rowType: ROW_TYPES.SUMMARY, source: f.source, via: f.via || f.source, hotelId: String(f.hotelId),
+        hotelName: str(f.hotelName), hotelUrl: str(f.hotelUrl), input: f.input,
+        matchedHotelName: str(f.matchedHotelName), matchConfidence: num(f.matchConfidence),
+        totalReviewsOnChannel: num(f.totalReviews), avgRating10: num(f.avgRating10),
+        reviewsReturned: f.reviewsReturned || 0, newestReviewDate: iso(f.newestReviewDate),
+        partial: !!f.partial, partialReason: str(f.partialReason), scrapedAt: new Date().toISOString(),
+    };
+}
+
+export function makeError(f) {
+    return { rowType: ROW_TYPES.ERROR, source: f.source || null, input: f.input, hotelId: f.hotelId ? String(f.hotelId) : null,
+        errorCode: f.code, message: f.message, supported: f.supported !== false, scrapedAt: new Date().toISOString() };
+}
