@@ -14,6 +14,7 @@ const maxReviews = Number(input.maxReviewsPerHotel) > 0 ? Number(input.maxReview
 const sinceDate = input.sinceDate ? new Date(input.sinceDate) : null;
 const onlyNew = !!input.onlyNew;
 const includeReviewerNames = input.includeReviewerNames !== false;
+const GRACE_MS = 3 * 24 * 3600 * 1000;
 const concurrency = Math.min(Math.max(Number(input.maxConcurrency) || 3, 1), 5);
 
 if (!hotels.length) { log.error('Input "hotels" is empty. Add hotel URLs, channel:id values or hotel names.'); await Actor.exit({ exitCode: 1 }); }
@@ -52,12 +53,17 @@ async function processHotel(raw) {
         await Actor.pushData(makeError({ input: raw, source: 'booking', code: 'CHANNEL_DISABLED', message: 'Booking.com URL given but "booking" is not selected in channels' }));
         return;
     }
-    const opts = { maxReviews, sinceDate, includeReviewerNames, knownIds: state?.ids || new Set(), providers: providersFor, language: input.language || null, agodaWarmup: input.agodaWarmup };
+    const newestVals = state ? Object.values(state.newest || {}).map((d) => Date.parse(d)).filter(Boolean) : [];
+    const stopAtDate = newestVals.length ? new Date(Math.min(...newestVals) - GRACE_MS) : null;
+    const opts = { maxReviews, sinceDate, stopAtDate, includeReviewerNames, knownIds: state?.ids || new Set(), providers: providersFor, language: input.language || null, agodaWarmup: input.agodaWarmup };
     const got = []; const perSource = {};
     try {
         for await (const row of mod.fetchReviews(target, opts, ctx)) {
             if (stop) break;
             if (state && state.ids.has(row.reviewId)) continue;
+            // onlyNew = newer than the newest review returned last time for this source (3-day grace for late-published reviews)
+            const last = state?.newest?.[row.source];
+            if (last && row.reviewDate && Date.parse(row.reviewDate) < Date.parse(last) - GRACE_MS) continue;
             if (got.some((r) => r.reviewId === row.reviewId)) continue;
             if (target.bookingUrl && row.source === 'booking') row.hotelUrl = row.hotelUrl || target.bookingUrl;
             await pushReview(row);
