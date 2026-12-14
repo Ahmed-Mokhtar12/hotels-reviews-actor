@@ -11,7 +11,7 @@ const API_HEADERS = { origin: 'https://hotels.ctrip.com', referer: 'https://hote
 // orderBy 2 is believed to be "newest" on hotels.ctrip.com but was NOT verified (sandbox blocked m.ctrip.com).
 // The paging logic detects at runtime whether pages come newest-first and only stops early when they do.
 export const DEFAULT_ORDER_BY = 1;
-export const DEFAULT_PAGE_SIZE = 10; // verified; larger sizes unverified
+export const DEFAULT_PAGE_SIZE = 50; // verified live 14 Dec (50 ok)
 const MAX_PAGES = 2000;
 const CN_OFFSET_MS = 8 * 3600 * 1000;
 
@@ -61,11 +61,11 @@ export function parseTarget(input) {
     return null;
 }
 
-export function buildBody(hotelId, pageIndex, { pageSize = DEFAULT_PAGE_SIZE, orderBy = DEFAULT_ORDER_BY, locale = 'zh-CN' } = {}) {
+export function buildBody(hotelId, pageIndex, { pageSize = DEFAULT_PAGE_SIZE, orderBy = DEFAULT_ORDER_BY, locale = 'en-US' } = {}) {
     return {
         hotelId: Number(hotelId), pageIndex, pageSize, repeatComment: 1, needStaticInfo: false,
         functionOptions: ['integratedTopComment'], orderBy,
-        head: { platform: 'PC', cver: '0', bu: 'HBU', group: 'ctrip', locale, timezone: '8', currency: 'CNY', pageId: '102003', isSSR: false },
+        head: { platform: 'PC', cver: '0', bu: 'HBU', group: 'ctrip', locale, timezone: '8', currency: 'USD', pageId: '102003', isSSR: false },
     };
 }
 
@@ -160,7 +160,7 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
     const cutoff = cutoffOf(opts);
     const pageSize = opts.pageSize || DEFAULT_PAGE_SIZE;
     const orderBy = opts.orderBy ?? DEFAULT_ORDER_BY;
-    const locale = opts.ctripLocale || 'zh-CN';
+    const locale = opts.ctripLocale || 'en-US';
     const t = { ...target, hotelName: target.hotelName || titleFromSlug(target.extra?.slug) };
     ctx.hotelMeta = { hotelName: t.hotelName, totalReviews: null, avgRating10: null, url: hotelUrlFor(t) };
     if (maxReviews <= 0) return;

@@ -13,13 +13,25 @@ export async function createHttp({ useDatacenterProxy = false, minDelayMs = 400 
         try { proxyConfig = await Actor.createProxyConfiguration({ groups: ['AUTO'] }); } catch { proxyConfig = null; }
     }
     let last = 0; let session = 0;
+    const jar = new Map(); // host -> Map(name -> value); plain cookie handling like any HTTP client
+    const cookieHeader = (host) => { const m = jar.get(host); return m && m.size ? [...m].map(([k, v]) => `${k}=${v}`).join('; ') : null; };
+    const storeCookies = (host, res) => {
+        const list = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
+        if (!list.length) return;
+        const m = jar.get(host) || new Map();
+        for (const c of list) { const [kv] = c.split(';'); const i = kv.indexOf('='); if (i > 0) m.set(kv.slice(0, i).trim(), kv.slice(i + 1).trim()); }
+        jar.set(host, m);
+    };
     async function request(url, { method = 'GET', headers = {}, json, body, rotate = false, timeoutMs = 30000 } = {}) {
         const wait = last + minDelayMs - Date.now(); if (wait > 0) await sleep(wait); last = Date.now();
         let dispatcher;
         if (rotate && proxyConfig) dispatcher = new ProxyAgent(await proxyConfig.newUrl(`s${++session}`));
+        const host = new URL(url).hostname;
+        const ck = cookieHeader(host);
         const res = await fetch(url, { method, dispatcher, signal: AbortSignal.timeout(timeoutMs),
-            headers: { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9', ...(json ? { 'content-type': 'application/json' } : {}), ...headers },
+            headers: { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9', ...(json ? { 'content-type': 'application/json' } : {}), ...(ck ? { cookie: ck } : {}), ...headers },
             body: json ? JSON.stringify(json) : body });
+        storeCookies(host, res);
         const text = await res.text();
         if (BLOCK_STATUS.has(res.status) || (res.status === 202 && text.length < 8000)) throw new BlockedError(`${new URL(url).host} returned ${res.status}`, res.status);
         if (res.status >= 400) throw new Error(`${new URL(url).host} HTTP ${res.status}: ${text.slice(0, 200)}`);

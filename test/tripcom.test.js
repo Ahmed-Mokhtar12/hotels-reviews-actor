@@ -56,7 +56,7 @@ test('fetchReviews: request shape, paging, maxReviews, meta', async () => {
     const http = mockHttp((url, o, n) => pageResp(n === 1 ? list : list.map((c) => ({ ...c, id: c.id + n * 1e10 })), 25));
     const ctx = { http };
     const t = ch.parseTarget('https://www.trip.com/hotels/dubai-hotel-detail-984964/atlantis-the-palm-dubai/');
-    const rows = await collect(ch.fetchReviews(t, { maxReviews: 15 }, ctx));
+    const rows = await collect(ch.fetchReviews(t, { maxReviews: 15, pageSize: 10 }, ctx));
     assert.equal(rows.length, 15);
     assert.equal(http.calls.length, 2);
     const c0 = http.calls[0];
@@ -72,7 +72,7 @@ test('fetchReviews: request shape, paging, maxReviews, meta', async () => {
 test('fetchReviews: stops at total pages and on empty list', async () => {
     const list = fixture.data.commentList;
     const http = mockHttp((url, o, n) => pageResp(n <= 2 ? list.map((c) => ({ ...c, id: c.id + n })) : [], 100));
-    const rows = await collect(ch.fetchReviews({ channel: 'tripcom', hotelId: '1', extra: {} }, {}, { http }));
+    const rows = await collect(ch.fetchReviews({ channel: 'tripcom', hotelId: '1', extra: {} }, { pageSize: 10 }, { http }));
     assert.equal(rows.length, 20); assert.equal(http.calls.length, 3);
 });
 

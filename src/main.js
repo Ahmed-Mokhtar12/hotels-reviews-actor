@@ -47,7 +47,12 @@ async function processHotel(raw) {
     }
     const state = onlyNew ? await loadState(target.channel, target.hotelId) : null;
     const ctx = { http, log, partial: false, partialReason: null, hotelMeta: null };
-    const opts = { maxReviews, sinceDate, includeReviewerNames, knownIds: state?.ids || new Set(), providers, language: input.language || null };
+    const providersFor = target.bookingUrl ? providers.filter((p) => p === 'booking') : providers;
+    if (target.bookingUrl && !providersFor.length) {
+        await Actor.pushData(makeError({ input: raw, source: 'booking', code: 'CHANNEL_DISABLED', message: 'Booking.com URL given but "booking" is not selected in channels' }));
+        return;
+    }
+    const opts = { maxReviews, sinceDate, includeReviewerNames, knownIds: state?.ids || new Set(), providers: providersFor, language: input.language || null, agodaWarmup: input.agodaWarmup };
     const got = []; const perSource = {};
     try {
         for await (const row of mod.fetchReviews(target, opts, ctx)) {
@@ -65,9 +70,14 @@ async function processHotel(raw) {
             message: blocked ? `${target.channel} blocked this request (${e.status}). Not supported right now; no retry.` : e.message }));
         if (got.length) { ctx.partial = true; ctx.partialReason = ctx.partialReason || 'fetch_failed_midway'; } else return;
     }
+    if (target.bookingUrl && !got.length && !ctx.partial) {
+        await Actor.pushData(makeError({ input: raw, source: 'booking', hotelId: target.hotelId, code: 'NO_BOOKING_REVIEWS_ON_AGODA',
+            message: `Matched "${target.matchedHotelName}" on Agoda, but Agoda shows no Booking.com reviews for it. Booking.com direct is not supported yet.` }));
+        return;
+    }
     if (state && got.length) await saveState(target.channel, target.hotelId, state, got);
     const m = ctx.hotelMeta || {};
-    const sources = target.channel === 'agoda' ? providers : [target.channel];
+    const sources = target.channel === 'agoda' ? providersFor : [target.channel];
     for (const src of sources) {
         const rows = got.filter((r) => r.source === src);
         await Actor.pushData(makeSummary({ source: src, via: rows[0]?.via || (src === 'booking' ? 'agoda' : src === 'tripcom' ? 'ctrip' : src), hotelId: target.hotelId,
@@ -77,7 +87,7 @@ async function processHotel(raw) {
             reviewsReturned: rows.length, newestReviewDate: rows.map((r) => r.reviewDate).filter(Boolean).sort().pop(),
             partial: ctx.partial, partialReason: ctx.partialReason }));
     }
-    log.info(`${raw}: ${got.length} reviews ${JSON.stringify(perSource)}${ctx.partial ? ` (partial: ${ctx.partialReason})` : ''}`);
+    log.info(`${raw}: ${got.length} reviews ${JSON.stringify(perSource)}${ctx.stats ? ` calls=${ctx.stats.calls} empty=${ctx.stats.empty}` : ''}${ctx.partial ? ` (partial: ${ctx.partialReason})` : ''}`);
 }
 
 const queue = [...hotels];

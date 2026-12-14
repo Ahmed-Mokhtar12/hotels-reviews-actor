@@ -106,29 +106,6 @@ test('field mapping for Agoda and Booking.com rows', () => {
     assert.equal(agoda.mapComment(de, { hotelId: '1', includeReviewerNames: true }).language, 'de');
 });
 
-test('request body: isReviewPage false, pageSize 50, newest sort, per provider', async () => {
-    const ctx = mockCtx((b) => providerPage(b.providerIds[0]));
-    await collect(agoda.fetchReviews({ hotelId: '239394' }, { maxReviews: 10, providers: ['booking'] }, ctx));
-    const b = ctx.calls[0].json;
-    assert.equal(ctx.calls[0].method, 'POST');
-    assert.equal(ctx.calls[0].headers.origin, 'https://www.agoda.com');
-    assert.equal(b.isReviewPage, false); assert.equal(b.pageSize, 50); assert.equal(b.sorting, 1);
-    assert.equal(b.hotelId, 239394); assert.deepEqual(b.providerIds, [3038]); assert.equal(b.providerId, 3038);
-});
-
-test('maxReviews split across providers, both sources yielded, hotelMeta set', async () => {
-    const ctx = mockCtx((b) => providerPage(b.providerIds[0]));
-    const rows = await collect(agoda.fetchReviews({ hotelId: '239394' }, { maxReviews: 30 }, ctx));
-    assert.equal(rows.length, 30);
-    assert.equal(rows.filter((r) => r.source === 'agoda').length, 15);
-    assert.equal(rows.filter((r) => r.source === 'booking').length, 15);
-    assert.equal(new Set(rows.map((r) => r.reviewId)).size, 30);
-    assert.equal(ctx.hotelMeta.totalReviews, 827 + 2594);
-    assert.equal(ctx.hotelMeta.url, 'https://www.agoda.com/two-seasons-hotel-apartments/reviews/dubai-ae.html');
-    assert.equal(rows[0].hotelUrl, ctx.hotelMeta.url);
-    assert.ok(!ctx.partial);
-});
-
 test('pages until page*50 >= total, dedupes repeated ids', async () => {
     // provider 332 total 120 -> pages 1,2,3; page 3 repeats page 1 ids partly
     const own = OWN.comments;
@@ -137,32 +114,6 @@ test('pages until page*50 >= total, dedupes repeated ids', async () => {
     const rows = await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'] }, ctx));
     assert.deepEqual(ctx.calls.map((c) => c.json.page), [1, 2, 3]);
     assert.equal(rows.length, 100); // page 3 all duplicates
-});
-
-test('empty-200 re-ask: rotates on retries and recovers', async () => {
-    let n = 0;
-    const ctx = mockCtx((b) => { n++; return n <= 2 ? empty(OWN) : OWN; });
-    const rows = await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'] }, ctx));
-    assert.equal(rows.length, 50);
-    assert.deepEqual(ctx.calls.map((c) => c.rotate), [false, true, true, false]); // 3 tries page 1, then page 2 (52 total) first try
-    assert.ok(!ctx.partial);
-});
-
-test('empty-200 persistent: max 4 extra tries then partial, no infinite loop', async () => {
-    const ctx = mockCtx((b) => (b.page === 1 ? OWN : empty(OWN))); // total 52 -> page 2 expected but always empty
-    const rows = await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'] }, ctx));
-    assert.equal(rows.length, 50);
-    const p2 = ctx.calls.filter((c) => c.json.page === 2);
-    assert.equal(p2.length, 5);
-    assert.deepEqual(p2.map((c) => c.rotate), [false, true, true, true, true]);
-    assert.equal(ctx.partial, true);
-    assert.equal(ctx.partialReason, 'agoda_empty_pages');
-});
-
-test('empty page with total 0 ends without retries or partial', async () => {
-    const ctx = mockCtx(() => ({ ...empty(OWN), providerList: [{ id: 332, totalIndex: 0 }] }));
-    const rows = await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'] }, ctx));
-    assert.equal(rows.length, 0); assert.equal(ctx.calls.length, 1); assert.ok(!ctx.partial);
 });
 
 test('knownIds stops the provider', async () => {
@@ -184,17 +135,53 @@ test('sinceDate filters older reviews and stops paging when a page is all older'
     assert.ok(ctx.calls.length <= 3);
 });
 
-test('falls back to mixed providerIds [] when per-provider filter is ignored', async () => {
-    const ctx = mockCtx((b) => (b.providerIds.length && b.providerIds[0] === 3038 ? providerPage(332) : POOL));
-    const rows = await collect(agoda.fetchReviews({ hotelId: '239394' }, { providers: ['booking'], maxReviews: 20 }, ctx));
-    assert.equal(rows.length, 20);
-    assert.ok(rows.every((r) => r.source === 'booking'));
-    assert.deepEqual(ctx.calls[1].json.providerIds, []);
-    assert.equal(ctx.calls[1].rotate, false);
-});
-
 test('includeReviewerNames false nulls names', async () => {
     const ctx = mockCtx(() => OWN);
     const rows = await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'], maxReviews: 5, includeReviewerNames: false }, ctx));
     assert.ok(rows.every((r) => r.reviewerName === null));
+});
+
+test('mixed paging: one request per page, both providers split maxReviews, hotelMeta set', async () => {
+    const ctx = mockCtx((body) => { assert.equal(body.isReviewPage, false); assert.equal(body.pageSize, 50); assert.deepEqual(body.providerIds, []); return structuredClone(POOL); });
+    const rows = await collect(agoda.fetchReviews({ hotelId: '239394' }, { maxReviews: 60 }, ctx));
+    assert.equal(rows.length, 60);
+    assert.equal(rows.filter((r) => r.source === 'agoda').length, 30);
+    assert.equal(rows.filter((r) => r.source === 'booking').length, 30);
+    assert.ok(rows.filter((r) => r.source === 'booking').every((r) => r.via === 'agoda'));
+    assert.equal(ctx.calls.length, 1);
+    assert.equal(ctx.hotelMeta.totals[3038], 2594);
+});
+
+test('booking only: providers filter yields only booking rows', async () => {
+    const ctx = mockCtx(() => structuredClone(POOL));
+    const rows = await collect(agoda.fetchReviews({ hotelId: '239394' }, { maxReviews: 20, providers: ['booking'] }, ctx));
+    assert.equal(rows.length, 20);
+    assert.ok(rows.every((r) => r.source === 'booking'));
+});
+
+test('empty-200 re-ask: recovers, last tries rotate proxy', async () => {
+    const ctx = mockCtx((b, n) => (n < 7 ? empty(POOL) : structuredClone(POOL)));
+    const rows = await collect(agoda.fetchReviews({ hotelId: '239394' }, { maxReviews: 10 }, ctx));
+    assert.equal(rows.length, 10);
+    assert.equal(ctx.calls[0].rotate, false);
+    assert.equal(ctx.calls[6].rotate, true);
+    assert.equal(ctx.partial, undefined);
+});
+
+test('empty-200 persistent: stops after MAX_TRIES and marks partial (page 2)', async () => {
+    const ctx = mockCtx((b) => (b.page === 1 ? structuredClone(POOL) : empty(POOL)));
+    const rows = await collect(agoda.fetchReviews({ hotelId: '239394' }, { maxReviews: 500 }, ctx));
+    assert.equal(rows.length, 100);
+    assert.equal(ctx.calls.length, 1 + agoda.MAX_TRIES);
+    assert.equal(ctx.partial, true);
+    assert.equal(ctx.partialReason, 'agoda_empty_pages');
+});
+
+test('network error counts as an attempt; BlockedError propagates', async () => {
+    let n = 0;
+    const ctx = mockCtx(() => { n++; if (n === 1) throw new Error('fetch failed'); return structuredClone(POOL); });
+    const rows = await collect(agoda.fetchReviews({ hotelId: '1' }, { maxReviews: 5 }, ctx));
+    assert.equal(rows.length, 5);
+    const ctx2 = mockCtx(() => { const e = new Error('blocked'); e.name = 'BlockedError'; throw e; });
+    await assert.rejects(collect(agoda.fetchReviews({ hotelId: '1' }, { maxReviews: 5 }, ctx2)), /blocked/);
 });

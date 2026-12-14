@@ -70,6 +70,8 @@ const pick = (o, ...keys) => { for (const k of keys) if (o && o[k] !== undefined
 function isPropertyItem(it) {
     const t = String(pick(it, 'ResultType', 'resultType', 'SearchType', 'searchType', 'ObjectType', 'objectType', 'Type', 'type') ?? '').toLowerCase();
     if (/hotel|property|accommodation/.test(t)) return true;
+    if (Number(pick(it, 'ObjectTypeId', 'objectTypeId')) === 32) return true;
+    if (/property/i.test(String(it?.DisplayNames?.CategoryName || ''))) return true;
     if (/city|area|region|country|landmark|airport|poi/.test(t)) return false;
     if (pick(it, 'HotelId', 'hotelId', 'PropertyId', 'propertyId') !== undefined) return true;
     const pt = Number(pick(it, 'PageTypeId', 'pageTypeId'));
@@ -162,28 +164,30 @@ export function mapComment(c, { hotelId, hotelUrl, hotelName, includeReviewerNam
  * Fetch one page for one provider with bounded re-ask on empty-200.
  * Returns { comments (only of this provider), data, empty:boolean, total }.
  */
-async function fetchPage(ctx, hotelId, page, providerId, state, knownTotal) {
+export const MAX_TRIES = 8;              // total attempts per page on empty-200 (not a block); last 4 via datacenter proxy
+
+/** Fetch one mixed page (Agoda returns ~50 per provider per page regardless of providerIds). */
+async function fetchMixedPage(ctx, hotelId, page, stats) {
     const sleep = ctx.sleep || realSleep;
-    let data = null; let comments = [];
-    for (let attempt = 1; attempt <= 1 + MAX_EXTRA_TRIES; attempt++) {
-        if (attempt > 1) await sleep(2000 + Math.floor(Math.random() * 3000));
-        const res = await ctx.http.request(REVIEWS_URL, {
-            method: 'POST', headers: API_HEADERS, json: buildBody(hotelId, page, providerId, state.mixed), rotate: attempt > 1,
-        });
+    let data = null;
+    for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
+        if (attempt > 1) await sleep(1500 + Math.floor(Math.random() * 2000));
+        let res;
+        try {
+            res = await ctx.http.request(REVIEWS_URL, {
+                method: 'POST', headers: API_HEADERS, json: buildBody(hotelId, page, PROVIDERS.agoda.providerId, true),
+                rotate: attempt > MAX_TRIES - MAX_EXTRA_TRIES,
+            });
+        } catch (e) {
+            if (e?.name === 'BlockedError') throw e; // never retry a block
+            if (stats) { stats.calls++; stats.netErrors = (stats.netErrors || 0) + 1; }
+            continue; // transient network error counts as one attempt
+        }
+        if (stats) stats.calls++;
         data = res?.data || null;
         const raw = Array.isArray(data?.comments) ? data.comments : [];
-        comments = raw.filter((c) => Number(c.providerId) === providerId);
-        if (comments.length) return { comments, data, empty: false };
-        // Per-provider request answered with other providers only -> server ignores providerIds; switch to mixed mode.
-        if (!state.mixed && raw.length && raw.every((c) => Number(c.providerId) !== providerId)) {
-            state.mixed = true;
-            ctx.log?.info?.(`agoda: providerIds filter ignored for ${providerId}, falling back to mixed paging`);
-            attempt--; // a mode switch is not a re-ask
-            continue;
-        }
-        const total = totalFor(data, providerId) ?? knownTotal;
-        if (total !== null && total !== undefined && (page - 1) * PAGE_SIZE >= total) return { comments: [], data, empty: false, end: true };
-        ctx.log?.debug?.(`agoda: empty page ${page} provider ${providerId} (try ${attempt})`);
+        if (raw.length) return { comments: raw, data, empty: false };
+        if (stats) stats.empty++;
     }
     return { comments: [], data, empty: true };
 }
@@ -195,59 +199,63 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
     const cutoffs = [opts.sinceDate, opts.stopAtDate].map(toDate).filter(Boolean);
     const cutoff = cutoffs.length ? new Date(Math.max(...cutoffs.map((d) => d.getTime()))) : null;
     const knownIds = opts.knownIds instanceof Set ? opts.knownIds : new Set(opts.knownIds || []);
-    const wanted = (opts.providers && opts.providers.length ? opts.providers : ['agoda', 'booking'])
-        .map((p) => PROVIDERS[String(p).toLowerCase()]).filter(Boolean);
-    const providers = [...new Set(wanted)];
+    const providers = [...new Set((opts.providers && opts.providers.length ? opts.providers : ['agoda', 'booking'])
+        .map((p) => PROVIDERS[String(p).toLowerCase()]).filter(Boolean))];
+    if (!providers.length) return;
 
     const seen = new Set();
-    const state = { mixed: false };
     const meta = { hotelName: null, totalReviews: null, avgRating10: null, url: target.extra?.url || null, totals: {} };
     ctx.hotelMeta = meta;
-    let hotelUrl = meta.url;
+    const stats = { calls: 0, empty: 0 };
+    ctx.stats = stats;
+    if (opts.agodaWarmup === true) {
+        // Normal page visit first (sets regular site cookies), like a browser opening the hotel's review page.
+        try { await ctx.http.request(meta.url || `${BASE}/`, { headers: { accept: 'text/html' } }); } catch { /* ignore */ }
+    }
+    // per-provider quota: split max evenly, unused quota flows to the other provider at the end
+    const st = new Map(providers.map((p) => [p.providerId, { done: false, got: 0 }]));
+    const quota = max === Infinity ? Infinity : Math.ceil(max / providers.length);
     let emitted = 0;
 
-    for (let pi = 0; pi < providers.length; pi++) {
-        if (emitted >= max) break;
-        const prov = providers[pi];
-        const quota = max === Infinity ? Infinity : Math.ceil((max - emitted) / (providers.length - pi));
-        let got = 0; let total = null;
-
-        for (let page = 1; ; page++) {
-            const r = await fetchPage(ctx, hotelId, page, prov.providerId, state, total);
-            const data = r.data || {};
-            if (data.reviewPageUrl && !meta.url) { meta.url = `${BASE}${data.reviewPageUrl}`; hotelUrl = meta.url; }
-            if (!hotelUrl) hotelUrl = meta.url;
-            if (Array.isArray(data.providerList)) {
-                for (const p of data.providerList) meta.totals[p.id] = Number(p.totalIndex) || 0;
-                meta.totalReviews = providers.reduce((s, p) => s + (meta.totals[p.providerId] || 0), 0);
+    for (let page = 1; ; page++) {
+        const active = providers.filter((p) => !st.get(p.providerId).done);
+        if (!active.length || emitted >= max) break;
+        const r = await fetchMixedPage(ctx, hotelId, page, stats);
+        const data = r.data || {};
+        if (data.reviewPageUrl && !meta.url) meta.url = `${BASE}${data.reviewPageUrl}`;
+        if (Array.isArray(data.providerList) && data.providerList.length) {
+            for (const p of data.providerList) meta.totals[p.id] = Number(p.totalIndex) || 0;
+            meta.totalReviews = providers.reduce((s, p) => s + (meta.totals[p.providerId] || 0), 0);
+        }
+        if (r.empty) {
+            const remaining = active.filter((p) => { const t = meta.totals[p.providerId]; return t === undefined || (page - 1) * PAGE_SIZE < t; });
+            if (remaining.length && Object.keys(meta.totals).length) {
+                ctx.partial = true; ctx.partialReason = 'agoda_empty_pages';
+                ctx.log?.warning?.(`agoda ${hotelId}: page ${page} empty after ${MAX_TRIES} tries; marking partial`);
+            } else if (remaining.length && page === 1) {
+                ctx.partial = true; ctx.partialReason = 'agoda_no_response';
             }
-            const t = totalFor(data, prov.providerId);
-            if (t !== null) total = t;
-            if (r.end) break;
-            if (r.empty) {
-                if (total === 0 || (total !== null && (page - 1) * PAGE_SIZE >= total)) break;
-                ctx.partial = true;
-                ctx.partialReason = 'agoda_empty_pages';
-                ctx.log?.warning?.(`agoda: page ${page} provider ${prov.providerId} still empty after ${MAX_EXTRA_TRIES} re-asks; marking partial`);
-                break;
-            }
-
-            let stop = false; let allOld = true;
-            for (const c of r.comments) {
-                const row = mapComment(c, { hotelId, hotelUrl, hotelName: meta.hotelName, includeReviewerNames });
+            break;
+        }
+        for (const prov of active) {
+            const s = st.get(prov.providerId);
+            const cs = r.comments.filter((c) => Number(c.providerId) === prov.providerId);
+            let allOld = cs.length > 0;
+            for (const c of cs) {
+                const row = mapComment(c, { hotelId, hotelUrl: meta.url, hotelName: meta.hotelName, includeReviewerNames });
                 if (seen.has(row.reviewId)) continue;
                 seen.add(row.reviewId);
-                if (knownIds.has(row.reviewId)) { stop = true; continue; }
+                if (knownIds.has(row.reviewId)) { s.done = true; continue; }
                 const d = toDate(row.reviewDate);
-                if (cutoff && d && d < cutoff) continue; // order is "mostly" newest-first; skip, decide at page end
+                if (cutoff && d && d < cutoff) continue;
                 allOld = false;
-                yield row;
-                emitted++; got++;
-                if (got >= quota || emitted >= max) { stop = true; break; }
+                if (s.done) continue;
+                yield row; emitted++; s.got++;
+                const myQuota = providers.every((p) => p === prov || st.get(p.providerId).done) ? max - (emitted - s.got) : quota;
+                if (s.got >= myQuota || emitted >= max) { s.done = true; break; }
             }
-            if (stop) break;
-            if (cutoff && allOld) break;
-            if (total === null ? r.comments.length < PAGE_SIZE : page * PAGE_SIZE >= total) break;
+            const t = meta.totals[prov.providerId];
+            if ((cutoff && allOld) || cs.length < PAGE_SIZE || (t !== undefined && page * PAGE_SIZE >= t)) s.done = true;
         }
     }
 }
