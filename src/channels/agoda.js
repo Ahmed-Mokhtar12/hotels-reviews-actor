@@ -230,12 +230,11 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
         if (r.empty) {
             const remaining = active.filter((p) => { const t = meta.totals[p.providerId]; return t === undefined || (page - 1) * PAGE_SIZE < t; });
             if (!remaining.length) break;
-            if (page === 1 && !Object.keys(meta.totals).length) { ctx.partial = true; ctx.partialReason = 'agoda_no_response'; break; }
             // Some pages stay empty on Agoda's side (seen on the same page across runs): skip it, keep going.
             missing.push(page); deadStreak++;
             ctx.partial = true; ctx.partialReason = `agoda_pages_missing:${missing.join(',')}`;
             ctx.log?.warning?.(`agoda ${hotelId}: page ${page} empty after ${MAX_TRIES} tries; skipping`);
-            if (deadStreak >= 2) break;
+            if (deadStreak >= 2) { if (!emitted && page === 2) ctx.partialReason = 'agoda_no_response'; break; }
             continue;
         }
         deadStreak = 0;
