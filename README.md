@@ -52,7 +52,7 @@ You give it hotels as URLs, channel IDs or plain hotel names. It collects the pu
 | `channels` | array | `agoda`, `booking`, `tripcom`, `hostelworld`. Leave empty to use every channel the hotel supports |
 | `maxReviewsPerHotel` | integer | Cap on reviews per hotel per source |
 | `sinceDate` | string | Only reviews on or after this date (YYYY-MM-DD) |
-| `onlyNew` | boolean | Return only reviews not seen in earlier runs |
+| `onlyNew` | boolean | Return only reviews newer than the last run (per hotel and source), never duplicates |
 | `resetState` | boolean | Forget the remembered reviews and start fresh |
 | `includeReviewerNames` | boolean | Default `true`. Set `false` to output `reviewerName: null` |
 | `language` | string | Preferred review language where the channel supports it |
@@ -180,13 +180,27 @@ Reviewer names and countries can count as personal data under GDPR (the EU Gener
 Each channel ships only once it can be collected reliably from public data without logins or anti-bot workarounds. Google is next on the roadmap.
 
 **What does `partial: true` mean?**
-Some review pages for that hotel could not be fetched, for example because the channel temporarily blocked or rate-limited requests. The reviews that were fetched are correct, but the list may be incomplete. `partialReason` explains why.
+Some review pages for that hotel could not be fetched. Agoda sometimes returns an empty page for a page that should have reviews; the Actor re-asks politely a few times, then skips that page and continues. `partialReason` lists the missing pages (for example `agoda_pages_missing:10,12`). The reviews that were fetched are correct; run again later (with `onlyNew`) to fill gaps.
 
 **How do I monitor reviews on a schedule?**
 Create a schedule with `onlyNew: true`. Each run returns only reviews that are new since the last run, for each hotel and source. To re-fetch everything, run once with `resetState: true`.
 
 **Why did a hotel name return an error row?**
 The search match was not confident enough. To avoid returning reviews for the wrong hotel, the Actor skips it. Add the city to the name, or pass the hotel URL instead.
+
+**Which error codes can I get?** (error rows are free)
+
+| errorCode | Meaning |
+|---|---|
+| `CHANNEL_NOT_SUPPORTED` | The site is not supported yet (TripAdvisor, Expedia/Hotels.com, Google, HolidayCheck, Airbnb…) |
+| `HOTEL_NOT_FOUND` | A hotel name gave no Agoda match |
+| `LOW_MATCH_CONFIDENCE` | The best Agoda match was not close enough to your name; use an Agoda URL or `agoda:<id>` |
+| `NO_BOOKING_REVIEWS_ON_AGODA` | Booking.com URL matched a hotel on Agoda, but Agoda shows no Booking.com reviews for it |
+| `HOTEL_NOT_FOUND_OR_INACTIVE` | The channel says the property does not exist or is inactive |
+| `BLOCKED` | The channel refused the request; not retried |
+| `CHANNEL_DISABLED` | The hotel's channel is not selected in `channels` |
+
+**How do I get the best hotel match from a name?** Add the city ("Marina Bay Sands Singapore"). Brand suffixes can lower the match score ("Bellagio" is listed as "Bellagio by MGM"); for exact results paste the Agoda, Trip.com or Hostelworld URL.
 
 ## Limitations
 
