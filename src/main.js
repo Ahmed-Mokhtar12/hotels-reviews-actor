@@ -19,7 +19,7 @@ const concurrency = Math.min(Math.max(Number(input.maxConcurrency) || 3, 1), 5);
 if (!hotels.length) { log.error('Input "hotels" is empty. Add hotel URLs, channel:id values or hotel names.'); await Actor.exit({ exitCode: 1 }); }
 if (input.resetState) await resetState();
 await openState();
-const http = await createHttp({ useDatacenterProxy: input.useDatacenterProxy !== false, minDelayMs: 350 });
+const http = await createHttp({ useDatacenterProxy: input.useDatacenterProxy !== false, minDelayMs: 350, hostDelays: { 'www.agoda.com': Number(input.agodaDelayMs) || 1500 } });
 
 let stop = false; let charged = 0;
 async function pushReview(row) {

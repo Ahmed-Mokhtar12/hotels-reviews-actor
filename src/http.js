@@ -7,12 +7,13 @@ export const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 
 const BLOCK_STATUS = new Set([401, 403, 405, 429, 430, 503]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function createHttp({ useDatacenterProxy = false, minDelayMs = 400 } = {}) {
+export async function createHttp({ useDatacenterProxy = false, minDelayMs = 400, hostDelays = {} } = {}) {
     let proxyConfig = null;
     if (useDatacenterProxy) {
         try { proxyConfig = await Actor.createProxyConfiguration({ groups: ['AUTO'] }); } catch { proxyConfig = null; }
     }
-    let last = 0; let session = 0;
+    let last = 0; let session = 0; // eslint-disable-line no-unused-vars
+    const hostNext = new Map();
     const jar = new Map(); // host -> Map(name -> value); plain cookie handling like any HTTP client
     const cookieHeader = (host) => { const m = jar.get(host); return m && m.size ? [...m].map(([k, v]) => `${k}=${v}`).join('; ') : null; };
     const storeCookies = (host, res) => {
@@ -23,7 +24,13 @@ export async function createHttp({ useDatacenterProxy = false, minDelayMs = 400 
         jar.set(host, m);
     };
     async function request(url, { method = 'GET', headers = {}, json, body, rotate = false, timeoutMs = 30000 } = {}) {
-        const wait = last + minDelayMs - Date.now(); if (wait > 0) await sleep(wait); last = Date.now();
+        const h = new URL(url).hostname;
+        // Per-host pacing shared by all parallel hotels (polite: one request per interval per host).
+        const gap = hostDelays[h] ?? minDelayMs;
+        const slot = Math.max(Date.now(), (hostNext.get(h) || 0));
+        hostNext.set(h, slot + gap);
+        if (slot > Date.now()) await sleep(slot - Date.now());
+        last = Date.now();
         let dispatcher;
         if (rotate && proxyConfig) dispatcher = new ProxyAgent(await proxyConfig.newUrl(`s${++session}`));
         const host = new URL(url).hostname;

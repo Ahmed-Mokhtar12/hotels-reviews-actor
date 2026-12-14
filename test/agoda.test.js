@@ -168,13 +168,14 @@ test('empty-200 re-ask: recovers, last tries rotate proxy', async () => {
     assert.equal(ctx.partial, undefined);
 });
 
-test('empty-200 persistent: stops after MAX_TRIES and marks partial (page 2)', async () => {
-    const ctx = mockCtx((b) => (b.page === 1 ? structuredClone(POOL) : empty(POOL)));
-    const rows = await collect(agoda.fetchReviews({ hotelId: '239394' }, { maxReviews: 500 }, ctx));
-    assert.equal(rows.length, 100);
-    assert.equal(ctx.calls.length, 1 + agoda.MAX_TRIES);
+test('empty-200 persistent: skips a dead page, continues, stops after 2 dead pages in a row', async () => {
+    const pageData = (p) => { const d = structuredClone(POOL); d.comments = d.comments.map((c) => ({ ...c, hotelReviewId: c.hotelReviewId * 100 + p })); return d; };
+    const ctx = mockCtx((b) => ([2, 4, 5].includes(b.page) ? empty(POOL) : pageData(b.page)));
+    const rows = await collect(agoda.fetchReviews({ hotelId: '239394' }, { maxReviews: 1000 }, ctx));
+    assert.equal(rows.length, 200); // pages 1 and 3
+    assert.equal(ctx.calls.length, 2 + 3 * agoda.MAX_TRIES);
     assert.equal(ctx.partial, true);
-    assert.equal(ctx.partialReason, 'agoda_empty_pages');
+    assert.equal(ctx.partialReason, 'agoda_pages_missing:2,4,5');
 });
 
 test('network error counts as an attempt; BlockedError propagates', async () => {

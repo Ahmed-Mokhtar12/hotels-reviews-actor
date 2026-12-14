@@ -171,7 +171,7 @@ async function fetchMixedPage(ctx, hotelId, page, stats) {
     const sleep = ctx.sleep || realSleep;
     let data = null;
     for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
-        if (attempt > 1) await sleep(1500 + Math.floor(Math.random() * 2000));
+        if (attempt > 1) await sleep(Math.min(1500 * 1.5 ** (attempt - 2), 12000) + Math.floor(Math.random() * 1500)); // backoff 1.5s→12s
         let res;
         try {
             res = await ctx.http.request(REVIEWS_URL, {
@@ -215,7 +215,7 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
     // per-provider quota: split max evenly, unused quota flows to the other provider at the end
     const st = new Map(providers.map((p) => [p.providerId, { done: false, got: 0 }]));
     const quota = max === Infinity ? Infinity : Math.ceil(max / providers.length);
-    let emitted = 0;
+    let emitted = 0; const missing = []; let deadStreak = 0;
 
     for (let page = 1; ; page++) {
         const active = providers.filter((p) => !st.get(p.providerId).done);
@@ -229,14 +229,16 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
         }
         if (r.empty) {
             const remaining = active.filter((p) => { const t = meta.totals[p.providerId]; return t === undefined || (page - 1) * PAGE_SIZE < t; });
-            if (remaining.length && Object.keys(meta.totals).length) {
-                ctx.partial = true; ctx.partialReason = 'agoda_empty_pages';
-                ctx.log?.warning?.(`agoda ${hotelId}: page ${page} empty after ${MAX_TRIES} tries; marking partial`);
-            } else if (remaining.length && page === 1) {
-                ctx.partial = true; ctx.partialReason = 'agoda_no_response';
-            }
-            break;
+            if (!remaining.length) break;
+            if (page === 1 && !Object.keys(meta.totals).length) { ctx.partial = true; ctx.partialReason = 'agoda_no_response'; break; }
+            // Some pages stay empty on Agoda's side (seen on the same page across runs): skip it, keep going.
+            missing.push(page); deadStreak++;
+            ctx.partial = true; ctx.partialReason = `agoda_pages_missing:${missing.join(',')}`;
+            ctx.log?.warning?.(`agoda ${hotelId}: page ${page} empty after ${MAX_TRIES} tries; skipping`);
+            if (deadStreak >= 2) break;
+            continue;
         }
+        deadStreak = 0;
         for (const prov of active) {
             const s = st.get(prov.providerId);
             const cs = r.comments.filter((c) => Number(c.providerId) === prov.providerId);
