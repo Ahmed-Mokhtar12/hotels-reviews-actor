@@ -15,4 +15,9 @@ export async function saveState(channel, hotelId, prev, newRows) {
     for (const r of newRows) if (r.reviewDate && (!newest[r.source] || r.reviewDate > newest[r.source])) newest[r.source] = r.reviewDate;
     await store.setValue(keyOf(channel, hotelId), { ids, newest, updatedAt: new Date().toISOString() });
 }
-export async function resetState() { const s = await Actor.openKeyValueStore(STORE); await s.drop(); store = await Actor.openKeyValueStore(STORE); }
+export async function resetState() {
+    const s = await Actor.openKeyValueStore(STORE);
+    const keys = []; await s.forEachKey(async (k) => { keys.push(k); });
+    for (const k of keys) await s.setValue(k, null); // delete records; keep the store (dropping breaks the cached handle)
+    store = s;
+}
