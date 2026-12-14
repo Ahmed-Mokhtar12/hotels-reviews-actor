@@ -255,7 +255,7 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
                 if (s.got >= myQuota || emitted >= max) { s.done = true; break; }
             }
             const t = meta.totals[prov.providerId];
-            if ((cutoff && allOld) || cs.length < PAGE_SIZE || (t !== undefined && page * PAGE_SIZE >= t)) s.done = true;
+            if ((cutoff && allOld) || cs.length === 0 || (t !== undefined && page * PAGE_SIZE >= t) || (t === undefined && cs.length < PAGE_SIZE)) s.done = true;
         }
     }
 }

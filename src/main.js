@@ -66,7 +66,8 @@ async function processHotel(raw) {
     } catch (e) {
         const blocked = e instanceof BlockedError;
         log.warning(`${raw}: ${e.message}`);
-        await Actor.pushData(makeError({ input: raw, source: target.channel, hotelId: target.hotelId, code: blocked ? 'BLOCKED' : 'FETCH_FAILED',
+        const inactive = /not active|HTTP 404/i.test(e.message || '');
+        await Actor.pushData(makeError({ input: raw, source: target.channel, hotelId: target.hotelId, code: blocked ? 'BLOCKED' : inactive ? 'HOTEL_NOT_FOUND_OR_INACTIVE' : 'FETCH_FAILED',
             message: blocked ? `${target.channel} blocked this request (${e.status}). Not supported right now; no retry.` : e.message }));
         if (got.length) { ctx.partial = true; ctx.partialReason = ctx.partialReason || 'fetch_failed_midway'; } else return;
     }
