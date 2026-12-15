@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.6 – 2026-12-15
+
+- New channel: **Yanolja / NOL** (Korea; `yanolja:<id>` or nol.yanolja.com stay URLs). Plain HTTP, newest first.
+
 ## 0.3.5 – 2026-12-15
 
 - New channel: **Expedia / Hotels.com** (Expedia group reviews; `expedia:<id>` or `…h<id>.Hotel-Information` URLs), via residential proxies.

@@ -174,3 +174,25 @@ test('expedia parses reviews, targets and pages', async () => {
     assert.equal(rows.length, 50); assert.equal(rows[0].hotelName, 'Atlantis, The Palm');
     assert.equal(bodies[1][0].variables.searchCriteria.secondary.counts[0].value, 50);
 });
+
+test('yanolja parses reviews, relative dates, pinned best reviews last', async () => {
+    const { readFileSync: rf } = await import('node:fs');
+    const yj = await import('../src/channels/yanolja.js');
+    const json = JSON.parse(rf(new URL('./fixtures/yanolja_page.json', import.meta.url), 'utf8'));
+    const pg = yj.parsePage(json);
+    assert.equal(pg.items.length, 20); assert.equal(pg.total, 184); assert.equal(pg.hotelName, '안산 호텔 정');
+    const now = new Date('2026-12-15T03:00:00Z');
+    assert.equal(yj.yaDate('2일 전', now), '2026-12-13T00:00:00+09:00');
+    assert.equal(yj.yaDate('2026.12.05', now), '2026-12-05T00:00:00+09:00');
+    const r = yj.mapReview(pg.items[4], { hotelId: '10054831' }, {}, now);
+    assert.equal(r.source, 'yanolja'); assert.equal(r.rating10, 10); assert.ok(r.text); assert.ok(r.hotelReply);
+    assert.equal(yj.parseTarget('https://nol.yanolja.com/stay/domestic/10054831?x=1').hotelId, '10054831');
+    assert.equal(yj.parseTarget('yanolja:10054831').channel, 'yanolja');
+    const calls = [];
+    const last = JSON.parse(JSON.stringify(json)); last.meta.isLast = true; last.data.body.reviewListSection.filteredReviewList = [];
+    const http = { request: async (url) => { calls.push(url); return { data: calls.length === 1 ? json : last }; } };
+    const rows = await collect(yj.fetchReviews({ channel: 'yanolja', hotelId: '10054831', extra: {} }, { maxReviews: 100 }, { http }));
+    assert.equal(rows.length, 20); assert.equal(rows[0].hotelName, '안산 호텔 정');
+    assert.ok(!json.data.body.reviewListSection.filteredReviewList.slice(0, 3).some((x) => x.reviewId === Number(rows[0].reviewId))); // pinned best moved last
+    assert.match(calls[1], /page=2&sort=HOST_CHOICE/);
+});
