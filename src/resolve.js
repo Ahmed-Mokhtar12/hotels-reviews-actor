@@ -2,8 +2,15 @@
 import * as agoda from './channels/agoda.js';
 import * as tripcom from './channels/tripcom.js';
 import * as hostelworld from './channels/hostelworld.js';
+import * as airbnb from './channels/airbnb.js';
+import * as bookingdirect from './channels/bookingdirect.js';
+import * as holidaycheck from './channels/holidaycheck.js';
+import * as tripadvisor from './channels/tripadvisor.js';
 
-export const CHANNELS = { agoda, tripcom, hostelworld };
+// TripAdvisor needs the owner's OK (cookie from the first page view); flip to true once approved.
+export const TRIPADVISOR_ENABLED = false;
+
+export const CHANNELS = { agoda, tripcom, hostelworld, airbnb, booking: bookingdirect, holidaycheck, ...(TRIPADVISOR_ENABLED ? { tripadvisor } : {}) };
 const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\b(the|hotel|hotels|and|by|a|an|resort|apartments?)\b/g, ' ').replace(/\s+/g, ' ').trim();
 export function similarity(a, b) {
     const A = new Set(norm(a).split(' ').filter(Boolean)); const B = new Set(norm(b).split(' ').filter(Boolean));
@@ -16,8 +23,8 @@ export const MIN_CONFIDENCE = 0.6;
 export class InputError extends Error { constructor(code, msg, supported = true) { super(msg); this.code = code; this.supported = supported; } }
 
 const UNSUPPORTED = [
-    [/tripadvisor\./i, 'TripAdvisor'], [/expedia\.|hotels\.com/i, 'Expedia/Hotels.com'], [/holidaycheck\./i, 'HolidayCheck'],
-    [/google\.[a-z.]+\/(travel|maps)|goo\.gl\/maps|maps\.app\.goo\.gl/i, 'Google'], [/airbnb\./i, 'Airbnb'], [/yelp\./i, 'Yelp'],
+    ...(TRIPADVISOR_ENABLED ? [] : [[/tripadvisor\./i, 'TripAdvisor']]), [/expedia\.|hotels\.com|vrbo\./i, 'Expedia/Hotels.com/Vrbo'],
+    [/google\.[a-z.]+\/(travel|maps)|goo\.gl\/maps|maps\.app\.goo\.gl/i, 'Google'], [/yelp\./i, 'Yelp'],
 ];
 
 function bookingSlugName(u) {
