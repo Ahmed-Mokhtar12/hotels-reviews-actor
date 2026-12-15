@@ -27,12 +27,12 @@ test('parseTarget for new channels', () => {
     assert.equal(airbnb.parseTarget('https://www.agoda.com/x'), null);
 });
 
-test('resolveInput routes new channels; TripAdvisor gated; Expedia unsupported', async () => {
+test('resolveInput routes new channels; Expedia unsupported', async () => {
     assert.equal((await resolveInput('booking:263509')).channel, 'booking');
     assert.equal((await resolveInput('https://www.airbnb.com/rooms/1')).channel, 'airbnb');
     assert.equal((await resolveInput('holidaycheck:595aa16f-6527-3ab6-ad38-47780a2bb341')).channel, 'holidaycheck');
     await assert.rejects(resolveInput('https://www.expedia.com/h1.Hotel-Information'), /not supported/);
-    await assert.rejects(resolveInput('https://www.tripadvisor.com/Hotel_Review-g1-d2-Reviews.html'), /not supported/);
+    assert.equal((await resolveInput('https://www.tripadvisor.com/Hotel_Review-g1-d2-Reviews.html')).channel, 'tripadvisor');
 });
 
 test('booking direct maps and pages', async () => {

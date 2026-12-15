@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 – 2026-12-15
+
+- New channel: **TripAdvisor** (hotel URLs or `tripadvisor:<location id>`), read through residential proxies.
+
 ## 0.2.0 – 2026-12-15
 
 - New channels: **Booking.com direct** (`booking:<hotel id>`, all reviews), **Airbnb**, **HolidayCheck**.

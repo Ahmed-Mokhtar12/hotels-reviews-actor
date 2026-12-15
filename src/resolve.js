@@ -7,8 +7,8 @@ import * as bookingdirect from './channels/bookingdirect.js';
 import * as holidaycheck from './channels/holidaycheck.js';
 import * as tripadvisor from './channels/tripadvisor.js';
 
-// TripAdvisor needs the owner's OK (cookie from the first page view); flip to true once approved.
-export const TRIPADVISOR_ENABLED = false;
+// TripAdvisor: owner OK 15 Dec 2026 (keep the cookies the first page view sets; nothing solved).
+export const TRIPADVISOR_ENABLED = true;
 
 export const CHANNELS = { agoda, tripcom, hostelworld, airbnb, booking: bookingdirect, holidaycheck, ...(TRIPADVISOR_ENABLED ? { tripadvisor } : {}) };
 const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\b(the|hotel|hotels|and|by|a|an|resort|apartments?)\b/g, ' ').replace(/\s+/g, ' ').trim();
