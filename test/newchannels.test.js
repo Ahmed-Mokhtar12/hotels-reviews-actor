@@ -124,3 +124,30 @@ test('rakuten parses SSR review cards and pages', async () => {
     assert.equal(rows.length, 20); // page 2 returns the same ids (deduped) and has no next link
     assert.equal(calls[1], 'https://review.travel.rakuten.co.jp/hotel/voice/68080?page=2');
 });
+
+test('naver parses visitor reviews, dates and cursor paging', async () => {
+    const { readFileSync: rf } = await import('node:fs');
+    const nv = await import('../src/channels/naver.js');
+    const json = JSON.parse(rf(new URL('./fixtures/naver_page.json', import.meta.url), 'utf8'));
+    const pg = nv.parsePage(json);
+    assert.equal(pg.items.length, 50); assert.equal(pg.total, 980);
+    const now = new Date('2026-12-15T00:00:00Z');
+    assert.equal(nv.naverDate('12.5.토', now), '2026-12-05T00:00:00+09:00');
+    assert.equal(nv.naverDate('25.3.10.월', now), '2025-03-10T00:00:00+09:00');
+    assert.equal(nv.naverDate('12.20.일', now), '2025-12-20T00:00:00+09:00'); // future date -> last year
+    const r = nv.mapReview(pg.items[0], { hotelId: '11583194' }, {}, now);
+    assert.equal(r.source, 'naver'); assert.ok(r.reviewId); assert.ok(r.reviewDate); assert.equal(r.language, 'ko');
+    assert.equal(nv.parseTarget('https://map.naver.com/p/entry/place/11583194?c=15').hotelId, '11583194');
+    assert.equal(nv.parseTarget('https://m.place.naver.com/accommodation/11583194/review/visitor').hotelId, '11583194');
+    assert.equal(nv.parseTarget('naver:11583194').channel, 'naver');
+    const bodies = [];
+    const second = JSON.parse(JSON.stringify(json)); second[0].data.visitorReviews.items = second[0].data.visitorReviews.items.slice(0, 5).map((x, i) => ({ ...x, id: 'z' + i, cursor: 'c' + i }));
+    const http = { request: async (url, o = {}) => {
+        if (!o.method) return { text: '<meta property="og:title" content="더그랜드롯데 서울 : 네이버">' };
+        bodies.push(JSON.parse(o.body)); return { data: bodies.length === 1 ? json : second };
+    } };
+    const ctx = { http };
+    const rows = await collect(nv.fetchReviews({ channel: 'naver', hotelId: '11583194', extra: {} }, { maxReviews: 1000 }, ctx));
+    assert.equal(rows.length, 55); assert.equal(rows[0].hotelName, '더그랜드롯데 서울');
+    assert.equal(bodies[1][0].variables.input.after, json[0].data.visitorReviews.items[49].cursor);
+});

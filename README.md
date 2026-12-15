@@ -1,4 +1,4 @@
-# Hotel Reviews Scraper – Booking.com, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck, Hostelworld, Rakuten
+# Hotel Reviews Scraper – Booking.com, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck, Hostelworld, Rakuten, Naver
 
 Get hotel reviews from **Booking.com, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck and Hostelworld in one normalized dataset**: same fields for every channel, every rating on a /10 scale with the original kept, plus a free summary row for each hotel. Built by **DigitLab**.
 
@@ -16,6 +16,7 @@ You give it hotels as URLs, channel IDs or plain hotel names. It collects the pu
 | HolidayCheck | HolidayCheck's public review feed (ratings 1–6, kept as `rating` / `ratingScale: 6`) | Supported |
 | Hostelworld | Hostelworld public review pages | Supported |
 | Rakuten Travel (Japan) | Rakuten Travel public review pages (Japanese, ratings 1–5 with category scores) | Supported |
+| Naver Place (Korea) | Naver Map visitor reviews (`naver:<place id>` or a map.naver.com / place.naver.com URL; Korean, ratings 1–5) | Supported |
 | TripAdvisor | TripAdvisor's public review feed (ratings 1–5) | Supported |
 | Expedia / Hotels.com / Vrbo, Google | – | Not supported yet (Google is planned) |
 
