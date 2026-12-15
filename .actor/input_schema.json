@@ -7,7 +7,7 @@
       "title": "Hotels",
       "type": "array",
       "editor": "stringList",
-      "description": "One hotel per line: a hotel URL from Agoda, Booking.com, Trip.com, Hostelworld, Airbnb or HolidayCheck, a channel:id value (agoda:239394, booking:263509, tripcom:984964, hostelworld:319464, airbnb:20669368, holidaycheck:<uuid>), or a hotel name with city (matched via Agoda search). A Booking.com page URL without hotel id is read via Agoda; use booking:<hotel id> for all Booking.com reviews.",
+      "description": "One hotel per line: a hotel URL from Agoda, Booking.com, Trip.com, Hostelworld, Airbnb, HolidayCheck, TripAdvisor or Rakuten Travel, a channel:id value (agoda:239394, booking:263509, tripcom:984964, hostelworld:319464, airbnb:20669368, holidaycheck:<uuid>, tripadvisor:302457, rakuten:68080), or a hotel name with city (matched via Agoda search). A Booking.com page URL without hotel id is read via Agoda; use booking:<hotel id> for all Booking.com reviews.",
       "prefill": [
         "https://www.trip.com/hotels/dubai-hotel-detail-984964/atlantis-the-palm-dubai/"
       ]
@@ -25,7 +25,9 @@
           "tripcom",
           "hostelworld",
           "airbnb",
-          "holidaycheck"
+          "holidaycheck",
+          "rakuten",
+          "tripadvisor"
         ],
         "enumTitles": [
           "Agoda",
@@ -33,7 +35,9 @@
           "Trip.com",
           "Hostelworld",
           "Airbnb",
-          "HolidayCheck"
+          "HolidayCheck",
+          "Rakuten Travel",
+          "TripAdvisor"
         ]
       },
       "default": [
@@ -42,7 +46,9 @@
         "tripcom",
         "hostelworld",
         "airbnb",
-        "holidaycheck"
+        "holidaycheck",
+        "rakuten",
+        "tripadvisor"
       ]
     },
     "maxReviewsPerHotel": {
@@ -100,7 +106,7 @@
     "maxProxyMB": {
       "title": "Proxy traffic limit per run (MB)",
       "type": "integer",
-      "description": "Safety limit for proxy traffic used by Booking.com direct and HolidayCheck in one run. About 1 MB covers 1,000+ reviews.",
+      "description": "Safety limit for proxy traffic used by Booking.com direct, HolidayCheck and TripAdvisor in one run. About 1 MB covers 1,000+ reviews.",
       "minimum": 10,
       "default": 300
     }

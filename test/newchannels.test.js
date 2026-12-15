@@ -27,12 +27,12 @@ test('parseTarget for new channels', () => {
     assert.equal(airbnb.parseTarget('https://www.agoda.com/x'), null);
 });
 
-test('resolveInput routes new channels; TripAdvisor gated; Expedia unsupported', async () => {
+test('resolveInput routes new channels; Expedia unsupported', async () => {
     assert.equal((await resolveInput('booking:263509')).channel, 'booking');
     assert.equal((await resolveInput('https://www.airbnb.com/rooms/1')).channel, 'airbnb');
     assert.equal((await resolveInput('holidaycheck:595aa16f-6527-3ab6-ad38-47780a2bb341')).channel, 'holidaycheck');
     await assert.rejects(resolveInput('https://www.expedia.com/h1.Hotel-Information'), /not supported/);
-    await assert.rejects(resolveInput('https://www.tripadvisor.com/Hotel_Review-g1-d2-Reviews.html'), /not supported/);
+    assert.equal((await resolveInput('https://www.tripadvisor.com/Hotel_Review-g1-d2-Reviews.html')).channel, 'tripadvisor');
 });
 
 test('booking direct maps and pages', async () => {
@@ -105,4 +105,22 @@ test('httpResi: retries on new sessions, then BlockedError; challenge detection'
     const resi2 = await createResiHttp({ minDelayMs: 0, deps: { Impit: class { async fetch() { return { status: 429, text: async () => '' }; } }, CookieJar: class {}, newProxyUrl: async () => 'http://p' } });
     await assert.rejects(resi2.client().request('https://y.com/api'), BlockedError);
     assert.equal(resi2.stats.sessions, 3);
+});
+
+test('rakuten parses SSR review cards and pages', async () => {
+    const { readFileSync: rf } = await import('node:fs');
+    const rk = await import('../src/channels/rakuten.js');
+    const html = rf(new URL('./fixtures/rakuten_page.html', import.meta.url), 'utf8');
+    const pg = rk.parsePage(html);
+    assert.equal(pg.items.length, 20); assert.equal(pg.total, 267); assert.match(pg.hotelName, /花月亭/);
+    const r = rk.mapReview(pg.items[1], { hotelId: '68080' });
+    assert.equal(r.source, 'rakuten'); assert.equal(r.rating10, 8); assert.equal(r.reviewDate, '2026-11-25T15:00:00.000Z');
+    assert.equal(r.travelerType, 'family'); assert.equal(r.subRatings.location, 8); assert.ok(r.roomType);
+    assert.ok(pg.items.some((x) => x.reply && x.replyDate));
+    assert.equal(rk.parseTarget('https://travel.rakuten.co.jp/HOTEL/68080/68080.html').hotelId, '68080');
+    const calls = [];
+    const http = { request: async (url) => { calls.push(url); return { text: calls.length === 1 ? html : html.replace(/voice\/68080\?page=\d+/g, 'x') }; } };
+    const rows = await collect(rk.fetchReviews({ channel: 'rakuten', hotelId: '68080', extra: {} }, { maxReviews: 100 }, { http }));
+    assert.equal(rows.length, 20); // page 2 returns the same ids (deduped) and has no next link
+    assert.equal(calls[1], 'https://review.travel.rakuten.co.jp/hotel/voice/68080?page=2');
 });

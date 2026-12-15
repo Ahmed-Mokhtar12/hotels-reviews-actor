@@ -1,6 +1,6 @@
-# Hotel Reviews Scraper – Booking.com, Agoda, Trip.com, Airbnb, HolidayCheck, Hostelworld
+# Hotel Reviews Scraper – Booking.com, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck, Hostelworld, Rakuten
 
-Get hotel reviews from **Booking.com, Agoda, Trip.com, Airbnb, HolidayCheck and Hostelworld in one normalized dataset**: same fields for every channel, every rating on a /10 scale with the original kept, plus a free summary row for each hotel. Built by **DigitLab**.
+Get hotel reviews from **Booking.com, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck and Hostelworld in one normalized dataset**: same fields for every channel, every rating on a /10 scale with the original kept, plus a free summary row for each hotel. Built by **DigitLab**.
 
 ## What does it do?
 
@@ -15,12 +15,13 @@ You give it hotels as URLs, channel IDs or plain hotel names. It collects the pu
 | Airbnb | Airbnb's public listing reviews | Supported |
 | HolidayCheck | HolidayCheck's public review feed (ratings 1–6, kept as `rating` / `ratingScale: 6`) | Supported |
 | Hostelworld | Hostelworld public review pages | Supported |
-| TripAdvisor | – | Coming soon |
+| Rakuten Travel (Japan) | Rakuten Travel public review pages (Japanese, ratings 1–5 with category scores) | Supported |
+| TripAdvisor | TripAdvisor's public review feed (ratings 1–5) | Supported |
 | Expedia / Hotels.com / Vrbo, Google | – | Not supported yet (Google is planned) |
 
 **Booking.com note:** for all Booking.com reviews give the numeric hotel id as `booking:<id>` (or a Booking.com URL that contains `hotel_id=`). A Booking.com page URL without the id, or a hotel name, is read from the Booking.com reviews that Agoda publishes; those rows have `source: "booking"`, `via: "agoda"`.
 
-**Proxy note:** Booking.com direct and HolidayCheck are read through residential proxies. This is included in the price. `maxProxyMB` caps proxy traffic per run (1 MB covers about 1,000 reviews).
+**Proxy note:** Booking.com direct, TripAdvisor and HolidayCheck are read through residential proxies. This is included in the price. `maxProxyMB` caps proxy traffic per run (1 MB covers about 1,000 reviews).
 
 ## Features
 
@@ -55,8 +56,8 @@ You give it hotels as URLs, channel IDs or plain hotel names. It collects the pu
 | Field | Type | Description |
 |---|---|---|
 | `hotels` | array | Hotel URLs, `channel:id` strings (e.g. `agoda:123456`), or hotel names |
-| `channels` | array | `agoda`, `booking`, `tripcom`, `hostelworld`, `airbnb`, `holidaycheck`. Leave empty to use every channel the hotel supports |
-| `maxProxyMB` | integer | Proxy traffic limit per run for Booking.com direct and HolidayCheck (default 300) |
+| `channels` | array | `agoda`, `booking`, `tripcom`, `hostelworld`, `airbnb`, `holidaycheck`, `tripadvisor`, `rakuten`. Leave empty to use every channel the hotel supports |
+| `maxProxyMB` | integer | Proxy traffic limit per run for Booking.com direct, TripAdvisor and HolidayCheck (default 300) |
 | `maxReviewsPerHotel` | integer | Cap on reviews per hotel per source |
 | `sinceDate` | string | Only reviews on or after this date (YYYY-MM-DD) |
 | `onlyNew` | boolean | Return only reviews newer than the last run (per hotel and source), never duplicates |
@@ -184,7 +185,7 @@ The Actor collects only publicly visible reviews. It never logs in and never get
 Reviewer names and countries can count as personal data under GDPR (the EU General Data Protection Regulation) and similar laws. You are responsible for having a lawful basis to process them. If you do not need names, set `includeReviewerNames: false`.
 
 **Why are Expedia or Google missing?**
-Each channel ships only once it can be collected reliably from public data, without logins or CAPTCHA solving. TripAdvisor is next, then Google.
+Each channel ships only once it can be collected reliably from public data, without logins or CAPTCHA solving. Google is next.
 
 **What does `partial: true` mean?**
 Some review pages for that hotel could not be fetched. Agoda sometimes returns an empty page for a page that should have reviews; the Actor re-asks politely a few times, then skips that page and continues. `partialReason` lists the missing pages (for example `agoda_pages_missing:10,12`). The reviews that were fetched are correct; run again later (with `onlyNew`) to fill gaps.
@@ -199,7 +200,7 @@ The search match was not confident enough. To avoid returning reviews for the wr
 
 | errorCode | Meaning |
 |---|---|
-| `CHANNEL_NOT_SUPPORTED` | The site is not supported yet (TripAdvisor, Expedia/Hotels.com, Google…) |
+| `CHANNEL_NOT_SUPPORTED` | The site is not supported yet (Expedia/Hotels.com, Google…) |
 | `CHANNEL_BLOCKED_THIS_RUN` | A proxy channel blocked most hotels in this run, so the rest were skipped (free) |
 | `PROXY_BUDGET_REACHED` | `maxProxyMB` was used up (free) |
 | `HOTEL_NOT_FOUND` | A hotel name gave no Agoda match |
