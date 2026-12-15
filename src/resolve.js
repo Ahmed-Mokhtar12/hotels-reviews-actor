@@ -8,11 +8,12 @@ import * as holidaycheck from './channels/holidaycheck.js';
 import * as tripadvisor from './channels/tripadvisor.js';
 import * as rakuten from './channels/rakuten.js';
 import * as naver from './channels/naver.js';
+import * as expedia from './channels/expedia.js';
 
 // TripAdvisor: owner OK 15 Dec 2026 (keep the cookies the first page view sets; nothing solved).
 export const TRIPADVISOR_ENABLED = true;
 
-export const CHANNELS = { agoda, tripcom, hostelworld, airbnb, booking: bookingdirect, holidaycheck, rakuten, naver, ...(TRIPADVISOR_ENABLED ? { tripadvisor } : {}) };
+export const CHANNELS = { agoda, tripcom, hostelworld, airbnb, booking: bookingdirect, holidaycheck, rakuten, naver, expedia, ...(TRIPADVISOR_ENABLED ? { tripadvisor } : {}) };
 const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\b(the|hotel|hotels|and|by|a|an|resort|apartments?)\b/g, ' ').replace(/\s+/g, ' ').trim();
 export function similarity(a, b) {
     const A = new Set(norm(a).split(' ').filter(Boolean)); const B = new Set(norm(b).split(' ').filter(Boolean));
@@ -25,7 +26,7 @@ export const MIN_CONFIDENCE = 0.6;
 export class InputError extends Error { constructor(code, msg, supported = true) { super(msg); this.code = code; this.supported = supported; } }
 
 const UNSUPPORTED = [
-    ...(TRIPADVISOR_ENABLED ? [] : [[/tripadvisor\./i, 'TripAdvisor']]), [/expedia\.|hotels\.com|vrbo\./i, 'Expedia/Hotels.com/Vrbo'],
+    ...(TRIPADVISOR_ENABLED ? [] : [[/tripadvisor\./i, 'TripAdvisor']]), [/vrbo\./i, 'Vrbo'],
     [/google\.[a-z.]+\/(travel|maps)|goo\.gl\/maps|maps\.app\.goo\.gl/i, 'Google'], [/yelp\./i, 'Yelp'],
 ];
 
@@ -46,6 +47,7 @@ async function byName(name, http, input, extra = {}) {
 export async function resolveInput(raw, http) {
     const input = String(raw || '').trim();
     if (!input) throw new InputError('EMPTY_INPUT', 'Empty hotel entry');
+    if (expedia.isLegacyHotelsCom(input)) throw new InputError('BAD_URL', 'Old Hotels.com links (/ho<id>) are not supported. Open the hotel on expedia.com and use that URL (…h<id>.Hotel-Information) or expedia:<id>.');
     for (const [re, name] of UNSUPPORTED) if (re.test(input)) throw new InputError('CHANNEL_NOT_SUPPORTED', `${name} is not supported yet`, false);
     for (const mod of Object.values(CHANNELS)) {
         const t = mod.parseTarget(input);

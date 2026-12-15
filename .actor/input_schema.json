@@ -7,7 +7,7 @@
       "title": "Hotels",
       "type": "array",
       "editor": "stringList",
-      "description": "One hotel per line: a hotel URL from Agoda, Booking.com, Trip.com, Hostelworld, Airbnb, HolidayCheck, TripAdvisor, Rakuten Travel or Naver Place, a channel:id value (agoda:239394, booking:263509, tripcom:984964, hostelworld:319464, airbnb:20669368, holidaycheck:<uuid>, tripadvisor:302457, rakuten:68080, naver:11583194), or a hotel name with city (matched via Agoda search). A Booking.com page URL without hotel id is read via Agoda; use booking:<hotel id> for all Booking.com reviews.",
+      "description": "One hotel per line: a hotel URL from Agoda, Booking.com, Trip.com, Hostelworld, Airbnb, HolidayCheck, TripAdvisor, Rakuten Travel, Naver Place or Expedia/Hotels.com, a channel:id value (agoda:239394, booking:263509, tripcom:984964, hostelworld:319464, airbnb:20669368, holidaycheck:<uuid>, tripadvisor:302457, rakuten:68080, naver:11583194, expedia:2235336), or a hotel name with city (matched via Agoda search). A Booking.com page URL without hotel id is read via Agoda; use booking:<hotel id> for all Booking.com reviews.",
       "prefill": [
         "https://www.trip.com/hotels/dubai-hotel-detail-984964/atlantis-the-palm-dubai/"
       ]
@@ -28,6 +28,7 @@
           "holidaycheck",
           "rakuten",
           "naver",
+          "expedia",
           "tripadvisor"
         ],
         "enumTitles": [
@@ -39,6 +40,7 @@
           "HolidayCheck",
           "Rakuten Travel",
           "Naver Place (Korea)",
+          "Expedia / Hotels.com",
           "TripAdvisor"
         ]
       },
@@ -51,6 +53,7 @@
         "holidaycheck",
         "rakuten",
         "naver",
+        "expedia",
         "tripadvisor"
       ]
     },

@@ -27,11 +27,13 @@ test('parseTarget for new channels', () => {
     assert.equal(airbnb.parseTarget('https://www.agoda.com/x'), null);
 });
 
-test('resolveInput routes new channels; Expedia unsupported', async () => {
+test('resolveInput routes new channels; Vrbo unsupported', async () => {
     assert.equal((await resolveInput('booking:263509')).channel, 'booking');
     assert.equal((await resolveInput('https://www.airbnb.com/rooms/1')).channel, 'airbnb');
     assert.equal((await resolveInput('holidaycheck:595aa16f-6527-3ab6-ad38-47780a2bb341')).channel, 'holidaycheck');
-    await assert.rejects(resolveInput('https://www.expedia.com/h1.Hotel-Information'), /not supported/);
+    await assert.rejects(resolveInput('https://www.vrbo.com/1234567'), /not supported/);
+    assert.equal((await resolveInput('https://www.expedia.com/h2235336.Hotel-Information')).channel, 'expedia');
+    await assert.rejects(resolveInput('https://www.hotels.com/ho123456/'), /Old Hotels.com/);
     assert.equal((await resolveInput('https://www.tripadvisor.com/Hotel_Review-g1-d2-Reviews.html')).channel, 'tripadvisor');
 });
 
@@ -150,4 +152,25 @@ test('naver parses visitor reviews, dates and cursor paging', async () => {
     const rows = await collect(nv.fetchReviews({ channel: 'naver', hotelId: '11583194', extra: {} }, { maxReviews: 1000 }, ctx));
     assert.equal(rows.length, 55); assert.equal(rows[0].hotelName, '더그랜드롯데 서울');
     assert.equal(bodies[1][0].variables.input.after, json[0].data.visitorReviews.items[49].cursor);
+});
+
+test('expedia parses reviews, targets and pages', async () => {
+    const { readFileSync: rf } = await import('node:fs');
+    const ex = await import('../src/channels/expedia.js');
+    const json = JSON.parse(rf(new URL('./fixtures/expedia_page.json', import.meta.url), 'utf8'));
+    const pg = ex.parsePage(json);
+    assert.equal(pg.items.length, 50); assert.equal(pg.total, 1633); assert.equal(pg.hotelName, 'Atlantis, The Palm');
+    const r = ex.mapReview(pg.items[0], { hotelId: '2235336' });
+    assert.equal(r.source, 'expedia'); assert.equal(r.rating10, 8); assert.equal(r.reviewDate, '2026-12-14T00:00:00.000Z');
+    assert.equal(r.language, 'en'); assert.ok(r.hotelReply); assert.equal(ex.expDate('2 Sept 2026'), '2026-09-02T00:00:00Z');
+    assert.equal(ex.parseTarget('https://www.expedia.com/Dubai-Hotels-Atlantis-The-Palm.h2235336.Hotel-Information?chkin=2027-01-01').hotelId, '2235336');
+    assert.equal(ex.parseTarget('https://uk.hotels.com/h2235336.Hotel-Information').hotelId, '2235336');
+    assert.equal(ex.parseTarget('expedia:527497').hotelId, '527497');
+    assert.equal(ex.parseTarget('https://www.booking.com/hotel/ae/x.html'), null);
+    assert.ok(ex.isLegacyHotelsCom('https://www.hotels.com/ho123456/'));
+    const bodies = [];
+    const http = { request: async (url, o) => { bodies.push(JSON.parse(o.body)); return { data: bodies.length === 1 ? json : [{ data: { propertyInfo: { reviewInfo: { reviews: [] } } } }] }; } };
+    const rows = await collect(ex.fetchReviews({ channel: 'expedia', hotelId: '2235336', extra: {} }, { maxReviews: 500 }, { resi: { client: () => http } }));
+    assert.equal(rows.length, 50); assert.equal(rows[0].hotelName, 'Atlantis, The Palm');
+    assert.equal(bodies[1][0].variables.searchCriteria.secondary.counts[0].value, 50);
 });

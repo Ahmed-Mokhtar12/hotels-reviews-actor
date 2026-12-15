@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.5 – 2026-12-15
+
+- New channel: **Expedia / Hotels.com** (Expedia group reviews; `expedia:<id>` or `…h<id>.Hotel-Information` URLs), via residential proxies.
+
 ## 0.3.4 – 2026-12-15
 
 - New channel: **Naver Place** (Korea; `naver:<place id>` or a Naver Map place URL). Plain HTTP, newest first, 50 per page.
