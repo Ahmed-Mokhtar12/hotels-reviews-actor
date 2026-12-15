@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.7 – 2026-12-15
+
+- New channel: **Ostrovok** (ostrovok.ru hotel URLs or `ostrovok:<slug>`). Plain HTTP; walks every review language.
+
 ## 0.3.6 – 2026-12-15
 
 - New channel: **Yanolja / NOL** (Korea; `yanolja:<id>` or nol.yanolja.com stay URLs). Plain HTTP, newest first.

@@ -1,4 +1,4 @@
-# Hotel Reviews Scraper – Booking.com, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck, Hostelworld, Rakuten, Naver, Yanolja, Expedia
+# Hotel Reviews Scraper – Booking.com, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck, Hostelworld, Rakuten, Naver, Yanolja, Ostrovok, Expedia
 
 Get hotel reviews from **Booking.com, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck and Hostelworld in one normalized dataset**: same fields for every channel, every rating on a /10 scale with the original kept, plus a free summary row for each hotel. Built by **DigitLab**.
 
@@ -18,6 +18,7 @@ You give it hotels as URLs, channel IDs or plain hotel names. It collects the pu
 | Rakuten Travel (Japan) | Rakuten Travel public review pages (Japanese, ratings 1–5 with category scores) | Supported |
 | Naver Place (Korea) | Naver Map visitor reviews (`naver:<place id>` or a map.naver.com / place.naver.com URL; Korean, ratings 1–5) | Supported |
 | Yanolja / NOL (Korea) | Yanolja domestic stay reviews (`yanolja:<id>` or a nol.yanolja.com/stay/domestic/<id> URL; Korean, ratings 1–5, hotel replies) | Supported |
+| Ostrovok (Russia / ETG) | Ostrovok guest reviews in all languages (`ostrovok:<hotel slug>` or an ostrovok.ru hotel URL; ratings /10 with category scores) | Supported |
 | Expedia / Hotels.com | Expedia group guest reviews (shared by Expedia, Hotels.com, Orbitz, Travelocity, Wotif, ebookers). Use an Expedia or Hotels.com URL with `h<id>.Hotel-Information`, or `expedia:<id>`. Read through residential proxies. Old Hotels.com links (`/ho<id>`) are not supported | Supported |
 | TripAdvisor | TripAdvisor's public review feed (ratings 1–5) | Supported |
 | Vrbo, Google | – | Not supported yet (Google is planned) |

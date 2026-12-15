@@ -196,3 +196,28 @@ test('yanolja parses reviews, relative dates, pinned best reviews last', async (
     assert.ok(!json.data.body.reviewListSection.filteredReviewList.slice(0, 3).some((x) => x.reviewId === Number(rows[0].reviewId))); // pinned best moved last
     assert.match(calls[1], /page=2&sort=HOST_CHOICE/);
 });
+
+test('ostrovok maps reviews and walks languages', async () => {
+    const { readFileSync: rf } = await import('node:fs');
+    const os = await import('../src/channels/ostrovok.js');
+    const json = JSON.parse(rf(new URL('./fixtures/ostrovok_page.json', import.meta.url), 'utf8'));
+    assert.equal(json.reviews.length, 100);
+    const r = os.mapReview(json.reviews[0], { hotelId: 'florinn' }, 'ru');
+    assert.equal(r.source, 'ostrovok'); assert.equal(r.rating10, 9.3); assert.equal(r.reviewDate, '2026-12-06T11:56:30.313Z');
+    assert.match(r.text, /^\+ /); assert.equal(r.travelerType, 'solo'); assert.equal(r.subRatings.cleanliness, 10);
+    const t = os.parseTarget('https://ostrovok.ru/hotel/russia/moscow/mid8662967/florinn/?q=1');
+    assert.equal(t.hotelId, 'florinn'); assert.equal(t.extra.masterId, '8662967');
+    const calls = [];
+    const http = { request: async (url) => {
+        calls.push(url);
+        if (!url.includes('/site/reviews')) return { text: '<title>Florinn Mini-Hotel 3* in Moscow 238 reviews</title>' };
+        if (url.includes('lang=ru&page=1')) return { data: json };
+        if (url.includes('lang=en&page=1')) return { data: { reviews: [{ ...json.reviews[0], id: 1 }], total: 1 } };
+        if (url.includes('lang=de')) throw new Error('HTTP 400');
+        return { data: { reviews: [], total: 0 } };
+    } };
+    const rows = await collect(os.fetchReviews(t, { ostrovokLangs: ['ru', 'en', 'de', 'fr'] }, { http }));
+    assert.equal(rows.length, 98); // 97 own reviews (3 TripAdvisor snippets skipped) + 1 en
+    assert.equal(rows[0].hotelName, 'Florinn Mini-Hotel 3*'); assert.equal(rows[97].language, 'en');
+    assert.ok(calls.some((u) => u.includes('lang=ru&page=2')));
+});

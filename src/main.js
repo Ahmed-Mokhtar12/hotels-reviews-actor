@@ -11,7 +11,7 @@ import { openState, loadState, saveState, resetState } from './state.js';
 await Actor.init();
 const input = (await Actor.getInput()) || {};
 const hotels = [...new Set((input.hotels || []).map((h) => String(h).trim()).filter(Boolean))];
-export const DEFAULT_CHANNELS = ['agoda', 'booking', 'tripcom', 'hostelworld', 'airbnb', 'holidaycheck', 'rakuten', 'naver', 'expedia', 'yanolja', ...(TRIPADVISOR_ENABLED ? ['tripadvisor'] : [])];
+export const DEFAULT_CHANNELS = ['agoda', 'booking', 'tripcom', 'hostelworld', 'airbnb', 'holidaycheck', 'rakuten', 'naver', 'expedia', 'yanolja', 'ostrovok', ...(TRIPADVISOR_ENABLED ? ['tripadvisor'] : [])];
 const channels = new Set((input.channels?.length ? input.channels : DEFAULT_CHANNELS).map((c) => String(c).toLowerCase()));
 const maxReviews = Number(input.maxReviewsPerHotel) > 0 ? Number(input.maxReviewsPerHotel) : 100;
 const sinceDate = input.sinceDate ? new Date(input.sinceDate) : null;
