@@ -1,4 +1,4 @@
-# Hotel Reviews Scraper – Booking.com, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck, Hostelworld
+# Hotel Reviews Scraper – Booking.com, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck, Hostelworld, Rakuten
 
 Get hotel reviews from **Booking.com, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck and Hostelworld in one normalized dataset**: same fields for every channel, every rating on a /10 scale with the original kept, plus a free summary row for each hotel. Built by **DigitLab**.
 
@@ -15,6 +15,7 @@ You give it hotels as URLs, channel IDs or plain hotel names. It collects the pu
 | Airbnb | Airbnb's public listing reviews | Supported |
 | HolidayCheck | HolidayCheck's public review feed (ratings 1–6, kept as `rating` / `ratingScale: 6`) | Supported |
 | Hostelworld | Hostelworld public review pages | Supported |
+| Rakuten Travel (Japan) | Rakuten Travel public review pages (Japanese, ratings 1–5 with category scores) | Supported |
 | TripAdvisor | TripAdvisor's public review feed (ratings 1–5) | Supported |
 | Expedia / Hotels.com / Vrbo, Google | – | Not supported yet (Google is planned) |
 
@@ -55,7 +56,7 @@ You give it hotels as URLs, channel IDs or plain hotel names. It collects the pu
 | Field | Type | Description |
 |---|---|---|
 | `hotels` | array | Hotel URLs, `channel:id` strings (e.g. `agoda:123456`), or hotel names |
-| `channels` | array | `agoda`, `booking`, `tripcom`, `hostelworld`, `airbnb`, `holidaycheck`, `tripadvisor`. Leave empty to use every channel the hotel supports |
+| `channels` | array | `agoda`, `booking`, `tripcom`, `hostelworld`, `airbnb`, `holidaycheck`, `tripadvisor`, `rakuten`. Leave empty to use every channel the hotel supports |
 | `maxProxyMB` | integer | Proxy traffic limit per run for Booking.com direct, TripAdvisor and HolidayCheck (default 300) |
 | `maxReviewsPerHotel` | integer | Cap on reviews per hotel per source |
 | `sinceDate` | string | Only reviews on or after this date (YYYY-MM-DD) |
