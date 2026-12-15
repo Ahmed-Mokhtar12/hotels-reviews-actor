@@ -27,11 +27,13 @@ test('parseTarget for new channels', () => {
     assert.equal(airbnb.parseTarget('https://www.agoda.com/x'), null);
 });
 
-test('resolveInput routes new channels; Expedia unsupported', async () => {
+test('resolveInput routes new channels; Vrbo unsupported', async () => {
     assert.equal((await resolveInput('booking:263509')).channel, 'booking');
     assert.equal((await resolveInput('https://www.airbnb.com/rooms/1')).channel, 'airbnb');
     assert.equal((await resolveInput('holidaycheck:595aa16f-6527-3ab6-ad38-47780a2bb341')).channel, 'holidaycheck');
-    await assert.rejects(resolveInput('https://www.expedia.com/h1.Hotel-Information'), /not supported/);
+    await assert.rejects(resolveInput('https://www.vrbo.com/1234567'), /not supported/);
+    assert.equal((await resolveInput('https://www.expedia.com/h2235336.Hotel-Information')).channel, 'expedia');
+    await assert.rejects(resolveInput('https://www.hotels.com/ho123456/'), /Old Hotels.com/);
     assert.equal((await resolveInput('https://www.tripadvisor.com/Hotel_Review-g1-d2-Reviews.html')).channel, 'tripadvisor');
 });
 
@@ -123,4 +125,99 @@ test('rakuten parses SSR review cards and pages', async () => {
     const rows = await collect(rk.fetchReviews({ channel: 'rakuten', hotelId: '68080', extra: {} }, { maxReviews: 100 }, { http }));
     assert.equal(rows.length, 20); // page 2 returns the same ids (deduped) and has no next link
     assert.equal(calls[1], 'https://review.travel.rakuten.co.jp/hotel/voice/68080?page=2');
+});
+
+test('naver parses visitor reviews, dates and cursor paging', async () => {
+    const { readFileSync: rf } = await import('node:fs');
+    const nv = await import('../src/channels/naver.js');
+    const json = JSON.parse(rf(new URL('./fixtures/naver_page.json', import.meta.url), 'utf8'));
+    const pg = nv.parsePage(json);
+    assert.equal(pg.items.length, 50); assert.equal(pg.total, 980);
+    const now = new Date('2026-12-15T00:00:00Z');
+    assert.equal(nv.naverDate('12.5.토', now), '2026-12-05T00:00:00+09:00');
+    assert.equal(nv.naverDate('25.3.10.월', now), '2025-03-10T00:00:00+09:00');
+    assert.equal(nv.naverDate('12.20.일', now), '2025-12-20T00:00:00+09:00'); // future date -> last year
+    const r = nv.mapReview(pg.items[0], { hotelId: '11583194' }, {}, now);
+    assert.equal(r.source, 'naver'); assert.ok(r.reviewId); assert.ok(r.reviewDate); assert.equal(r.language, 'ko');
+    assert.equal(nv.parseTarget('https://map.naver.com/p/entry/place/11583194?c=15').hotelId, '11583194');
+    assert.equal(nv.parseTarget('https://m.place.naver.com/accommodation/11583194/review/visitor').hotelId, '11583194');
+    assert.equal(nv.parseTarget('naver:11583194').channel, 'naver');
+    const bodies = [];
+    const second = JSON.parse(JSON.stringify(json)); second[0].data.visitorReviews.items = second[0].data.visitorReviews.items.slice(0, 5).map((x, i) => ({ ...x, id: 'z' + i, cursor: 'c' + i }));
+    const http = { request: async (url, o = {}) => {
+        if (!o.method) return { text: '<meta property="og:title" content="더그랜드롯데 서울 : 네이버">' };
+        bodies.push(JSON.parse(o.body)); return { data: bodies.length === 1 ? json : second };
+    } };
+    const ctx = { http };
+    const rows = await collect(nv.fetchReviews({ channel: 'naver', hotelId: '11583194', extra: {} }, { maxReviews: 1000 }, ctx));
+    assert.equal(rows.length, 55); assert.equal(rows[0].hotelName, '더그랜드롯데 서울');
+    assert.equal(bodies[1][0].variables.input.after, json[0].data.visitorReviews.items[49].cursor);
+});
+
+test('expedia parses reviews, targets and pages', async () => {
+    const { readFileSync: rf } = await import('node:fs');
+    const ex = await import('../src/channels/expedia.js');
+    const json = JSON.parse(rf(new URL('./fixtures/expedia_page.json', import.meta.url), 'utf8'));
+    const pg = ex.parsePage(json);
+    assert.equal(pg.items.length, 50); assert.equal(pg.total, 1633); assert.equal(pg.hotelName, 'Atlantis, The Palm');
+    const r = ex.mapReview(pg.items[0], { hotelId: '2235336' });
+    assert.equal(r.source, 'expedia'); assert.equal(r.rating10, 8); assert.equal(r.reviewDate, '2026-12-14T00:00:00.000Z');
+    assert.equal(r.language, 'en'); assert.ok(r.hotelReply); assert.equal(ex.expDate('2 Sept 2026'), '2026-09-02T00:00:00Z');
+    assert.equal(ex.parseTarget('https://www.expedia.com/Dubai-Hotels-Atlantis-The-Palm.h2235336.Hotel-Information?chkin=2027-01-01').hotelId, '2235336');
+    assert.equal(ex.parseTarget('https://uk.hotels.com/h2235336.Hotel-Information').hotelId, '2235336');
+    assert.equal(ex.parseTarget('expedia:527497').hotelId, '527497');
+    assert.equal(ex.parseTarget('https://www.booking.com/hotel/ae/x.html'), null);
+    assert.ok(ex.isLegacyHotelsCom('https://www.hotels.com/ho123456/'));
+    const bodies = [];
+    const http = { request: async (url, o) => { bodies.push(JSON.parse(o.body)); return { data: bodies.length === 1 ? json : [{ data: { propertyInfo: { reviewInfo: { reviews: [] } } } }] }; } };
+    const rows = await collect(ex.fetchReviews({ channel: 'expedia', hotelId: '2235336', extra: {} }, { maxReviews: 500 }, { resi: { client: () => http } }));
+    assert.equal(rows.length, 50); assert.equal(rows[0].hotelName, 'Atlantis, The Palm');
+    assert.equal(bodies[1][0].variables.searchCriteria.secondary.counts[0].value, 50);
+});
+
+test('yanolja parses reviews, relative dates, pinned best reviews last', async () => {
+    const { readFileSync: rf } = await import('node:fs');
+    const yj = await import('../src/channels/yanolja.js');
+    const json = JSON.parse(rf(new URL('./fixtures/yanolja_page.json', import.meta.url), 'utf8'));
+    const pg = yj.parsePage(json);
+    assert.equal(pg.items.length, 20); assert.equal(pg.total, 184); assert.equal(pg.hotelName, '안산 호텔 정');
+    const now = new Date('2026-12-15T03:00:00Z');
+    assert.equal(yj.yaDate('2일 전', now), '2026-12-13T00:00:00+09:00');
+    assert.equal(yj.yaDate('2026.12.05', now), '2026-12-05T00:00:00+09:00');
+    const r = yj.mapReview(pg.items[4], { hotelId: '10054831' }, {}, now);
+    assert.equal(r.source, 'yanolja'); assert.equal(r.rating10, 10); assert.ok(r.text); assert.ok(r.hotelReply);
+    assert.equal(yj.parseTarget('https://nol.yanolja.com/stay/domestic/10054831?x=1').hotelId, '10054831');
+    assert.equal(yj.parseTarget('yanolja:10054831').channel, 'yanolja');
+    const calls = [];
+    const last = JSON.parse(JSON.stringify(json)); last.meta.isLast = true; last.data.body.reviewListSection.filteredReviewList = [];
+    const http = { request: async (url) => { calls.push(url); return { data: calls.length === 1 ? json : last }; } };
+    const rows = await collect(yj.fetchReviews({ channel: 'yanolja', hotelId: '10054831', extra: {} }, { maxReviews: 100 }, { http }));
+    assert.equal(rows.length, 20); assert.equal(rows[0].hotelName, '안산 호텔 정');
+    assert.ok(!json.data.body.reviewListSection.filteredReviewList.slice(0, 3).some((x) => x.reviewId === Number(rows[0].reviewId))); // pinned best moved last
+    assert.match(calls[1], /page=2&sort=HOST_CHOICE/);
+});
+
+test('ostrovok maps reviews and walks languages', async () => {
+    const { readFileSync: rf } = await import('node:fs');
+    const os = await import('../src/channels/ostrovok.js');
+    const json = JSON.parse(rf(new URL('./fixtures/ostrovok_page.json', import.meta.url), 'utf8'));
+    assert.equal(json.reviews.length, 100);
+    const r = os.mapReview(json.reviews[0], { hotelId: 'florinn' }, 'ru');
+    assert.equal(r.source, 'ostrovok'); assert.equal(r.rating10, 9.3); assert.equal(r.reviewDate, '2026-12-06T11:56:30.313Z');
+    assert.match(r.text, /^\+ /); assert.equal(r.travelerType, 'solo'); assert.equal(r.subRatings.cleanliness, 10);
+    const t = os.parseTarget('https://ostrovok.ru/hotel/russia/moscow/mid8662967/florinn/?q=1');
+    assert.equal(t.hotelId, 'florinn'); assert.equal(t.extra.masterId, '8662967');
+    const calls = [];
+    const http = { request: async (url) => {
+        calls.push(url);
+        if (!url.includes('/site/reviews')) return { text: '<title>Florinn Mini-Hotel 3* in Moscow 238 reviews</title>' };
+        if (url.includes('lang=ru&page=1')) return { data: json };
+        if (url.includes('lang=en&page=1')) return { data: { reviews: [{ ...json.reviews[0], id: 1 }], total: 1 } };
+        if (url.includes('lang=de')) throw new Error('HTTP 400');
+        return { data: { reviews: [], total: 0 } };
+    } };
+    const rows = await collect(os.fetchReviews(t, { ostrovokLangs: ['ru', 'en', 'de', 'fr'] }, { http }));
+    assert.equal(rows.length, 98); // 97 own reviews (3 TripAdvisor snippets skipped) + 1 en
+    assert.equal(rows[0].hotelName, 'Florinn Mini-Hotel 3*'); assert.equal(rows[97].language, 'en');
+    assert.ok(calls.some((u) => u.includes('lang=ru&page=2')));
 });

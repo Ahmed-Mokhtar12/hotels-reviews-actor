@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.7 – 2026-12-15
+
+- New channel: **Ostrovok** (ostrovok.ru hotel URLs or `ostrovok:<slug>`). Plain HTTP; walks every review language.
+
+## 0.3.6 – 2026-12-15
+
+- New channel: **Yanolja / NOL** (Korea; `yanolja:<id>` or nol.yanolja.com stay URLs). Plain HTTP, newest first.
+
+## 0.3.5 – 2026-12-15
+
+- New channel: **Expedia / Hotels.com** (Expedia group reviews; `expedia:<id>` or `…h<id>.Hotel-Information` URLs), via residential proxies.
+
+## 0.3.4 – 2026-12-15
+
+- New channel: **Naver Place** (Korea; `naver:<place id>` or a Naver Map place URL). Plain HTTP, newest first, 50 per page.
+
 ## 0.3.0 – 2026-12-15
 
 - New channel: **TripAdvisor** (hotel URLs or `tripadvisor:<location id>`), read through residential proxies.

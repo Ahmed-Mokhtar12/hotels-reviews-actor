@@ -1,4 +1,4 @@
-# Hotel Reviews Scraper – Booking.com, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck, Hostelworld, Rakuten
+# Hotel Reviews Scraper – Booking.com, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck, Hostelworld, Rakuten, Naver, Yanolja, Ostrovok, Expedia
 
 Get hotel reviews from **Booking.com, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck and Hostelworld in one normalized dataset**: same fields for every channel, every rating on a /10 scale with the original kept, plus a free summary row for each hotel. Built by **DigitLab**.
 
@@ -16,8 +16,12 @@ You give it hotels as URLs, channel IDs or plain hotel names. It collects the pu
 | HolidayCheck | HolidayCheck's public review feed (ratings 1–6, kept as `rating` / `ratingScale: 6`) | Supported |
 | Hostelworld | Hostelworld public review pages | Supported |
 | Rakuten Travel (Japan) | Rakuten Travel public review pages (Japanese, ratings 1–5 with category scores) | Supported |
+| Naver Place (Korea) | Naver Map visitor reviews (`naver:<place id>` or a map.naver.com / place.naver.com URL; Korean, ratings 1–5) | Supported |
+| Yanolja / NOL (Korea) | Yanolja domestic stay reviews (`yanolja:<id>` or a nol.yanolja.com/stay/domestic/<id> URL; Korean, ratings 1–5, hotel replies) | Supported |
+| Ostrovok (Russia / ETG) | Ostrovok guest reviews in all languages (`ostrovok:<hotel slug>` or an ostrovok.ru hotel URL; ratings /10 with category scores) | Supported |
+| Expedia / Hotels.com | Expedia group guest reviews (shared by Expedia, Hotels.com, Orbitz, Travelocity, Wotif, ebookers). Use an Expedia or Hotels.com URL with `h<id>.Hotel-Information`, or `expedia:<id>`. Read through residential proxies. Old Hotels.com links (`/ho<id>`) are not supported | Supported |
 | TripAdvisor | TripAdvisor's public review feed (ratings 1–5) | Supported |
-| Expedia / Hotels.com / Vrbo, Google | – | Not supported yet (Google is planned) |
+| Vrbo, Google | – | Not supported yet (Google is planned) |
 
 **Booking.com note:** for all Booking.com reviews give the numeric hotel id as `booking:<id>` (or a Booking.com URL that contains `hotel_id=`). A Booking.com page URL without the id, or a hotel name, is read from the Booking.com reviews that Agoda publishes; those rows have `source: "booking"`, `via: "agoda"`.
 
@@ -184,7 +188,7 @@ The Actor collects only publicly visible reviews. It never logs in and never get
 **What about GDPR and personal data?**
 Reviewer names and countries can count as personal data under GDPR (the EU General Data Protection Regulation) and similar laws. You are responsible for having a lawful basis to process them. If you do not need names, set `includeReviewerNames: false`.
 
-**Why are Expedia or Google missing?**
+**Why is Google missing?**
 Each channel ships only once it can be collected reliably from public data, without logins or CAPTCHA solving. Google is next.
 
 **What does `partial: true` mean?**
@@ -200,7 +204,7 @@ The search match was not confident enough. To avoid returning reviews for the wr
 
 | errorCode | Meaning |
 |---|---|
-| `CHANNEL_NOT_SUPPORTED` | The site is not supported yet (Expedia/Hotels.com, Google…) |
+| `CHANNEL_NOT_SUPPORTED` | The site is not supported yet (Vrbo, Google…) |
 | `CHANNEL_BLOCKED_THIS_RUN` | A proxy channel blocked most hotels in this run, so the rest were skipped (free) |
 | `PROXY_BUDGET_REACHED` | `maxProxyMB` was used up (free) |
 | `HOTEL_NOT_FOUND` | A hotel name gave no Agoda match |
