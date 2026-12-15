@@ -1,0 +1,13 @@
+{
+  "actorOutputSchemaVersion": 1,
+  "title": "Hotel Reviews Scraper output",
+  "description": "Normalized hotel reviews (one row per review) plus free error/not-supported rows, in the default dataset.",
+  "properties": {
+    "reviews": {
+      "type": "string",
+      "title": "Reviews",
+      "description": "All review rows across Agoda, Booking.com, Trip.com and Hostelworld, ratings on a /10 scale.",
+      "template": "{{links.apiDefaultDatasetUrl}}/items?view=reviews"
+    }
+  }
+}
