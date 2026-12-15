@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 – 2026-12-15
+
+- New channels: **Booking.com direct** (`booking:<hotel id>`, all reviews), **Airbnb**, **HolidayCheck**.
+- Booking.com direct and HolidayCheck use residential proxies; new input `maxProxyMB` (default 300).
+- New free error codes: `CHANNEL_BLOCKED_THIS_RUN`, `PROXY_BUDGET_REACHED`.
+
 ## 0.1.0 – 2026-12-13
 
 Initial release.

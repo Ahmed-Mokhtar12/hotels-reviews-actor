@@ -3,16 +3,16 @@
 **Publisher:** DigitLab
 
 ## Title
-Hotel Reviews Scraper – Agoda, Booking.com, Trip.com, Hostelworld
+Hotel Reviews Scraper – Booking.com, Agoda, Trip.com, Airbnb & more
 
 ## SEO title (≤60)
 Hotel Reviews Scraper: Agoda, Booking.com, Trip.com & more
 
 ## SEO description (≤155)
-Scrape hotel reviews from Agoda, Booking.com, Trip.com and Hostelworld into one normalized dataset with /10 ratings. $1.50 per 1,000 reviews.
+Scrape hotel reviews from Booking.com, Agoda, Trip.com, Airbnb, HolidayCheck & Hostelworld into one dataset with /10 ratings. $1.50/1k.
 
 ## Short description (≤200)
-Hotel reviews from Agoda, Booking.com (via Agoda), Trip.com and Hostelworld in one normalized format: ratings on /10, hotel replies, free hotel summaries, incremental runs.
+Hotel reviews from Booking.com, Agoda, Trip.com, Airbnb, HolidayCheck and Hostelworld in one format: /10 ratings, hotel replies, free summaries, incremental runs.
 
 ## Categories
 - Travel (primary)

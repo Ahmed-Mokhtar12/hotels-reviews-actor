@@ -1,0 +1,108 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as booking from '../src/channels/bookingdirect.js';
+import * as hc from '../src/channels/holidaycheck.js';
+import * as ta from '../src/channels/tripadvisor.js';
+import * as airbnb from '../src/channels/airbnb.js';
+import { createResiHttp, isChallenge } from '../src/httpResi.js';
+import { BlockedError } from '../src/http.js';
+import { resolveInput } from '../src/resolve.js';
+
+const fx = (n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}`, import.meta.url), 'utf8'));
+const collect = async (g) => { const out = []; for await (const r of g) out.push(r); return out; };
+const fakeResi = (handler) => { const calls = []; return { calls, client: (o) => ({ request: async (url, opts = {}) => { calls.push({ url, opts, client: o }); return handler(url, opts, calls.length); } }) }; };
+
+test('parseTarget for new channels', () => {
+    assert.equal(booking.parseTarget('booking:263509').hotelId, '263509');
+    assert.equal(booking.parseTarget('https://www.booking.com/hotel/ae/x.html?hotel_id=7830624&aid=1').hotelId, '7830624');
+    assert.equal(booking.parseTarget('https://www.booking.com/hotel/ae/x.html'), null);
+    const h = hc.parseTarget('https://www.holidaycheck.de/hi/blue-lagoon-resort/595aa16f-6527-3ab6-ad38-47780a2bb341');
+    assert.equal(h.hotelId, '595aa16f-6527-3ab6-ad38-47780a2bb341'); assert.equal(h.extra.hotelName, 'blue lagoon resort');
+    assert.equal(hc.parseTarget('holidaycheck:595AA16F-6527-3AB6-AD38-47780A2BB341').hotelId, '595aa16f-6527-3ab6-ad38-47780a2bb341');
+    const t = ta.parseTarget('https://www.tripadvisor.co.uk/Hotel_Review-g295424-d302457-Reviews-Jumeirah_Burj_Al_Arab-Dubai_Emirate_of_Dubai.html');
+    assert.equal(t.hotelId, '302457'); assert.equal(t.extra.geoId, '295424');
+    assert.equal(airbnb.parseTarget('https://www.airbnb.co.uk/rooms/20669368?adults=2').hotelId, '20669368');
+    assert.equal(airbnb.parseTarget('airbnb:123').hotelId, '123');
+    assert.equal(airbnb.parseTarget('https://www.agoda.com/x'), null);
+});
+
+test('resolveInput routes new channels; TripAdvisor gated; Expedia unsupported', async () => {
+    assert.equal((await resolveInput('booking:263509')).channel, 'booking');
+    assert.equal((await resolveInput('https://www.airbnb.com/rooms/1')).channel, 'airbnb');
+    assert.equal((await resolveInput('holidaycheck:595aa16f-6527-3ab6-ad38-47780a2bb341')).channel, 'holidaycheck');
+    await assert.rejects(resolveInput('https://www.expedia.com/h1.Hotel-Information'), /not supported/);
+    await assert.rejects(resolveInput('https://www.tripadvisor.com/Hotel_Review-g1-d2-Reviews.html'), /not supported/);
+});
+
+test('booking direct maps and pages', async () => {
+    const page = fx('booking_direct_page.json');
+    const cards = page.data.reviewListFrontend.reviewCard;
+    const r = booking.mapReview(cards[3], { hotelId: '263509' });
+    assert.equal(r.source, 'booking'); assert.equal(r.via, 'booking'); assert.equal(r.ratingScale, 10);
+    assert.equal(r.reviewId, cards[3].reviewUrl);
+    assert.equal(r.reviewDate, new Date(cards[3].reviewedDate * 1000).toISOString());
+    const resi = fakeResi((url, o, n) => ({ data: n === 1 ? page : { data: { reviewListFrontend: { reviewCard: [], reviewsCount: 2934 } } } }));
+    const ctx = { resi };
+    const rows = await collect(booking.fetchReviews({ channel: 'booking', hotelId: '263509', extra: {} }, { maxReviews: 30 }, ctx));
+    assert.equal(rows.length, cards.length);
+    assert.equal(ctx.hotelMeta.totalReviews, 2934);
+    assert.equal(resi.calls[0].opts.json.variables.input.hotelId, 263509);
+    assert.equal(resi.calls[0].opts.json.variables.input.sorter, 'NEWEST_FIRST');
+    const few = await collect(booking.fetchReviews({ channel: 'booking', hotelId: '1', extra: {} }, { maxReviews: 3 }, { resi: fakeResi(() => ({ data: page })) }));
+    assert.equal(few.length, 3);
+});
+
+test('holidaycheck maps 1-6 scale and texts', async () => {
+    const page = fx('holidaycheck_page.json');
+    const r = hc.mapReview(page.items[0], { hotelId: 'u' });
+    assert.equal(r.ratingScale, 6); assert.equal(r.rating, 6); assert.equal(r.rating10, 10);
+    assert.match(r.text, /Room: /); assert.equal(r.language, 'de');
+    assert.equal(r.subRatings.room, 10);
+    const resi = fakeResi((url) => ({ data: new URL(url).searchParams.get('offset') === '0' ? page : { items: [], total: page.total } }));
+    const ctx = { resi };
+    const rows = await collect(hc.fetchReviews({ channel: 'holidaycheck', hotelId: '595aa16f-6527-3ab6-ad38-47780a2bb341', extra: {} }, { maxReviews: 500 }, ctx));
+    assert.equal(rows.length, page.items.length); assert.equal(ctx.hotelMeta.totalReviews, 1191);
+    assert.equal(resi.calls[0].client.country, 'DE');
+    assert.match(resi.calls[0].url, /select=id,entryDate/);
+});
+
+test('tripadvisor maps reviews and owner reply', async () => {
+    const page = fx('tripadvisor_page.json');
+    const items = page[0].data.ReviewsProxy_getPublishedReviewsForLocation[0].result.reviews;
+    const withReply = items.find((x) => x.ownerResponse);
+    const r = ta.mapReview(withReply, { hotelId: '302457' });
+    assert.equal(r.ratingScale, 5); assert.ok(r.hotelReply); assert.ok(r.reviewUrl.startsWith('https://www.tripadvisor.com/ShowUserReviews'));
+    const resi = fakeResi((url, o, n) => ({ data: n === 1 ? page : [{ data: { ReviewsProxy_getPublishedReviewsForLocation: [{ result: { totalCount: 7179, reviews: [] } }] } }] }));
+    const ctx = { resi };
+    const rows = await collect(ta.fetchReviews({ channel: 'tripadvisor', hotelId: '302457', extra: {} }, { maxReviews: 100 }, ctx));
+    assert.equal(rows.length, items.length); assert.equal(ctx.hotelMeta.totalReviews, 7179);
+    assert.ok(resi.calls[0].client.warmup.url.includes('d302457'));
+});
+
+test('airbnb maps and stops at sinceDate', async () => {
+    const page = fx('airbnb_page.json');
+    const items = page.data.presentation.stayProductDetailPage.reviews.reviews;
+    const r = airbnb.mapReview(items[0], { hotelId: '20669368' });
+    assert.equal(r.rating10, 8); assert.equal(r.reviewerName, 'Michaela'); assert.equal(r.reviewDate, '2026-12-06T10:11:13.000Z');
+    const http = { request: async (url) => { assert.match(url, /StaysPdpReviewsQuery/); return { data: page }; } };
+    const rows = await collect(airbnb.fetchReviews({ channel: 'airbnb', hotelId: '20669368', extra: {} }, { maxReviews: 1000, sinceDate: new Date('2026-12-01') }, { http }));
+    assert.ok(rows.length >= 1 && rows.length < items.length);
+    assert.ok(rows.every((x) => x.reviewDate >= '2026-12-01'));
+    assert.equal(airbnb.findHash('{name:"StaysPdpReviewsQuery",type:"query",operationId:"' + 'a'.repeat(64) + '"}'), 'a'.repeat(64));
+});
+
+test('httpResi: retries on new sessions, then BlockedError; challenge detection', async () => {
+    assert.equal(isChallenge(403, ''), true); assert.equal(isChallenge(202, 'x'), true); assert.equal(isChallenge(200, '{"a":1}'), false);
+    assert.equal(isChallenge(200, '<html>captcha-delivery.com</html>'), true);
+    let sessions = 0; const seen = [];
+    class FakeImpit { constructor(o) { sessions++; this.o = o; } async fetch(url) { seen.push(url); const ok = sessions >= 3 && !url.includes('warm'); return { status: ok ? 200 : 403, text: async () => (ok ? '{"ok":1}' : 'blocked') }; } }
+    const resi = await createResiHttp({ minDelayMs: 0, deps: { Impit: FakeImpit, CookieJar: class {}, newProxyUrl: async () => 'http://p' } });
+    const c = resi.client({ warmup: { url: 'https://x.com/warm' } });
+    const r = await c.request('https://x.com/api');
+    assert.deepEqual(r.data, { ok: 1 }); assert.equal(sessions, 3);
+    assert.equal(seen.filter((u) => u.includes('warm')).length, 3); // warm-up once per session, status ignored
+    const resi2 = await createResiHttp({ minDelayMs: 0, deps: { Impit: class { async fetch() { return { status: 429, text: async () => '' }; } }, CookieJar: class {}, newProxyUrl: async () => 'http://p' } });
+    await assert.rejects(resi2.client().request('https://y.com/api'), BlockedError);
+    assert.equal(resi2.stats.sessions, 3);
+});
