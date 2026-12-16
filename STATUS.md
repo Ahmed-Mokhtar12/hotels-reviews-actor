@@ -1,6 +1,7 @@
 # STATUS — Hotels Reviews Scraper (DigitLab)
 Updated: 2026-12-16 16:20 (Dubai)
 
+- v0.8.6 BETA (build ycKhOKJjgHZU3f6C9, tag beta; latest still 0.8.4): + Traveloka = 16 channels. Pure HTTP via resi SG + impit: POST /api/v2/user/context/web (x-domain user) sets tvl/tvs/tvo cookies, then POST /api/v2/hotel/getHotelReviews (x-domain accomContent, skip/top 50). No CAPTCHA, no browser. Full run kRCRdTuXvPjYQT7s0 = 2,020/2,020 reviews, $0.023. MakeMyTrip still blocked (Akamai fake '200-OK' even for real headless Chrome + resi). Publish waits for Ahmed's OK.
 - v0.8 LIVE (latest = 0.8.1 CwMcsOa4skQBl2qek, published 16 Dec 16:12 Dubai; 0.7→v07; smoke wAm5zNeGgI4qUdE10 OK): + Vrbo (and Abritel/Fewo-direkt/Stayz/Bookabach) via the Expedia channel, input = Vrbo link with ?expediaPropertyId= or vrbo:<id> (run ctMhTEu76fNfRM0v5 OK, 41/41). vrbo.com itself = Akamai 429 on all brands. MakeMyTrip (Akamai CAPTCHA on hotel page + API 'Access Denied') and Traveloka (DataDome device check) = NOT supported (need CAPTCHA solving). Ahmed extended the relaxed proxy rule to these 3 on 16 Dec.
 
 - v0.7 LIVE (latest = 0.7.3 dwbPQZhNHizV7pnXP, published 16 Dec 12:51 Dubai; 0.6→v06; smoke gmHJwaC8IylhEgNbq OK): + Jalan (jalan.net, Japan) = 14 channels. Plain HTTP from Apify DC; recent list + archive, newest first; full Fujiya Hotel run Hulr6UPuY0kUTLca4 = 1,883/1,883 reviews (2001→2026), $0.012. Input jalan:<id>, jalan.net/yad<id>/ or English Jalan page. No name search (Japanese names).

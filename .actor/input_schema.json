@@ -7,7 +7,7 @@
    "title": "Hotels",
    "type": "array",
    "editor": "stringList",
-   "description": "One hotel per line. Easiest: type the hotel name with its city, e.g. \"Atlantis The Palm Dubai\", and it is matched on Google, TripAdvisor, Expedia/Hotels.com, Trip.com, Agoda, Booking.com (via Agoda), HolidayCheck, Ostrovok and Hostelworld. Or paste a hotel URL from any supported site (Google Maps/Travel, Booking.com, Expedia, Hotels.com, TripAdvisor, Agoda, Trip.com, Airbnb, Vrbo, HolidayCheck, Hostelworld, Rakuten Travel, Jalan, Naver, Yanolja, Ostrovok), or a channel:id value such as booking:263509, tripadvisor:302457, agoda:239394, airbnb:20669368, jalan:325862. Airbnb, Vrbo, Naver, Yanolja, Rakuten and Jalan need a URL or id. Use booking:<hotel id> for all Booking.com reviews (a Booking.com page URL or name reads the Booking.com reviews published on Agoda).",
+   "description": "One hotel per line. Easiest: type the hotel name with its city, e.g. \"Atlantis The Palm Dubai\", and it is matched on Google, TripAdvisor, Expedia/Hotels.com, Trip.com, Agoda, Booking.com (via Agoda), HolidayCheck, Ostrovok and Hostelworld. Or paste a hotel URL from any supported site (Google Maps/Travel, Booking.com, Expedia, Hotels.com, TripAdvisor, Agoda, Trip.com, Airbnb, Vrbo, HolidayCheck, Hostelworld, Rakuten Travel, Jalan, Traveloka, Naver, Yanolja, Ostrovok), or a channel:id value such as booking:263509, tripadvisor:302457, agoda:239394, airbnb:20669368, jalan:325862, traveloka:2000000113168. Airbnb, Vrbo, Naver, Yanolja, Rakuten, Jalan and Traveloka need a URL or id. Use booking:<hotel id> for all Booking.com reviews (a Booking.com page URL or name reads the Booking.com reviews published on Agoda).",
    "prefill": [
     "Atlantis The Palm Dubai",
     "https://www.agoda.com/burj-al-arab-jumeirah/hotel/dubai-ae.html"
@@ -41,7 +41,8 @@
      "tripadvisor",
      "google",
      "jalan",
-     "vrbo"
+     "vrbo",
+     "traveloka"
     ],
     "enumTitles": [
      "Agoda",
@@ -58,7 +59,8 @@
      "TripAdvisor",
      "Google (Google Travel / Maps)",
      "Jalan (Japan)",
-     "Vrbo (via Expedia)"
+     "Vrbo (via Expedia)",
+     "Traveloka (Southeast Asia)"
     ]
    },
    "default": [
@@ -76,7 +78,8 @@
     "tripadvisor",
     "google",
     "jalan",
-    "vrbo"
+    "vrbo",
+    "traveloka"
    ]
   },
   "maxReviewsPerHotel": {

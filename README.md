@@ -1,6 +1,6 @@
 # Hotel Reviews Scraper: every review site in one dataset
 
-**Scrape hotel reviews from Google, Booking.com, Expedia / Hotels.com, TripAdvisor, Agoda, Trip.com, Airbnb and 8 more sites in one run.** Type a hotel name and the Actor finds the same hotel on each site, then returns every review in one clean table: same columns for all sites, every rating on a /10 scale, hotel replies included. **$1.50 per 1,000 reviews**, and summary and error rows are free. Built by **DigitLab** (Dubai).
+**Scrape hotel reviews from Google, Booking.com, Expedia / Hotels.com, TripAdvisor, Agoda, Trip.com, Airbnb and 9 more sites in one run.** Type a hotel name and the Actor finds the same hotel on each site, then returns every review in one clean table: same columns for all sites, every rating on a /10 scale, hotel replies included. **$1.50 per 1,000 reviews**, and summary and error rows are free. Built by **DigitLab** (Dubai).
 
 ![Hotel reviews from 7 sites in one table](https://api.apify.com/v2/key-value-stores/prUGrBeq3dOwoOMth/records/shot1.png)
 
@@ -15,7 +15,7 @@
 
 | | This Actor | One scraper per site |
 |---|---|---|
-| Sites in one run | **15** | 1 each |
+| Sites in one run | **16** | 1 each |
 | Input | Hotel name, URL or ID | A URL per site, found by hand |
 | Output columns | Same for every site | Different per site |
 | Ratings | All on /10, original kept | 1–5, 1–6, /10 mixed |
@@ -28,7 +28,7 @@
 
 - **Scrape Google hotel reviews** (Google Maps / Google Travel), **Booking.com reviews**, **Expedia and Hotels.com reviews**, **TripAdvisor hotel reviews**, **Agoda reviews**, **Trip.com / Ctrip reviews** and **Airbnb reviews** in one dataset.
 - **Find a hotel by name on every site.** Auto-match uses Google Travel as the hub and checks each match strictly (confidence 0.7 or more). A different hotel of the same brand or area is rejected, never guessed.
-- **Also covers** HolidayCheck (Germany), Hostelworld, Vrbo (via Expedia), Rakuten Travel and Jalan (Japan), Naver Place and Yanolja (Korea), Ostrovok (Russia).
+- **Also covers** HolidayCheck (Germany), Hostelworld, Vrbo (via Expedia), Rakuten Travel and Jalan (Japan), Naver Place and Yanolja (Korea), Traveloka (Southeast Asia), Ostrovok (Russia).
 - **Filter reviews** by date, rating (/10), language or keyword. Filtered-out reviews are free.
 - **Monitor hotel reviews** on a schedule: only new reviews, a run digest, Slack or webhook alerts for reviews below your rating limit.
 - **Hotel replies** (management responses) with their dates, sub-ratings (cleanliness, location, staff…), traveler type, room, stay date, reviewer country.
@@ -181,13 +181,16 @@ Each hotel and site also gets a free **summary row** (`rowType: "hotelSummary"`:
 | Rakuten Travel (Japan) | Rakuten Travel public review pages (Japanese, ratings 1–5 with category scores) | Supported |
 | Vrbo (and Abritel, Fewo-direkt, Stayz, Bookabach) | Vacation-rental reviews read through the Expedia Group review base (same listing). Use the Vrbo link with `?expediaPropertyId=<id>` (Share → Copy link) or `vrbo:<id>`; plain vrbo.com/<number> links can't be read (bot protection) | Supported |
 | Jalan (Japan) | jalan.net public review pages, all years (Japanese, ratings 1–5 with room/bath/breakfast/dinner/service/cleanliness scores, hotel replies). Input `jalan:<id>`, a jalan.net/yad<id>/ URL or an English Jalan hotel page | Supported |
+| Traveloka (Southeast Asia) | Traveloka guest reviews in all languages, newest first (original text + Traveloka's English translation, ratings /10 with cleanliness/comfort/service/food/location scores, travel purpose, hotel replies). Input `traveloka:<hotel id>` or a traveloka.com hotel URL ending in the id. Read through residential proxies. `totalReviewsOnChannel` counts written reviews; Traveloka's headline count also includes rating-only stays | Supported |
 | Naver Place (Korea) | Naver Map visitor reviews (`naver:<place id>` or a map.naver.com / place.naver.com URL; Korean, ratings 1–5) | Supported |
 | Yanolja / NOL (Korea) | Yanolja domestic stay reviews (`yanolja:<id>` or a nol.yanolja.com/stay/domestic/<id> URL; Korean, ratings 1–5, hotel replies) | Supported |
 | Ostrovok (Russia / ETG) | Ostrovok guest reviews in all languages (`ostrovok:<hotel slug>` or an ostrovok.ru hotel URL; ratings /10 with category scores) | Supported |
 | Expedia / Hotels.com | Expedia group guest reviews (shared by Expedia, Hotels.com, Orbitz, Travelocity, Wotif, ebookers). Use an Expedia or Hotels.com URL with `h<id>.Hotel-Information`, or `expedia:<id>`. Read through residential proxies. Old Hotels.com links (`/ho<id>`) are not supported | Supported |
 | TripAdvisor | TripAdvisor's public review feed (ratings 1–5) | Supported |
 | Google | Google reviews of the hotel, read through Google Travel (a Google Maps place URL, a google.com/travel/hotels/entity/… URL, a maps.app.goo.gl link or `google:<Maps CID>`). Read through residential proxies. Ratings 1–5 with rooms / service / location scores and hotel replies. Google shows only relative dates ("3 weeks ago"), so `reviewDate` is an estimate to that precision | Supported |
-| Vrbo | – | Not supported yet |
+| MakeMyTrip / Goibibo | – | Not supported yet (bot protection) |
+
+**Proxy note:** Booking.com direct, TripAdvisor, HolidayCheck, Expedia, Google and Traveloka are read through residential proxies, included in the price. `maxProxyMB` caps proxy traffic per run (1 MB ≈ 1,000 reviews).
 
 **Booking.com note:** for all Booking.com reviews give the numeric hotel id as `booking:<id>` (or a Booking.com URL that contains `hotel_id=`). A Booking.com page URL without the id, or a hotel name, is read from the Booking.com reviews that Agoda publishes (`source: "booking"`, `via: "agoda"`).
 
@@ -218,7 +221,7 @@ Paste the same hotel names or URLs. You get more sites per hotel, one schema and
 
 | errorCode | Meaning |
 |---|---|
-| `CHANNEL_NOT_SUPPORTED` | The site is not supported yet (e.g. MakeMyTrip, Traveloka, Yelp) |
+| `CHANNEL_NOT_SUPPORTED` | The site is not supported yet (e.g. MakeMyTrip, Yelp) |
 | `CHANNEL_BLOCKED_THIS_RUN` | A proxy channel blocked most hotels in this run, so the rest were skipped (free) |
 | `PROXY_BUDGET_REACHED` | `maxProxyMB` was used up (free) |
 | `NOT_FOUND_ON_CHANNEL` | The hotel name was not found on that site |
@@ -232,9 +235,9 @@ Paste the same hotel names or URLs. You get more sites per hotel, one schema and
 ## Limitations
 
 - Each site controls how many reviews it shows and which fields it publishes, so some fields can be `null`.
-- Airbnb, Vrbo, Naver, Yanolja, Rakuten Travel and Jalan need a URL or `channel:id` (no name search).
+- Airbnb, Vrbo, Naver, Yanolja, Rakuten Travel, Jalan and Traveloka need a URL or `channel:id` (no name search).
 - Booking.com by name or page URL is read through Agoda's Booking.com reviews; use `booking:<id>` for the full Booking.com feed.
-- MakeMyTrip and Traveloka are not supported (they need CAPTCHA solving, which this Actor never does).
+- MakeMyTrip / Goibibo is not supported (its bot protection blocks every request; this Actor never solves CAPTCHAs).
 
 ## Support
 
