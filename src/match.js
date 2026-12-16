@@ -8,7 +8,7 @@ import { cidFromEntity } from './channels/google.js';
 
 export const MATCH_MIN = 0.7;
 export const NAME_SEARCH = ['google', 'tripadvisor', 'tripcom', 'booking', 'expedia', 'agoda', 'hostelworld', 'ostrovok', 'holidaycheck'];
-export const NO_NAME_SEARCH = ['airbnb', 'naver', 'yanolja', 'rakuten'];
+export const NO_NAME_SEARCH = ['airbnb', 'naver', 'yanolja', 'rakuten', 'jalan'];
 const G = 'https://www.google.com';
 const CONSENT = 'SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg; CONSENT=YES+';
 const TA_SRC = 100532569; const TRIP_SRC = 84;

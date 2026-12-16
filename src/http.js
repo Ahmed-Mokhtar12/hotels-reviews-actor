@@ -39,7 +39,9 @@ export async function createHttp({ useDatacenterProxy = false, minDelayMs = 400,
             headers: { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9', ...(json ? { 'content-type': 'application/json' } : {}), ...(ck ? { cookie: ck } : {}), ...headers },
             body: json ? JSON.stringify(json) : body });
         storeCookies(host, res);
-        const text = await res.text();
+        const buf = Buffer.from(await res.arrayBuffer());
+        const cs = ((res.headers.get('content-type') || '').match(/charset=([^;\s]+)/i) || [])[1] || 'utf-8';
+        let text; try { text = new TextDecoder(/31j|sjis|shift/i.test(cs) ? 'shift_jis' : cs).decode(buf); } catch { text = buf.toString('utf8'); }
         if (BLOCK_STATUS.has(res.status) || (res.status === 202 && text.length < 8000)) throw new BlockedError(`${new URL(url).host} returned ${res.status}`, res.status);
         if (res.status >= 400) throw new Error(`${new URL(url).host} HTTP ${res.status}: ${text.slice(0, 200)}`);
         let data = null; try { data = JSON.parse(text); } catch { /* html */ }

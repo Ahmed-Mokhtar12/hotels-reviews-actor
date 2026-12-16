@@ -12,11 +12,12 @@ import * as expedia from './channels/expedia.js';
 import * as yanolja from './channels/yanolja.js';
 import * as ostrovok from './channels/ostrovok.js';
 import * as google from './channels/google.js';
+import * as jalan from './channels/jalan.js';
 
 // TripAdvisor: owner OK 15 Dec 2026 (keep the cookies the first page view sets; nothing solved).
 export const TRIPADVISOR_ENABLED = true;
 
-export const CHANNELS = { agoda, tripcom, hostelworld, airbnb, booking: bookingdirect, holidaycheck, rakuten, naver, expedia, yanolja, ostrovok, google, ...(TRIPADVISOR_ENABLED ? { tripadvisor } : {}) };
+export const CHANNELS = { agoda, tripcom, hostelworld, airbnb, booking: bookingdirect, holidaycheck, rakuten, naver, expedia, yanolja, ostrovok, google, jalan, ...(TRIPADVISOR_ENABLED ? { tripadvisor } : {}) };
 const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\b(the|hotel|hotels|and|by|a|an|resort|apartments?)\b/g, ' ').replace(/\s+/g, ' ').trim();
 export function similarity(a, b) {
     const A = new Set(norm(a).split(' ').filter(Boolean)); const B = new Set(norm(b).split(' ').filter(Boolean));
@@ -54,6 +55,11 @@ export async function resolveInput(raw, http) {
     for (const [re, name] of UNSUPPORTED) if (re.test(input)) throw new InputError('CHANNEL_NOT_SUPPORTED', `${name} is not supported yet`, false);
     for (const mod of Object.values(CHANNELS)) {
         const t = mod.parseTarget(input);
+        if (t && t.channel === 'jalan' && !t.hotelId) {
+            const hid = await jalan.resolveHotelId(t.extra.pageUrl, http).catch(() => null);
+            if (!hid) throw new InputError('HOTEL_ID_NOT_FOUND', 'Could not read the hotel id from this Jalan page. Use the Japanese page URL (jalan.net/yad<id>/) or jalan:<id>.');
+            return { channel: 'jalan', hotelId: hid, input, hotelUrl: `https://www.jalan.net/yad${hid}/`, hotelName: null, extra: {} };
+        }
         if (t) return { ...t, input, hotelUrl: t.extra?.url || (/^https?:/i.test(input) ? input : null), hotelName: t.extra?.hotelName || null };
     }
     let u = null; try { if (/^https?:\/\//i.test(input)) u = new URL(input); } catch { /* not url */ }
