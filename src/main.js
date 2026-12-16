@@ -8,7 +8,10 @@ import { makeSummary, makeError } from './schema.js';
 import { resolveInput, CHANNELS, InputError, TRIPADVISOR_ENABLED, isNameInput } from './resolve.js';
 import { autoMatch } from './match.js';
 import { makeFilter } from './filters.js';
-import { openState, loadState, saveState, resetState } from './state.js';
+import { openState, loadState, saveState, resetState, setStateKey } from './state.js';
+import { fillLanguage } from './langdetect.js';
+import { createDigest, sendDigest } from './digest.js';
+import { createSummarizer } from './aisummary.js';
 
 await Actor.init();
 const input = (await Actor.getInput()) || {};
@@ -24,10 +27,16 @@ const concurrency = Math.min(Math.max(Number(input.maxConcurrency) || 3, 1), 5);
 const channelConcurrency = Math.min(Math.max(Number(input.channelConcurrency) || 4, 1), 8);
 const autoMatchOn = input.autoMatch !== false;
 const filter = makeFilter(input);
+const alertBelow = input.alertBelowRating != null && input.alertBelowRating !== '' ? Number(input.alertBelowRating) : null;
+const digest = createDigest({ alertBelowRating: alertBelow });
+const summarize = input.aiSummary ? createSummarizer({ apiKey: input.anthropicApiKey || process.env.ANTHROPIC_API_KEY, log }) : null;
+if (input.aiSummary && !summarize) log.warning('aiSummary is on but no anthropicApiKey was given, so no AI summary is made.');
+const forSummary = new Map(); // input -> rows (for AI summary)
 const maxTotal = Number(input.maxReviewsTotal) > 0 ? Number(input.maxReviewsTotal) : Infinity;
 if (filter.active) log.info(`Filters on: ${filter.describe}. Each channel scans up to ${maxReviews * filter.scanFactor} reviews per hotel to find ${maxReviews} that match.`);
 
 if (!hotels.length) { log.error('Input "hotels" is empty. Add hotel URLs, channel:id values or hotel names.'); await Actor.exit({ exitCode: 1 }); }
+setStateKey(input.stateKey);
 if (input.resetState) await resetState();
 await openState();
 const http = await createHttp({ useDatacenterProxy: input.useDatacenterProxy !== false, minDelayMs: 350, hostDelays: { 'www.agoda.com': Number(input.agodaDelayMs) || 1500 } });
@@ -78,6 +87,15 @@ async function processHotel(raw) {
         return;
     }
     await runLimited(targets.map((t) => () => processTarget(t, raw)), channelConcurrency);
+    if (summarize && forSummary.get(raw)?.length) {
+        const rows = forSummary.get(raw);
+        try {
+            const sum = await summarize(rows.find((r) => r.hotelName)?.hotelName || raw, rows);
+            if (sum) await Actor.pushData({ rowType: 'aiSummary', input: raw, hotelName: rows.find((r) => r.hotelName)?.hotelName || null,
+                sources: [...new Set(rows.map((r) => r.source))], ...sum, scrapedAt: new Date().toISOString() });
+        } catch (e) { log.warning(`AI summary for ${raw} failed: ${e.message}`); await Actor.pushData(makeError({ input: raw, code: 'AI_SUMMARY_FAILED', message: e.message })); }
+        forSummary.delete(raw);
+    }
 }
 
 async function processTarget(target, raw) {
@@ -112,6 +130,7 @@ async function processTarget(target, raw) {
         for await (const row of mod.fetchReviews(target, opts, ctx)) {
             if (stop) break;
             scanned[row.source] = (scanned[row.source] || 0) + 1;
+            fillLanguage(row);
             if (filter.active) {
                 if (!filter.pass(row)) { filteredOut[row.source] = (filteredOut[row.source] || 0) + 1; continue; }
                 if ((perSource[row.source] || 0) >= maxReviews) continue;
@@ -123,6 +142,8 @@ async function processTarget(target, raw) {
             if (got.some((r) => r.reviewId === row.reviewId)) continue;
             if (target.bookingUrl && row.source === 'booking') row.hotelUrl = row.hotelUrl || target.bookingUrl;
             await pushReview(row);
+            digest.add(row, raw);
+            if (summarize) { const a = forSummary.get(raw) || []; if (a.length < 200) a.push(row); forSummary.set(raw, a); }
             got.push(row); perSource[row.source] = (perSource[row.source] || 0) + 1;
         }
     } catch (e) {
@@ -161,5 +182,8 @@ const queue = [...hotels];
 await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
     while (queue.length && !stop) await processHotel(queue.shift());
 }));
+const dg = digest.build();
+await Actor.setValue('DIGEST', dg);
+if (input.slackWebhookUrl || input.webhookUrl) await sendDigest(dg, { slackWebhookUrl: input.slackWebhookUrl, webhookUrl: input.webhookUrl, log, onlyIfNew: input.notifyOnlyIfNew !== false });
 log.info(`Done. Review rows pushed: ${charged}.${resi ? ` Residential: ${resi.stats.requests} requests, ~${(resi.stats.bytes / 1048576).toFixed(1)} MB, ${resi.stats.sessions} sessions, ${resi.stats.blocked} blocked responses.` : ''}`);
 await Actor.exit();

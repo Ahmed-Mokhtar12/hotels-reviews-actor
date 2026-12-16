@@ -41,6 +41,9 @@ You give it hotels as URLs, channel IDs or plain hotel names. It collects the pu
 - **Channels in parallel.** All channels of a hotel are read at the same time (`channelConcurrency`, default 4): 12 hotels × 9 channels in about a minute.
 - **Incremental runs** with `onlyNew`. The Actor remembers the last reviews it saw for each hotel and source, so scheduled runs return (and charge for) only new reviews.
 - **Filters:** `minRating` / `maxRating` (on the /10 scale), `languages`, `keywords`, `sinceDate`, `maxReviewsPerHotel`, `maxReviewsTotal`. Filtered-out reviews are never charged; summary rows show `scanned` and `filteredOut`.
+- **Monitor mode for schedules:** `onlyNew` + `stateKey` (separate memory per task) + a free run digest (new reviews per hotel and channel, average /10, reviews below `alertBelowRating`) saved as `DIGEST` and posted to Slack (`slackWebhookUrl`) or any webhook (`webhookUrl`: Make, Zapier, n8n).
+- **AI summary (optional):** `aiSummary: true` + your Anthropic API key adds one `aiSummary` row per hotel: summary, strengths, weaknesses, recurring topics with counts, suggested actions.
+- **Language on every review:** when a channel gives no language (e.g. Google), it is detected from the text (`languageDetected: true`), so the `languages` filter works everywhere.
 - **Privacy switch:** `includeReviewerNames` is on by default. Set it to `false` to blank out reviewer names.
 - **Hotel replies:** management responses are included with their dates when the channel publishes them.
 
@@ -78,6 +81,10 @@ You give it hotels as URLs, channel IDs or plain hotel names. It collects the pu
 | `filterScanFactor` | integer | With filters on, read up to this × `maxReviewsPerHotel` per channel (default 20) |
 | `maxReviewsTotal` | integer | Stop the run after this many reviews in total |
 | `channelConcurrency` | integer | Channels read in parallel per hotel (default 4) |
+| `stateKey` | string | Separate `onlyNew` memory per task (e.g. one per client) |
+| `alertBelowRating` | integer | Reviews below this /10 rating are listed as alerts in the digest |
+| `slackWebhookUrl` / `webhookUrl` | string | Post the run digest to Slack / as JSON to a webhook |
+| `aiSummary` / `anthropicApiKey` | boolean / string | AI summary row per hotel, with your own Anthropic API key |
 
 ```json
 {

@@ -1,6 +1,9 @@
 // onlyNew state: named KV store, key per channel+hotel. Keeps last N review ids + newest date per source.
 import { Actor } from 'apify';
-const STORE = 'hotels-reviews-state';
+const BASE = 'hotels-reviews-state';
+let STORE = BASE;
+// stateKey: separate memory per task/schedule (e.g. one per client), so two tasks with the same hotel don't share "already seen".
+export function setStateKey(k) { const c = String(k || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40); STORE = c ? `${BASE}-${c}` : BASE; return STORE; }
 const KEEP = 400;
 let store;
 const keyOf = (channel, hotelId) => `${channel}-${hotelId}`.replace(/[^a-zA-Z0-9!\-_.'()]/g, '_').slice(0, 250);

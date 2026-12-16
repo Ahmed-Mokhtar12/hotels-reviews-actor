@@ -173,6 +173,54 @@
             "maximum": 8,
             "default": 4,
             "description": "How many channels of one hotel are read at the same time."
+        },
+        "stateKey": {
+            "title": "Memory name (stateKey)",
+            "type": "string",
+            "editor": "textfield",
+            "sectionCaption": "Monitoring (scheduled runs)",
+            "description": "Name for the onlyNew memory. Give each scheduled task its own (e.g. client name) so two tasks with the same hotel don't share \"already seen\" reviews."
+        },
+        "alertBelowRating": {
+            "title": "Alert below rating (/10)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "List reviews rated below this (0–10 scale) as alerts in the digest, e.g. 6."
+        },
+        "slackWebhookUrl": {
+            "title": "Slack webhook URL",
+            "type": "string",
+            "editor": "textfield",
+            "isSecret": true,
+            "description": "Post the run digest (new reviews per hotel and channel, average rating, alerts) to Slack. Create one at api.slack.com/messaging/webhooks."
+        },
+        "webhookUrl": {
+            "title": "Webhook URL",
+            "type": "string",
+            "editor": "textfield",
+            "isSecret": true,
+            "description": "POST the digest as JSON to this https URL (Make, Zapier, n8n, your own API)."
+        },
+        "notifyOnlyIfNew": {
+            "title": "Notify only when there are new reviews",
+            "type": "boolean",
+            "default": true,
+            "description": "Skip Slack/webhook posts when the run found nothing new."
+        },
+        "aiSummary": {
+            "title": "AI summary per hotel",
+            "type": "boolean",
+            "default": false,
+            "sectionCaption": "AI summary (optional)",
+            "description": "Add one aiSummary row per hotel: summary, strengths, weaknesses, topics and suggested actions, from the reviews in this run (up to 200). Uses Claude with your Anthropic API key."
+        },
+        "anthropicApiKey": {
+            "title": "Anthropic API key",
+            "type": "string",
+            "editor": "textfield",
+            "isSecret": true,
+            "description": "Your own key from console.anthropic.com, used only for the AI summary. Billed by Anthropic to you."
         }
     },
     "required": [
