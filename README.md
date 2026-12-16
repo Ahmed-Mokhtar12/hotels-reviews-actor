@@ -1,4 +1,4 @@
-# Hotel Reviews Scraper – Booking.com, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck, Hostelworld, Rakuten, Jalan, Naver, Yanolja, Ostrovok, Expedia
+# Hotel Reviews Scraper – Booking.com, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck, Hostelworld, Rakuten, Jalan, Vrbo, Naver, Yanolja, Ostrovok, Expedia
 
 Get hotel reviews from **Google, Booking.com, Expedia, TripAdvisor, Agoda, Trip.com, Airbnb and 6 more channels in one normalized dataset**: same fields for every channel, every rating on a /10 scale with the original kept, plus a free summary row for each hotel. Built by **DigitLab**.
 
@@ -18,6 +18,7 @@ You give it hotels as URLs, channel IDs or plain hotel names. It collects the pu
 | HolidayCheck | HolidayCheck's public review feed (ratings 1–6, kept as `rating` / `ratingScale: 6`) | Supported |
 | Hostelworld | Hostelworld public review pages | Supported |
 | Rakuten Travel (Japan) | Rakuten Travel public review pages (Japanese, ratings 1–5 with category scores) | Supported |
+| Vrbo (and Abritel, Fewo-direkt, Stayz, Bookabach) | Vacation-rental reviews read through the Expedia Group review base (same listing). Use the Vrbo link with `?expediaPropertyId=<id>` (Share → Copy link) or `vrbo:<id>`; plain vrbo.com/<number> links can't be read (bot protection) | Supported |
 | Jalan (Japan) | jalan.net public review pages, all years (Japanese, ratings 1–5 with room/bath/breakfast/dinner/service/cleanliness scores, hotel replies). Input `jalan:<id>`, a jalan.net/yad<id>/ URL or an English Jalan hotel page | Supported |
 | Naver Place (Korea) | Naver Map visitor reviews (`naver:<place id>` or a map.naver.com / place.naver.com URL; Korean, ratings 1–5) | Supported |
 | Yanolja / NOL (Korea) | Yanolja domestic stay reviews (`yanolja:<id>` or a nol.yanolja.com/stay/domestic/<id> URL; Korean, ratings 1–5, hotel replies) | Supported |
@@ -68,7 +69,7 @@ You give it hotels as URLs, channel IDs or plain hotel names. It collects the pu
 | Field | Type | Description |
 |---|---|---|
 | `hotels` | array | Hotel URLs, `channel:id` strings (e.g. `agoda:123456`), or hotel names |
-| `channels` | array | `agoda`, `booking`, `tripcom`, `hostelworld`, `airbnb`, `holidaycheck`, `tripadvisor`, `rakuten`, `jalan`, `naver`, `expedia`, `yanolja`, `ostrovok`, `google`. Leave empty to use every channel the hotel supports |
+| `channels` | array | `agoda`, `booking`, `tripcom`, `hostelworld`, `airbnb`, `holidaycheck`, `tripadvisor`, `rakuten`, `jalan`, `vrbo`, `naver`, `expedia`, `yanolja`, `ostrovok`, `google`. Leave empty to use every channel the hotel supports |
 | `maxProxyMB` | integer | Proxy traffic limit per run for Booking.com direct, TripAdvisor and HolidayCheck (default 300) |
 | `maxReviewsPerHotel` | integer | Cap on reviews per hotel per source |
 | `sinceDate` | string | Only reviews on or after this date (YYYY-MM-DD) |

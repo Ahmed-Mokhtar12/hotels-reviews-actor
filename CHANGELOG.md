@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1 – 2026-12-16
+
+- New channel: **Vrbo** (also Abritel, Fewo-direkt, Stayz, Bookabach): reviews of vacation rentals through the Expedia Group review base. Input: a Vrbo link with `?expediaPropertyId=<id>` or `vrbo:<id>`.
+- Checked and not supported (they need CAPTCHA or browser-challenge solving): MakeMyTrip, Traveloka.
+
 ## 0.7.1 – 2026-12-16
 
 - New channel: **Jalan** (じゃらんnet, Japan): all reviews, newest first (last 12 months, then the older archive), ratings 1–5 with six category scores, traveller type, stay month, room, hotel replies. Plain HTTP. Input `jalan:<id>`, `https://www.jalan.net/yad<id>/` or an English Jalan hotel page.
