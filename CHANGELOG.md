@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.6 – 2026-12-16
+- New channel: **Traveloka** (Indonesia, Thailand, Vietnam, Malaysia, Singapore, Philippines): all written reviews, newest first, original text plus English translation, ratings /10 with five category scores, travel purpose, hotel replies, likes. Input `traveloka:<id>` or a traveloka.com hotel URL. Residential proxy, no CAPTCHA.
+- MakeMyTrip / Goibibo: still not supported (bot protection answers every request, even from a real browser).
+
 ## 0.8.4
 - Fix: the AI summary row (rowType `aiSummary`) was rejected by the dataset schema, so no summary was saved. Schema now includes it.
 - AI summary: the actor owner's own key (env var) is used only for the owner's runs; customers always use their own `anthropicApiKey`.
