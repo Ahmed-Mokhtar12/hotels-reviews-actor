@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1 – 2026-12-16
+
+- New channel: **Jalan** (じゃらんnet, Japan): all reviews, newest first (last 12 months, then the older archive), ratings 1–5 with six category scores, traveller type, stay month, room, hotel replies. Plain HTTP. Input `jalan:<id>`, `https://www.jalan.net/yad<id>/` or an English Jalan hotel page.
+- Pages served in Shift_JIS are decoded correctly.
+
 ## 0.6.1 – 2026-12-16
 
 - **Monitor mode**: `stateKey` (own onlyNew memory per task), run digest `DIGEST` (new reviews per hotel/channel, average /10, alerts below `alertBelowRating`), Slack and webhook delivery.

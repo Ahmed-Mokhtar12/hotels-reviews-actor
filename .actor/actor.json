@@ -3,7 +3,7 @@
   "name": "hotels-reviews-scraper",
   "title": "Hotel Reviews: Google, Booking, Expedia, TripAdvisor & more",
   "description": "Hotel reviews from Google, Booking, Expedia/Hotels.com, TripAdvisor, Agoda, Trip.com, Airbnb & 6 more channels in one dataset: /10 ratings, hotel replies, incremental runs.",
-  "version": "0.6",
+  "version": "0.7",
   "buildTag": "latest",
   "input": "./input_schema.json",
   "storages": {
