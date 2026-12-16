@@ -1,7 +1,7 @@
 # STATUS — Hotels Reviews Scraper (DigitLab)
 Updated: 2026-12-16 16:20 (Dubai)
 
-- v0.8 BETA (0.8.1, version 0.8 tag beta; latest still 0.7.3): + Vrbo (and Abritel/Fewo-direkt/Stayz/Bookabach) via the Expedia channel, input = Vrbo link with ?expediaPropertyId= or vrbo:<id> (run ctMhTEu76fNfRM0v5 OK, 41/41). vrbo.com itself = Akamai 429 on all brands. MakeMyTrip (Akamai CAPTCHA on hotel page + API 'Access Denied') and Traveloka (DataDome device check) = NOT supported (need CAPTCHA solving). Ahmed extended the relaxed proxy rule to these 3 on 16 Dec.
+- v0.8 LIVE (latest = 0.8.1 CwMcsOa4skQBl2qek, published 16 Dec 16:12 Dubai; 0.7→v07; smoke wAm5zNeGgI4qUdE10 OK): + Vrbo (and Abritel/Fewo-direkt/Stayz/Bookabach) via the Expedia channel, input = Vrbo link with ?expediaPropertyId= or vrbo:<id> (run ctMhTEu76fNfRM0v5 OK, 41/41). vrbo.com itself = Akamai 429 on all brands. MakeMyTrip (Akamai CAPTCHA on hotel page + API 'Access Denied') and Traveloka (DataDome device check) = NOT supported (need CAPTCHA solving). Ahmed extended the relaxed proxy rule to these 3 on 16 Dec.
 
 - v0.7 LIVE (latest = 0.7.3 dwbPQZhNHizV7pnXP, published 16 Dec 12:51 Dubai; 0.6→v06; smoke gmHJwaC8IylhEgNbq OK): + Jalan (jalan.net, Japan) = 14 channels. Plain HTTP from Apify DC; recent list + archive, newest first; full Fujiya Hotel run Hulr6UPuY0kUTLca4 = 1,883/1,883 reviews (2001→2026), $0.012. Input jalan:<id>, jalan.net/yad<id>/ or English Jalan page. No name search (Japanese names).
 

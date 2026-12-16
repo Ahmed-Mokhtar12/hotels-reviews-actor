@@ -4,68 +4,384 @@
     "$schema": "http://json-schema.org/draft-07/schema#",
     "type": "object",
     "properties": {
-      "rowType": { "type": "string", "enum": ["review", "hotelSummary", "error"], "description": "Row kind: review (charged), hotelSummary (free) or error (free)." },
-      "source": { "type": ["string", "null"], "description": "Where the review was published: agoda, booking, tripcom or hostelworld." },
-      "via": { "type": ["string", "null"], "description": "Where it was read, e.g. booking via agoda, tripcom via ctrip." },
-      "hotelId": { "type": ["string", "null"], "description": "Hotel id on the channel that was read." },
-      "hotelName": { "type": ["string", "null"] },
-      "hotelUrl": { "type": ["string", "null"] },
-      "reviewId": { "type": ["string", "null"] },
-      "reviewUrl": { "type": ["string", "null"] },
-      "rating": { "type": ["number", "null"], "description": "Rating as published on the channel." },
-      "ratingScale": { "type": ["number", "null"], "description": "Maximum of the channel's rating scale." },
-      "rating10": { "type": ["number", "null"], "description": "Rating normalized to a 0-10 scale." },
-      "title": { "type": ["string", "null"] },
-      "text": { "type": ["string", "null"] },
-      "textTranslated": { "type": ["string", "null"] },
-      "positives": { "type": ["string", "null"] },
-      "negatives": { "type": ["string", "null"] },
-      "language": { "type": ["string", "null"] },
-      "reviewDate": { "type": ["string", "null"], "description": "ISO 8601." },
-      "stayDate": { "type": ["string", "null"], "description": "ISO 8601." },
-      "travelerType": { "type": ["string", "null"] },
-      "roomType": { "type": ["string", "null"] },
-      "reviewerName": { "type": ["string", "null"], "description": "Null when includeReviewerNames is false." },
-      "reviewerCountry": { "type": ["string", "null"] },
-      "hotelReply": { "type": ["string", "null"] },
-      "hotelReplyDate": { "type": ["string", "null"] },
-      "subRatings": { "type": ["object", "null"], "description": "Category scores on /10 where possible." },
-      "helpfulVotes": { "type": ["number", "null"] },
-      "input": { "type": ["string", "null"], "description": "The hotels entry this row came from (summary and error rows)." },
-      "matchedHotelName": { "type": ["string", "null"] },
-      "matchConfidence": { "type": ["number", "null"], "description": "0-1 confidence when a hotel name was matched via search." },
-      "totalReviewsOnChannel": { "type": ["number", "null"] },
-      "avgRating10": { "type": ["number", "null"] },
-      "reviewsReturned": { "type": ["number", "null"] },
-      "newestReviewDate": { "type": ["string", "null"] },
-      "partial": { "type": ["boolean", "null"], "description": "True when some review pages could not be fetched." },
-      "partialReason": { "type": ["string", "null"] },
-      "errorCode": { "type": ["string", "null"] },
-      "message": { "type": ["string", "null"] },
-      "supported": { "type": ["boolean", "null"] },
-      "scrapedAt": { "type": "string" }
+      "rowType": {
+        "type": "string",
+        "enum": [
+          "review",
+          "hotelSummary",
+          "aiSummary",
+          "error"
+        ],
+        "description": "Row kind: review (charged), hotelSummary (free), aiSummary (AI summary per hotel) or error (free)."
+      },
+      "source": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Where the review was published: agoda, booking, tripcom or hostelworld."
+      },
+      "via": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Where it was read, e.g. booking via agoda, tripcom via ctrip."
+      },
+      "hotelId": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Hotel id on the channel that was read."
+      },
+      "hotelName": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "hotelUrl": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "reviewId": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "reviewUrl": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "rating": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Rating as published on the channel."
+      },
+      "ratingScale": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Maximum of the channel's rating scale."
+      },
+      "rating10": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Rating normalized to a 0-10 scale."
+      },
+      "title": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "text": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "textTranslated": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "positives": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "negatives": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "language": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "reviewDate": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "ISO 8601."
+      },
+      "stayDate": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "ISO 8601."
+      },
+      "travelerType": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "roomType": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "reviewerName": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Null when includeReviewerNames is false."
+      },
+      "reviewerCountry": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "hotelReply": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "hotelReplyDate": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "subRatings": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "Category scores on /10 where possible."
+      },
+      "helpfulVotes": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "input": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "The hotels entry this row came from (summary and error rows)."
+      },
+      "matchedHotelName": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "matchConfidence": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "0-1 confidence when a hotel name was matched via search."
+      },
+      "totalReviewsOnChannel": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "avgRating10": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "reviewsReturned": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "newestReviewDate": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "partial": {
+        "type": [
+          "boolean",
+          "null"
+        ],
+        "description": "True when some review pages could not be fetched."
+      },
+      "partialReason": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "errorCode": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "message": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "supported": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "summary": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "aiSummary rows: 3-5 sentence summary of the reviews."
+      },
+      "strengths": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        }
+      },
+      "weaknesses": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        }
+      },
+      "topics": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "description": "aiSummary rows: recurring topics with sentiment and mention count."
+      },
+      "suggestedActions": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        }
+      },
+      "sources": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        }
+      },
+      "reviewsAnalysed": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "model": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "scrapedAt": {
+        "type": "string"
+      }
     },
-    "required": ["rowType", "scrapedAt"]
+    "required": [
+      "rowType",
+      "scrapedAt"
+    ]
   },
   "views": {
     "reviews": {
       "title": "Reviews",
       "description": "Normalized review rows across all channels.",
       "transformation": {
-        "fields": ["source", "hotelName", "rating10", "title", "text", "reviewDate", "travelerType", "reviewerCountry", "hotelReply"]
+        "fields": [
+          "source",
+          "hotelName",
+          "rating10",
+          "title",
+          "text",
+          "reviewDate",
+          "travelerType",
+          "reviewerCountry",
+          "hotelReply"
+        ]
       },
       "display": {
         "component": "table",
         "properties": {
-          "source": { "label": "Source", "format": "text" },
-          "hotelName": { "label": "Hotel", "format": "text" },
-          "rating10": { "label": "Rating /10", "format": "number" },
-          "title": { "label": "Title", "format": "text" },
-          "text": { "label": "Review", "format": "text" },
-          "reviewDate": { "label": "Review date", "format": "date" },
-          "travelerType": { "label": "Traveler type", "format": "text" },
-          "reviewerCountry": { "label": "Country", "format": "text" },
-          "hotelReply": { "label": "Hotel reply", "format": "text" }
+          "source": {
+            "label": "Source",
+            "format": "text"
+          },
+          "hotelName": {
+            "label": "Hotel",
+            "format": "text"
+          },
+          "rating10": {
+            "label": "Rating /10",
+            "format": "number"
+          },
+          "title": {
+            "label": "Title",
+            "format": "text"
+          },
+          "text": {
+            "label": "Review",
+            "format": "text"
+          },
+          "reviewDate": {
+            "label": "Review date",
+            "format": "date"
+          },
+          "travelerType": {
+            "label": "Traveler type",
+            "format": "text"
+          },
+          "reviewerCountry": {
+            "label": "Country",
+            "format": "text"
+          },
+          "hotelReply": {
+            "label": "Hotel reply",
+            "format": "text"
+          }
         }
       }
     },
@@ -73,23 +389,72 @@
       "title": "Hotel summaries",
       "description": "One free summary row per hotel and source.",
       "transformation": {
-        "fields": ["source", "via", "hotelName", "input", "matchConfidence", "totalReviewsOnChannel", "avgRating10", "reviewsReturned", "newestReviewDate", "partial", "partialReason", "hotelUrl"]
+        "fields": [
+          "source",
+          "via",
+          "hotelName",
+          "input",
+          "matchConfidence",
+          "totalReviewsOnChannel",
+          "avgRating10",
+          "reviewsReturned",
+          "newestReviewDate",
+          "partial",
+          "partialReason",
+          "hotelUrl"
+        ]
       },
       "display": {
         "component": "table",
         "properties": {
-          "source": { "label": "Source", "format": "text" },
-          "via": { "label": "Read via", "format": "text" },
-          "hotelName": { "label": "Hotel", "format": "text" },
-          "input": { "label": "Input", "format": "text" },
-          "matchConfidence": { "label": "Match confidence", "format": "number" },
-          "totalReviewsOnChannel": { "label": "Reviews on channel", "format": "number" },
-          "avgRating10": { "label": "Avg rating /10", "format": "number" },
-          "reviewsReturned": { "label": "Reviews returned", "format": "number" },
-          "newestReviewDate": { "label": "Newest review", "format": "date" },
-          "partial": { "label": "Partial", "format": "boolean" },
-          "partialReason": { "label": "Partial reason", "format": "text" },
-          "hotelUrl": { "label": "Hotel URL", "format": "link" }
+          "source": {
+            "label": "Source",
+            "format": "text"
+          },
+          "via": {
+            "label": "Read via",
+            "format": "text"
+          },
+          "hotelName": {
+            "label": "Hotel",
+            "format": "text"
+          },
+          "input": {
+            "label": "Input",
+            "format": "text"
+          },
+          "matchConfidence": {
+            "label": "Match confidence",
+            "format": "number"
+          },
+          "totalReviewsOnChannel": {
+            "label": "Reviews on channel",
+            "format": "number"
+          },
+          "avgRating10": {
+            "label": "Avg rating /10",
+            "format": "number"
+          },
+          "reviewsReturned": {
+            "label": "Reviews returned",
+            "format": "number"
+          },
+          "newestReviewDate": {
+            "label": "Newest review",
+            "format": "date"
+          },
+          "partial": {
+            "label": "Partial",
+            "format": "boolean"
+          },
+          "partialReason": {
+            "label": "Partial reason",
+            "format": "text"
+          },
+          "hotelUrl": {
+            "label": "Hotel URL",
+            "format": "link"
+          }
         }
       }
     }

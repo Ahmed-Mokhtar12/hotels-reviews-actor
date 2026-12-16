@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.4
+- Fix: the AI summary row (rowType `aiSummary`) was rejected by the dataset schema, so no summary was saved. Schema now includes it.
+- AI summary: the actor owner's own key (env var) is used only for the owner's runs; customers always use their own `anthropicApiKey`.
+
 ## 0.8.1 – 2026-12-16
 
 - New channel: **Vrbo** (also Abritel, Fewo-direkt, Stayz, Bookabach): reviews of vacation rentals through the Expedia Group review base. Input: a Vrbo link with `?expediaPropertyId=<id>` or `vrbo:<id>`.
