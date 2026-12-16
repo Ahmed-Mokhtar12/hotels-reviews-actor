@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.3 – 2026-12-16
+## 0.5.4 – 2026-12-16
 
 - **Auto-match by hotel name on 9 channels**: Google, TripAdvisor, Trip.com, Expedia/Hotels.com, Agoda (+ Booking.com via Agoda), HolidayCheck, Ostrovok, Hostelworld. Google Travel is the hub; strict matching (0.7+, same-brand/area hotels and apartments rejected). Summary rows add `matchVia`.
 - **Filters**: `minRating`, `maxRating` (/10), `languages`, `keywords`; `scanned` / `filteredOut` in summary rows. Filtered reviews are not charged.
