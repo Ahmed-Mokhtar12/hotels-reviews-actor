@@ -1,6 +1,6 @@
 # Hotel Reviews Scraper – Booking.com, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck, Hostelworld, Rakuten, Naver, Yanolja, Ostrovok, Expedia
 
-Get hotel reviews from **Booking.com, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck and Hostelworld in one normalized dataset**: same fields for every channel, every rating on a /10 scale with the original kept, plus a free summary row for each hotel. Built by **DigitLab**.
+Get hotel reviews from **Google, Booking.com, Expedia, TripAdvisor, Agoda, Trip.com, Airbnb and 6 more channels in one normalized dataset**: same fields for every channel, every rating on a /10 scale with the original kept, plus a free summary row for each hotel. Built by **DigitLab**.
 
 ## What does it do?
 
@@ -21,7 +21,8 @@ You give it hotels as URLs, channel IDs or plain hotel names. It collects the pu
 | Ostrovok (Russia / ETG) | Ostrovok guest reviews in all languages (`ostrovok:<hotel slug>` or an ostrovok.ru hotel URL; ratings /10 with category scores) | Supported |
 | Expedia / Hotels.com | Expedia group guest reviews (shared by Expedia, Hotels.com, Orbitz, Travelocity, Wotif, ebookers). Use an Expedia or Hotels.com URL with `h<id>.Hotel-Information`, or `expedia:<id>`. Read through residential proxies. Old Hotels.com links (`/ho<id>`) are not supported | Supported |
 | TripAdvisor | TripAdvisor's public review feed (ratings 1–5) | Supported |
-| Vrbo, Google | – | Not supported yet (Google is planned) |
+| Google | Google reviews of the hotel, read through Google Travel (a Google Maps place URL, a google.com/travel/hotels/entity/… URL, a maps.app.goo.gl link or `google:<Maps CID>`). Read through residential proxies. Ratings 1–5 with rooms / service / location scores and hotel replies. Google shows only relative dates ("3 weeks ago"), so `reviewDate` is an estimate to that precision | Supported |
+| Vrbo | – | Not supported yet |
 
 **Booking.com note:** for all Booking.com reviews give the numeric hotel id as `booking:<id>` (or a Booking.com URL that contains `hotel_id=`). A Booking.com page URL without the id, or a hotel name, is read from the Booking.com reviews that Agoda publishes; those rows have `source: "booking"`, `via: "agoda"`.
 
@@ -60,7 +61,7 @@ You give it hotels as URLs, channel IDs or plain hotel names. It collects the pu
 | Field | Type | Description |
 |---|---|---|
 | `hotels` | array | Hotel URLs, `channel:id` strings (e.g. `agoda:123456`), or hotel names |
-| `channels` | array | `agoda`, `booking`, `tripcom`, `hostelworld`, `airbnb`, `holidaycheck`, `tripadvisor`, `rakuten`. Leave empty to use every channel the hotel supports |
+| `channels` | array | `agoda`, `booking`, `tripcom`, `hostelworld`, `airbnb`, `holidaycheck`, `tripadvisor`, `rakuten`, `naver`, `expedia`, `yanolja`, `ostrovok`, `google`. Leave empty to use every channel the hotel supports |
 | `maxProxyMB` | integer | Proxy traffic limit per run for Booking.com direct, TripAdvisor and HolidayCheck (default 300) |
 | `maxReviewsPerHotel` | integer | Cap on reviews per hotel per source |
 | `sinceDate` | string | Only reviews on or after this date (YYYY-MM-DD) |
@@ -188,8 +189,8 @@ The Actor collects only publicly visible reviews. It never logs in and never get
 **What about GDPR and personal data?**
 Reviewer names and countries can count as personal data under GDPR (the EU General Data Protection Regulation) and similar laws. You are responsible for having a lawful basis to process them. If you do not need names, set `includeReviewerNames: false`.
 
-**Why is Google missing?**
-Each channel ships only once it can be collected reliably from public data, without logins or CAPTCHA solving. Google is next.
+**Why are Google review dates approximate?**
+Google itself shows only "2 days ago", "3 weeks ago", "a year ago". The Actor turns that into a date at run time, so a review from "a year ago" gets a date about 12 months back. Use `reviewId` (stable) for de-duplication; `onlyNew` uses it too.
 
 **What does `partial: true` mean?**
 Some review pages for that hotel could not be fetched. Agoda sometimes returns an empty page for a page that should have reviews; the Actor re-asks politely a few times, then skips that page and continues. `partialReason` lists the missing pages (for example `agoda_pages_missing:10,12`). The reviews that were fetched are correct; run again later (with `onlyNew`) to fill gaps.
@@ -204,7 +205,7 @@ The search match was not confident enough. To avoid returning reviews for the wr
 
 | errorCode | Meaning |
 |---|---|
-| `CHANNEL_NOT_SUPPORTED` | The site is not supported yet (Vrbo, Google…) |
+| `CHANNEL_NOT_SUPPORTED` | The site is not supported yet (Vrbo, Yelp…) |
 | `CHANNEL_BLOCKED_THIS_RUN` | A proxy channel blocked most hotels in this run, so the rest were skipped (free) |
 | `PROXY_BUDGET_REACHED` | `maxProxyMB` was used up (free) |
 | `HOTEL_NOT_FOUND` | A hotel name gave no Agoda match |
