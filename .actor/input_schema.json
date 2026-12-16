@@ -7,7 +7,7 @@
             "title": "Hotels",
             "type": "array",
             "editor": "stringList",
-            "description": "One hotel per line: a hotel URL from Agoda, Booking.com, Trip.com, Hostelworld, Airbnb, HolidayCheck, TripAdvisor, Rakuten Travel, Jalan, Naver Place, Yanolja, Ostrovok, Expedia/Hotels.com or Google (Google Maps place URL or Google Travel hotel URL), a channel:id value (agoda:239394, booking:263509, tripcom:984964, hostelworld:319464, airbnb:20669368, holidaycheck:<uuid>, tripadvisor:302457, rakuten:68080, jalan:325862, naver:11583194, expedia:2235336, yanolja:10054831, ostrovok:<hotel slug>, google:<Maps CID>), or a hotel name with city, e.g. \"Atlantis The Palm Dubai\". A name is auto-matched on every channel that has a name search (Google, TripAdvisor, Trip.com, Booking.com, Expedia, Agoda, Hostelworld, Ostrovok, HolidayCheck); Airbnb, Naver, Yanolja, Rakuten and Jalan need a URL or id. A Booking.com page URL without hotel id is read via Agoda; use booking:<hotel id> for all Booking.com reviews.",
+            "description": "One hotel per line: a hotel URL from Agoda, Booking.com, Trip.com, Hostelworld, Airbnb, HolidayCheck, TripAdvisor, Rakuten Travel, Jalan, Vrbo (link with ?expediaPropertyId=), Naver Place, Yanolja, Ostrovok, Expedia/Hotels.com or Google (Google Maps place URL or Google Travel hotel URL), a channel:id value (agoda:239394, booking:263509, tripcom:984964, hostelworld:319464, airbnb:20669368, holidaycheck:<uuid>, tripadvisor:302457, rakuten:68080, jalan:325862, vrbo:<expediaPropertyId>, naver:11583194, expedia:2235336, yanolja:10054831, ostrovok:<hotel slug>, google:<Maps CID>), or a hotel name with city, e.g. \"Atlantis The Palm Dubai\". A name is auto-matched on every channel that has a name search (Google, TripAdvisor, Trip.com, Booking.com, Expedia, Agoda, Hostelworld, Ostrovok, HolidayCheck); Airbnb, Naver, Yanolja, Rakuten and Jalan need a URL or id. A Booking.com page URL without hotel id is read via Agoda; use booking:<hotel id> for all Booking.com reviews.",
             "prefill": [
                 "https://www.trip.com/hotels/dubai-hotel-detail-984964/atlantis-the-palm-dubai/"
             ]
@@ -39,7 +39,8 @@
                     "ostrovok",
                     "tripadvisor",
                     "google",
-                    "jalan"
+                    "jalan",
+                    "vrbo"
                 ],
                 "enumTitles": [
                     "Agoda",
@@ -55,7 +56,8 @@
                     "Ostrovok (Russia / ETG)",
                     "TripAdvisor",
                     "Google (Google Travel / Maps)",
-                    "Jalan (Japan)"
+                    "Jalan (Japan)",
+                    "Vrbo (via Expedia)"
                 ]
             },
             "default": [
@@ -72,7 +74,8 @@
                 "ostrovok",
                 "tripadvisor",
                 "google",
-                "jalan"
+                "jalan",
+                "vrbo"
             ]
         },
         "maxReviewsPerHotel": {

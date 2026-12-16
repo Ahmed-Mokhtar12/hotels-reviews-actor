@@ -27,11 +27,12 @@ test('parseTarget for new channels', () => {
     assert.equal(airbnb.parseTarget('https://www.agoda.com/x'), null);
 });
 
-test('resolveInput routes new channels; Vrbo unsupported', async () => {
+test('resolveInput routes new channels; bare Vrbo link needs expediaPropertyId', async () => {
     assert.equal((await resolveInput('booking:263509')).channel, 'booking');
     assert.equal((await resolveInput('https://www.airbnb.com/rooms/1')).channel, 'airbnb');
     assert.equal((await resolveInput('holidaycheck:595aa16f-6527-3ab6-ad38-47780a2bb341')).channel, 'holidaycheck');
-    await assert.rejects(resolveInput('https://www.vrbo.com/1234567'), /not supported/);
+    await assert.rejects(resolveInput('https://www.vrbo.com/1234567'), /expediaPropertyId/);
+    assert.equal((await resolveInput('https://www.vrbo.com/1234567?expediaPropertyId=63066336')).channel, 'vrbo');
     assert.equal((await resolveInput('https://www.expedia.com/h2235336.Hotel-Information')).channel, 'expedia');
     await assert.rejects(resolveInput('https://www.hotels.com/ho123456/'), /Old Hotels.com/);
     assert.equal((await resolveInput('https://www.tripadvisor.com/Hotel_Review-g1-d2-Reviews.html')).channel, 'tripadvisor');

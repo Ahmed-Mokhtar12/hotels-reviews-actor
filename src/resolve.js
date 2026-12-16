@@ -13,11 +13,12 @@ import * as yanolja from './channels/yanolja.js';
 import * as ostrovok from './channels/ostrovok.js';
 import * as google from './channels/google.js';
 import * as jalan from './channels/jalan.js';
+import * as vrbo from './channels/vrbo.js';
 
 // TripAdvisor: owner OK 15 Dec 2026 (keep the cookies the first page view sets; nothing solved).
 export const TRIPADVISOR_ENABLED = true;
 
-export const CHANNELS = { agoda, tripcom, hostelworld, airbnb, booking: bookingdirect, holidaycheck, rakuten, naver, expedia, yanolja, ostrovok, google, jalan, ...(TRIPADVISOR_ENABLED ? { tripadvisor } : {}) };
+export const CHANNELS = { agoda, tripcom, hostelworld, airbnb, booking: bookingdirect, holidaycheck, rakuten, naver, expedia, yanolja, ostrovok, google, jalan, vrbo, ...(TRIPADVISOR_ENABLED ? { tripadvisor } : {}) };
 const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\b(the|hotel|hotels|and|by|a|an|resort|apartments?)\b/g, ' ').replace(/\s+/g, ' ').trim();
 export function similarity(a, b) {
     const A = new Set(norm(a).split(' ').filter(Boolean)); const B = new Set(norm(b).split(' ').filter(Boolean));
@@ -30,7 +31,7 @@ export const MIN_CONFIDENCE = 0.6;
 export class InputError extends Error { constructor(code, msg, supported = true) { super(msg); this.code = code; this.supported = supported; } }
 
 const UNSUPPORTED = [
-    ...(TRIPADVISOR_ENABLED ? [] : [[/tripadvisor\./i, 'TripAdvisor']]), [/vrbo\./i, 'Vrbo'],
+    ...(TRIPADVISOR_ENABLED ? [] : [[/tripadvisor\./i, 'TripAdvisor']]),
     [/yelp\./i, 'Yelp'],
 ];
 
@@ -55,6 +56,9 @@ export async function resolveInput(raw, http) {
     for (const [re, name] of UNSUPPORTED) if (re.test(input)) throw new InputError('CHANNEL_NOT_SUPPORTED', `${name} is not supported yet`, false);
     for (const mod of Object.values(CHANNELS)) {
         const t = mod.parseTarget(input);
+        if (t && t.channel === 'vrbo' && !t.hotelId) {
+            throw new InputError('VRBO_ID_NEEDED', 'vrbo.com pages cannot be opened (bot protection). Use the Vrbo link that contains ?expediaPropertyId=<id> (Share → Copy link on Vrbo), or vrbo:<expediaPropertyId>, or the listing name.');
+        }
         if (t && t.channel === 'jalan' && !t.hotelId) {
             const hid = await jalan.resolveHotelId(t.extra.pageUrl, http).catch(() => null);
             if (!hid) throw new InputError('HOTEL_ID_NOT_FOUND', 'Could not read the hotel id from this Jalan page. Use the Japanese page URL (jalan.net/yad<id>/) or jalan:<id>.');
