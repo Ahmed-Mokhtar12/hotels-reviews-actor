@@ -29,7 +29,10 @@ const autoMatchOn = input.autoMatch !== false;
 const filter = makeFilter(input);
 const alertBelow = input.alertBelowRating != null && input.alertBelowRating !== '' ? Number(input.alertBelowRating) : null;
 const digest = createDigest({ alertBelowRating: alertBelow });
-const summarize = input.aiSummary ? createSummarizer({ apiKey: input.anthropicApiKey || process.env.ANTHROPIC_API_KEY, log }) : null;
+// The owner's own ANTHROPIC_API_KEY (actor env var) is used only for the owner's runs, never for customers.
+const OWNER_USER_ID = 'WnDvbdNtB8Gy1pexp';
+const ownerKey = process.env.APIFY_USER_ID === OWNER_USER_ID ? process.env.ANTHROPIC_API_KEY : undefined;
+const summarize = input.aiSummary ? createSummarizer({ apiKey: input.anthropicApiKey || ownerKey, log }) : null;
 if (input.aiSummary && !summarize) log.warning('aiSummary is on but no anthropicApiKey was given, so no AI summary is made.');
 const forSummary = new Map(); // input -> rows (for AI summary)
 const maxTotal = Number(input.maxReviewsTotal) > 0 ? Number(input.maxReviewsTotal) : Infinity;
@@ -93,7 +96,7 @@ async function processHotel(raw) {
             const sum = await summarize(rows.find((r) => r.hotelName)?.hotelName || raw, rows);
             if (sum) await Actor.pushData({ rowType: 'aiSummary', input: raw, hotelName: rows.find((r) => r.hotelName)?.hotelName || null,
                 sources: [...new Set(rows.map((r) => r.source))], ...sum, scrapedAt: new Date().toISOString() });
-        } catch (e) { log.warning(`AI summary for ${raw} failed: ${e.message}`); await Actor.pushData(makeError({ input: raw, code: 'AI_SUMMARY_FAILED', message: e.message })); }
+        } catch (e) { log.warning(`AI summary for ${raw} failed: ${e.status || ''} ${e.message} ${e.error ? JSON.stringify(e.error).slice(0, 500) : ''}`); await Actor.pushData(makeError({ input: raw, code: 'AI_SUMMARY_FAILED', message: e.message })); }
         forSummary.delete(raw);
     }
 }
