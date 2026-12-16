@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 – 2026-12-16
+
+- New channel: **Google** reviews (Google Maps place URLs, Google Travel hotel URLs, maps.app.goo.gl links or `google:<CID>`), read through Google Travel with residential proxies. Newest first, 100 per page, hotel replies and rooms/service/location scores. Dates are estimated from Google's relative dates.
+
 ## 0.3.7 – 2026-12-15
 
 - New channel: **Ostrovok** (ostrovok.ru hotel URLs or `ostrovok:<slug>`). Plain HTTP; walks every review language.

@@ -11,11 +11,12 @@ import * as naver from './channels/naver.js';
 import * as expedia from './channels/expedia.js';
 import * as yanolja from './channels/yanolja.js';
 import * as ostrovok from './channels/ostrovok.js';
+import * as google from './channels/google.js';
 
 // TripAdvisor: owner OK 15 Dec 2026 (keep the cookies the first page view sets; nothing solved).
 export const TRIPADVISOR_ENABLED = true;
 
-export const CHANNELS = { agoda, tripcom, hostelworld, airbnb, booking: bookingdirect, holidaycheck, rakuten, naver, expedia, yanolja, ostrovok, ...(TRIPADVISOR_ENABLED ? { tripadvisor } : {}) };
+export const CHANNELS = { agoda, tripcom, hostelworld, airbnb, booking: bookingdirect, holidaycheck, rakuten, naver, expedia, yanolja, ostrovok, google, ...(TRIPADVISOR_ENABLED ? { tripadvisor } : {}) };
 const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\b(the|hotel|hotels|and|by|a|an|resort|apartments?)\b/g, ' ').replace(/\s+/g, ' ').trim();
 export function similarity(a, b) {
     const A = new Set(norm(a).split(' ').filter(Boolean)); const B = new Set(norm(b).split(' ').filter(Boolean));
@@ -29,7 +30,7 @@ export class InputError extends Error { constructor(code, msg, supported = true)
 
 const UNSUPPORTED = [
     ...(TRIPADVISOR_ENABLED ? [] : [[/tripadvisor\./i, 'TripAdvisor']]), [/vrbo\./i, 'Vrbo'],
-    [/google\.[a-z.]+\/(travel|maps)|goo\.gl\/maps|maps\.app\.goo\.gl/i, 'Google'], [/yelp\./i, 'Yelp'],
+    [/yelp\./i, 'Yelp'],
 ];
 
 function bookingSlugName(u) {
