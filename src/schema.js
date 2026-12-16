@@ -54,7 +54,8 @@ export function makeSummary(f) {
         matchedHotelName: str(f.matchedHotelName), matchConfidence: num(f.matchConfidence),
         totalReviewsOnChannel: num(f.totalReviews), avgRating10: num(f.avgRating10),
         reviewsReturned: f.reviewsReturned || 0, newestReviewDate: iso(f.newestReviewDate),
-        partial: !!f.partial, partialReason: str(f.partialReason), scrapedAt: new Date().toISOString(),
+        partial: !!f.partial, partialReason: str(f.partialReason),
+        matchVia: str(f.matchVia), scanned: f.scanned ?? null, filteredOut: f.filteredOut ?? null, scrapedAt: new Date().toISOString(),
     };
 }
 

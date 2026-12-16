@@ -1,0 +1,212 @@
+// v0.5 auto-match: one hotel name -> the same hotel on every channel that has a name search.
+// Hub = Google Travel search (residential, like the Google channel): its hotel panel gives the canonical name, the Google
+// entity, and Google's own partner links (TripAdvisor, Trip.com, Booking.com, Expedia). Other channels use their own search.
+// Strict: a channel is used only when its best hit scores >= MATCH_MIN (0.7) against the input name or Google's name.
+// Channels with no usable name search (Airbnb, Naver, Yanolja, Rakuten) need a URL or channel:id.
+import { searchAgoda } from './channels/agoda.js';
+import { cidFromEntity } from './channels/google.js';
+
+export const MATCH_MIN = 0.7;
+export const NAME_SEARCH = ['google', 'tripadvisor', 'tripcom', 'booking', 'expedia', 'agoda', 'hostelworld', 'ostrovok', 'holidaycheck'];
+export const NO_NAME_SEARCH = ['airbnb', 'naver', 'yanolja', 'rakuten'];
+const G = 'https://www.google.com';
+const CONSENT = 'SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg; CONSENT=YES+';
+const TA_SRC = 100532569; const TRIP_SRC = 84;
+
+const STOP = /\b(the|hotel|hotels|and|by|a|an|resort|resorts|spa|&)\b/g;
+// A listing type the user did not ask for (apartments next to the hotel, a villa with a view of it) is never the hotel.
+const TYPE = new Set(['apartment', 'apartments', 'serviced', 'residence', 'residences', 'villa', 'villas', 'condo', 'studio', 'flat', 'hostel', 'bedroom', 'room', 'rooms', 'home', 'homes', 'house', 'view', '1br', '2br', '3br', 'br']);
+export const tokens = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[’']/g, '')
+    .replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(STOP, ' ').split(/\s+/).filter(Boolean);
+const dice = (A, B) => { if (!A.size || !B.size) return 0; let i = 0; for (const t of A) if (B.has(t)) i++; return (2 * i) / (A.size + B.size); };
+// Score of a candidate hotel against what the user typed. The candidate's city is often part of the query
+// ("Atlantis The Palm Dubai"), so city words are removed from both sides first: a shared city alone never makes a match
+// (Atlantis The Royal, Dubai scores 0.5 against "Atlantis The Palm Dubai"). "contained": all >= 2 name words in the query.
+export function matchScore(query, name, city = '') {
+    const rq = new Set(tokens(query)); const rn = new Set([...tokens(name), ...tokens(city)]);
+    if ([...tokens(name)].some((t) => TYPE.has(t) && !rq.has(t))) return Math.min(0.65, dice(rq, rn));
+    if (rq.size && rq.size === rn.size && [...rq].every((t) => rn.has(t))) return 1; // same words, city included
+    const C = new Set(tokens(city));
+    const strip = (arr) => { const out = arr.filter((t) => !C.has(t)); return new Set(out.length ? out : arr); };
+    const Q = strip(tokens(query)); const N = strip(tokens(name));
+    let s = dice(Q, N);
+    if (N.size >= 2 && [...N].every((t) => Q.has(t))) s = Math.max(s, 0.9);
+    // A swapped word on both sides = a different hotel of the same brand/area (Burj Al Arab vs Marsa Al Arab, Park Hyatt
+    // vs Hyatt Regency). One generic word left on both sides (Plaza) is too weak. Both stay below MATCH_MIN.
+    const extra = [...N].some((t) => !Q.has(t)); const missing = [...Q].some((t) => !N.has(t));
+    if ((extra && missing) || (Q.size === 1 && N.size === 1)) s = Math.min(s, 0.65);
+    return Math.round(s * 100) / 100;
+}
+const best = (query, alt, hits) => {
+    const scored = hits.map((h) => ({ ...h, score: Math.max(matchScore(query, h.name, h.city), alt ? matchScore(alt, h.name, h.city) : 0) }))
+        .sort((a, b) => b.score - a.score);
+    return scored[0] || null;
+};
+const decode = (s) => String(s || '').replace(/&amp;/g, '&').replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"');
+const flat = (t) => { let u = String(t || ''); for (let i = 0; i < 2; i++) { try { u = decodeURIComponent(u); } catch { /* keep */ } } return decode(u).replace(/\\u003d/g, '=').replace(/\\u0026/g, '&').replace(/\\+/g, ''); };
+const counts = (re, text) => { const m = new Map(); for (const x of text.matchAll(re)) m.set(x[1], (m.get(x[1]) || 0) + 1); return [...m].sort((a, b) => b[1] - a[1]); };
+
+// ---------- Google hub ----------
+// Parse /travel/search?q=<name>. When Google is sure it opens the hotel panel ("Back to list of all results").
+export function parseGoogleSearch(html) {
+    const pairs = []; const seen = new Set();
+    for (const m of html.matchAll(/aria-label="Open ([^"]+?) in a new tab\."[^>]*?href="\/travel\/hotels\/entity\/([A-Za-z0-9_-]+)/g)) {
+        if (seen.has(m[2])) continue; seen.add(m[2]); pairs.push({ name: decode(m[1]), entity: m[2] });
+    }
+    const detail = html.includes('Back to list of all results');
+    const u = flat(html);
+    // TripAdvisor review-site links carry the review count: choose the TripAdvisor listing with most reviews.
+    const ta = [];
+    for (const m of html.matchAll(/aria-label="Tripadvisor [\d.]+ out of 5 from ([\d,]+) reviews\."[^>]*?href="[^"]*?Hotel_Review-g(\d+)-d(\d+)/g)) ta.push({ reviews: Number(m[1].replace(/,/g, '')), geoId: m[2], id: m[3] });
+    ta.sort((a, b) => b.reviews - a.reviews);
+    return {
+        detail, pairs,
+        tripadvisor: ta[0] || null,
+        tripcomIds: counts(/trip\.com\/hotels\/(?:detail|redirect)\?[^"\s]*?hotelid=(\d+)/gi, u),
+        expediaIds: counts(/(?:expedia|hotels)\.com\/Hotel-Search\?[^"\s]*?selected=(\d+)/gi, u),
+        bookingIds: counts(/booking\.com\/[^"\s]*?dest_id=(\d+)[^"\s]*?dest_type=hotel/gi, u),
+    };
+}
+
+// Review ids of one partner source inside Google's own review list (exact for that hotel).
+export function partnerIdsFromReviews(text, src) {
+    const u = flat(text);
+    if (src === TA_SRC) return counts(/tripadvisor\.[a-z.]+\/(?:ShowUserReviews|Hotel_Review)-g\d+-d(\d+)/gi, u);
+    return counts(/trip\.com\/hotels\/[^"\s]*?hotelid=(\d+)/gi, u);
+}
+
+const ocpBody = (entity, src, size = 20) => `f.req=${encodeURIComponent(JSON.stringify([[['ocp93e', JSON.stringify([null, null, null, size, 2, [src], null, null, entity]), null, 'generic']]]))}&`;
+async function googleReviewsOf(http, entity, src) {
+    const url = `${G}/_/TravelFrontendUi/data/batchexecute?rpcids=ocp93e&source-path=${encodeURIComponent(`/travel/hotels/entity/${entity}/reviews`)}&hl=en&gl=us&rt=c&soc-app=162&soc-platform=1&soc-device=1`;
+    const res = await http.request(url, { method: 'POST', body: ocpBody(entity, src), headers: { 'content-type': 'application/x-www-form-urlencoded;charset=UTF-8', accept: '*/*',
+        'accept-language': 'en-US,en;q=0.9', origin: G, referer: `${G}/travel/hotels/entity/${entity}/reviews`, 'x-same-domain': '1', cookie: CONSENT } });
+    return partnerIdsFromReviews(res.text, src);
+}
+
+export async function googleHub(name, resi) {
+    const http = resi.client({ country: 'US' });
+    const get = async (q) => parseGoogleSearch((await http.request(`${G}/travel/search?q=${encodeURIComponent(q)}&hl=en&gl=us`, { headers: { accept: 'text/html,application/xhtml+xml', 'accept-language': 'en-US,en;q=0.9', cookie: CONSENT } })).text);
+    let pg = await get(name);
+    if (!pg.pairs.length && !/\bhotel\b/i.test(name)) pg = await get(`${name} hotel`); // Google sometimes shows places/rentals first
+    let pick = best(name, null, pg.pairs);
+    if (pg.detail && pg.pairs[0]) {
+        // Google opened one hotel's panel: its own entity resolution chose it. Trust it when all of its name words are in the query.
+        const p0 = pg.pairs[0]; const sc = matchScore(name, p0.name); const Q = new Set(tokens(name));
+        pick = { ...p0, score: tokens(p0.name).length && tokens(p0.name).every((t) => Q.has(t)) ? Math.max(sc, 0.8) : sc };
+    }
+    if (!pick || pick.score < MATCH_MIN) return { ok: false, candidate: pick, http, page: pg };
+    return { ok: true, name: pick.name, entity: pick.entity, cid: cidFromEntity(pick.entity), score: pick.score, page: pg, http };
+}
+
+// ---------- channel searches ----------
+async function expediaSearch(resi, q) {
+    const http = resi.client({ country: 'IE' });
+    const url = `https://euro.expedia.net/api/v4/typeahead/${encodeURIComponent(q)}?browser=Chrome&client=SearchForm&dest=true&format=json&lob=HOTELS&locale=en_IE&maxresults=10&siteid=70125&regiontype=2047`;
+    const r = await http.request(url, { headers: { accept: 'application/json' } });
+    return (r.data?.sr || []).filter((x) => x.hotelId && /HOTEL/i.test(x.type || '')).map((x) => ({
+        id: String(x.hotelId), name: x.regionNames?.shortName || x.regionNames?.primaryDisplayName || '', city: x.hotelAddress?.city || '',
+        lat: Number(x.coordinates?.lat) || null, lng: Number(x.coordinates?.long) || null }));
+}
+async function hostelworldSearch(http, q) {
+    const r = await http.request(`https://prod.apigee.hostelworld.com/legacy-hwapi-service/2.2/suggestions/?text=${encodeURIComponent(q)}`, { headers: { accept: 'application/json' } });
+    return (Array.isArray(r.data) ? r.data : []).filter((x) => x.type === 'property').map((x) => ({ id: String(x.property?.id || x.id), name: x.property?.name || x.name, city: x.city?.name || '' }));
+}
+async function ostrovokSearch(http, q) {
+    const r = await http.request(`https://ostrovok.ru/api/site/multicomplete.json?query=${encodeURIComponent(q)}&locale=en`, { headers: { accept: 'application/json' } });
+    return (r.data?.hotels || []).map((x) => ({ id: String(x.otahotel_id), name: x.hotel_name, city: x.region_name_en || x.region_name || '',
+        url: `https://ostrovok.ru/hotel/${x.slug}/mid${x.master_id}/${x.otahotel_id}/` }));
+}
+async function holidaycheckSearch(resi, q) {
+    const http = resi.client({ country: 'DE' });
+    const r = await http.request(`https://www.holidaycheck.de/svc/search-mixer/search?query=${encodeURIComponent(q)}`, { headers: { accept: 'application/json' } });
+    return (r.data?.hotels?.entities || []).filter((x) => x.classifier === 'HOTEL').map((x) => ({ id: String(x.id).toLowerCase(), name: x.name, city: (x.parents || [])[0] || '' }));
+}
+async function agodaSearch(http, q) {
+    return (await searchAgoda(q, http)).map((h) => ({ id: h.hotelId, name: h.name, city: h.city || '' }));
+}
+
+const km = (a, b) => { const R = 6371; const r = (d) => (d * Math.PI) / 180; const x = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
+export { km };
+
+// Returns { targets: [...], report: [{ channel, status, hotelId?, name?, score?, via, message? }] }
+// status: matched | not_found | low_confidence | no_name_search | error
+export async function autoMatch(query, { channels, http, getResi, log }) {
+    const want = (c) => channels.has(c);
+    const report = []; const targets = [];
+    const add = (channel, hotelId, extra, { name, score, via }) => {
+        targets.push({ channel, hotelId: String(hotelId), input: query, extra: extra || {}, hotelName: name || null, hotelUrl: extra?.url || null,
+            matchedHotelName: name || null, matchConfidence: score, matchVia: via });
+        report.push({ channel, status: 'matched', hotelId: String(hotelId), name, score, via });
+    };
+    const miss = (channel, status, message, extra = {}) => report.push({ channel, status, message, ...extra });
+    const safe = async (channel, fn) => { try { await fn(); } catch (e) { if (e?.name === 'BudgetError') throw e; log?.warning?.(`auto-match ${channel}: ${e.message}`); miss(channel, 'error', e.message); } };
+
+    const needHub = ['google', 'tripadvisor', 'tripcom', 'booking', 'expedia'].some(want);
+    const resi = needHub || want('holidaycheck') ? await getResi() : null;
+    let hub = null;
+    if (needHub) {
+        try { hub = await googleHub(query, resi); } catch (e) { if (e?.name === 'BudgetError') throw e; log?.warning?.(`auto-match google: ${e.message}`); hub = { ok: false, error: e.message }; }
+    }
+    const canon = hub?.ok ? hub.name : null;
+    const hubMsg = hub?.error ? `Google search failed (${hub.error})` : hub?.candidate ? `Google's best match "${hub.candidate.name}" scored ${hub.candidate.score} < ${MATCH_MIN}` : 'Google found no hotel for this name';
+
+    const jobs = [];
+    if (want('google')) jobs.push(safe('google', async () => {
+        if (hub?.ok) add('google', hub.cid, { hotelName: hub.name }, { name: hub.name, score: hub.score, via: 'google_search' });
+        else miss('google', hub?.error ? 'error' : hub?.candidate ? 'low_confidence' : 'not_found', hubMsg);
+    }));
+    if (want('tripadvisor')) jobs.push(safe('tripadvisor', async () => {
+        if (!hub?.ok) return miss('tripadvisor', 'not_found', `TripAdvisor is matched through Google: ${hubMsg}`);
+        let ta = hub.page.tripadvisor; let via = 'google_partner_link';
+        if (!ta) { const ids = await googleReviewsOf(hub.http, hub.entity, TA_SRC); if (ids.length) { ta = { id: ids[0][0] }; via = 'google_partner_reviews'; } }
+        if (!ta) return miss('tripadvisor', 'not_found', `Google shows no TripAdvisor listing for "${hub.name}"`);
+        add('tripadvisor', ta.id, ta.geoId ? { url: `https://www.tripadvisor.com/Hotel_Review-g${ta.geoId}-d${ta.id}`, geoId: ta.geoId } : {}, { name: hub.name, score: hub.score, via });
+    }));
+    if (want('tripcom')) jobs.push(safe('tripcom', async () => {
+        if (!hub?.ok) return miss('tripcom', 'not_found', `Trip.com is matched through Google: ${hubMsg}`);
+        let ids = await googleReviewsOf(hub.http, hub.entity, TRIP_SRC); let via = 'google_partner_reviews';
+        if (!ids.length && hub.page.tripcomIds.length === 1) { ids = hub.page.tripcomIds; via = 'google_partner_link'; }
+        if (!ids.length) return miss('tripcom', 'not_found', `Google shows no Trip.com listing for "${hub.name}"`);
+        add('tripcom', ids[0][0], {}, { name: hub.name, score: hub.score, via });
+    }));
+    if (want('booking')) jobs.push(safe('booking', async () => {
+        // Booking direct needs Booking's hotel id; Google's Booking.com offer link has it (dest_type=hotel). Only a single,
+        // unambiguous id is used. Otherwise Booking.com reviews still come through the Agoda pool (if Agoda matches).
+        const ids = hub?.ok ? hub.page.bookingIds : [];
+        if (ids.length === 1 || (ids.length > 1 && ids[0][1] >= 2 * ids[1][1])) add('booking', ids[0][0], {}, { name: hub.name, score: hub.score, via: 'google_partner_link' });
+        else miss('booking', 'not_found', hub?.ok ? `Google shows no single Booking.com offer for "${hub.name}"; Booking.com reviews come via Agoda if Agoda matches` : hubMsg);
+    }));
+    if (want('expedia')) jobs.push(safe('expedia', async () => {
+        // The typeahead sometimes answers with places only; the hotel name + "hotel" usually brings the hotel up.
+        let b = null;
+        for (const q of [...new Set([query, canon, `${canon || query} hotel`].filter(Boolean))]) {
+            const hit = best(query, canon, await expediaSearch(resi, q));
+            if (hit && (!b || hit.score > b.score)) b = hit;
+            if (b && b.score >= MATCH_MIN) break;
+        }
+        const ids = hub?.ok ? hub.page.expediaIds : [];
+        const hubId = ids.length && (ids.length === 1 || ids[0][1] >= 2 * ids[1][1]) ? ids[0][0] : null; // Google's Expedia offer link, if unambiguous
+        if (b && (b.score >= MATCH_MIN || (hubId && b.id === hubId))) add('expedia', b.id, {}, { name: b.name, score: hubId && b.id === hubId ? Math.max(b.score, 0.95) : b.score, via: 'expedia_search' });
+        else if (hubId) add('expedia', hubId, {}, { name: hub.name, score: hub.score, via: 'google_partner_link' });
+        else miss('expedia', b ? 'low_confidence' : 'not_found', b ? `Best Expedia match "${b.name}" scored ${b.score}` : 'No Expedia hotel found');
+    }));
+    const simple = [
+        ['agoda', () => agodaSearch(http, query), (b) => [b.id, {}]],
+        ['hostelworld', () => hostelworldSearch(http, query), (b) => [b.id, {}]],
+        ['ostrovok', () => ostrovokSearch(http, query), (b) => [b.id, { url: b.url }]],
+        ['holidaycheck', () => holidaycheckSearch(resi, query), (b) => [b.id, { url: `https://www.holidaycheck.de/hi/x/${b.id}` }]],
+    ];
+    for (const [ch, search, toId] of simple) {
+        if (!want(ch)) continue;
+        jobs.push(safe(ch, async () => {
+            const b = best(query, canon, await search());
+            if (!b) return miss(ch, 'not_found', `No ${ch} hotel found`);
+            if (b.score < MATCH_MIN) return miss(ch, 'low_confidence', `Best ${ch} match "${b.name}"${b.city ? ` (${b.city})` : ''} scored ${b.score} < ${MATCH_MIN}`, { name: b.name, score: b.score });
+            const [hid, extra] = toId(b);
+            add(ch, hid, extra, { name: b.name, score: b.score, via: `${ch}_search` });
+        }));
+    }
+    for (const ch of NO_NAME_SEARCH) if (want(ch)) miss(ch, 'no_name_search', `${ch} has no name search here; add its hotel URL or ${ch}:<id> to include it`);
+    await Promise.all(jobs);
+    return { targets, report, canonicalName: canon };
+}

@@ -6,6 +6,8 @@ Get hotel reviews from **Google, Booking.com, Expedia, TripAdvisor, Agoda, Trip.
 
 You give it hotels as URLs, channel IDs or plain hotel names. It collects the public reviews from each supported channel and writes them all to one dataset with the same columns, so you can compare channels without writing a separate parser for each site.
 
+**Type a hotel name, get every channel.** `"Atlantis The Palm Dubai"` is matched on Google, TripAdvisor, Trip.com, Expedia/Hotels.com, Agoda, Booking.com (via Agoda), HolidayCheck, Ostrovok and Hostelworld in one go. No URL hunting.
+
 | Channel | How it is read | Status |
 |---|---|---|
 | Booking.com | Booking.com's own review feed, for `booking:<hotel id>` inputs (all reviews, newest first) | Supported |
@@ -35,9 +37,10 @@ You give it hotels as URLs, channel IDs or plain hotel names. It collects the pu
   - `review`: one per review, and the only charged row.
   - `hotelSummary`: free. One per hotel per source, with review count, average rating, match confidence and a `partial` flag.
   - `error`: free. Explains why a hotel or channel produced nothing.
-- **Hotel name matching.** Hotel names are looked up through Agoda search and get a `matchConfidence` score. If the match is weak, the Actor does not guess: it skips the hotel and writes a free error row.
+- **Auto-match by name on 9 channels.** A hotel name is looked up on Google Travel (Google's own hotel panel gives the canonical name and Google's partner links to TripAdvisor and Trip.com), and on the search of Expedia, Agoda, HolidayCheck, Ostrovok and Hostelworld. Matching is strict: a channel is used only at `matchConfidence` 0.7 or more, and a different hotel of the same brand or area ("Atlantis The Royal" for "Atlantis The Palm", serviced apartments next to the hotel) is rejected. Each summary row shows `matchedHotelName`, `matchConfidence` and `matchVia`. Channels where nothing safe was found get a free error row instead of a guess.
+- **Channels in parallel.** All channels of a hotel are read at the same time (`channelConcurrency`, default 4): 12 hotels × 9 channels in about a minute.
 - **Incremental runs** with `onlyNew`. The Actor remembers the last reviews it saw for each hotel and source, so scheduled runs return (and charge for) only new reviews.
-- **Filters:** `sinceDate`, `maxReviewsPerHotel`, `language`.
+- **Filters:** `minRating` / `maxRating` (on the /10 scale), `languages`, `keywords`, `sinceDate`, `maxReviewsPerHotel`, `maxReviewsTotal`. Filtered-out reviews are never charged; summary rows show `scanned` and `filteredOut`.
 - **Privacy switch:** `includeReviewerNames` is on by default. Set it to `false` to blank out reviewer names.
 - **Hotel replies:** management responses are included with their dates when the channel publishes them.
 
@@ -51,7 +54,7 @@ You give it hotels as URLs, channel IDs or plain hotel names. It collects the pu
 
 ## How it works
 
-1. Each `hotels` entry is resolved to a channel and hotel ID. Names are matched via Agoda search.
+1. Each `hotels` entry is resolved to a channel and hotel ID. A name is auto-matched on every selected channel that has a name search (set `autoMatch: false` to match names on Agoda only).
 2. For each requested channel, reviews are fetched newest first over plain HTTP, using only public pages and feeds with no login.
 3. Fetching stops when it reaches `maxReviewsPerHotel`, a review older than `sinceDate`, or (with `onlyNew`) a review it has already seen.
 4. Rows are normalized and pushed to the dataset. Each hotel then gets a summary row.
@@ -68,7 +71,13 @@ You give it hotels as URLs, channel IDs or plain hotel names. It collects the pu
 | `onlyNew` | boolean | Return only reviews newer than the last run (per hotel and source), never duplicates |
 | `resetState` | boolean | Forget the remembered reviews and start fresh |
 | `includeReviewerNames` | boolean | Default `true`. Set `false` to output `reviewerName: null` |
-| `language` | string | Preferred review language where the channel supports it |
+| `autoMatch` | boolean | Default `true`. Match a hotel name on every channel |
+| `minRating` / `maxRating` | integer | Keep only reviews with `rating10` in this range (e.g. `maxRating: 4` for bad reviews) |
+| `languages` | array | Keep only these languages (`en`, `de`, …). Reviews with no language tag on the channel (e.g. Google) are kept |
+| `keywords` | array | Keep only reviews that mention any of these words |
+| `filterScanFactor` | integer | With filters on, read up to this × `maxReviewsPerHotel` per channel (default 20) |
+| `maxReviewsTotal` | integer | Stop the run after this many reviews in total |
+| `channelConcurrency` | integer | Channels read in parallel per hotel (default 4) |
 
 ```json
 {
@@ -82,7 +91,9 @@ You give it hotels as URLs, channel IDs or plain hotel names. It collects the pu
   "sinceDate": "2026-01-01",
   "onlyNew": false,
   "includeReviewerNames": true,
-  "language": "en"
+  "languages": ["en"],
+  "maxRating": 4,
+  "keywords": ["breakfast", "noise"]
 }
 ```
 

@@ -5,7 +5,9 @@ import { Actor, log } from 'apify';
 import { createHttp, BlockedError } from './http.js';
 import { createResiHttp, BudgetError } from './httpResi.js';
 import { makeSummary, makeError } from './schema.js';
-import { resolveInput, CHANNELS, InputError, TRIPADVISOR_ENABLED } from './resolve.js';
+import { resolveInput, CHANNELS, InputError, TRIPADVISOR_ENABLED, isNameInput } from './resolve.js';
+import { autoMatch } from './match.js';
+import { makeFilter } from './filters.js';
 import { openState, loadState, saveState, resetState } from './state.js';
 
 await Actor.init();
@@ -19,6 +21,11 @@ const onlyNew = !!input.onlyNew;
 const includeReviewerNames = input.includeReviewerNames !== false;
 const GRACE_MS = 3 * 24 * 3600 * 1000;
 const concurrency = Math.min(Math.max(Number(input.maxConcurrency) || 3, 1), 5);
+const channelConcurrency = Math.min(Math.max(Number(input.channelConcurrency) || 4, 1), 8);
+const autoMatchOn = input.autoMatch !== false;
+const filter = makeFilter(input);
+const maxTotal = Number(input.maxReviewsTotal) > 0 ? Number(input.maxReviewsTotal) : Infinity;
+if (filter.active) log.info(`Filters on: ${filter.describe}. Each channel scans up to ${maxReviews * filter.scanFactor} reviews per hotel to find ${maxReviews} that match.`);
 
 if (!hotels.length) { log.error('Input "hotels" is empty. Add hotel URLs, channel:id values or hotel names.'); await Actor.exit({ exitCode: 1 }); }
 if (input.resetState) await resetState();
@@ -38,17 +45,44 @@ async function pushReview(row) {
     const res = await Actor.pushData(row, 'review');
     charged++;
     if (res?.eventChargeLimitReached) { stop = true; log.warning('Max charge reached, stopping cleanly.'); }
+    if (charged >= maxTotal && !stop) { stop = true; log.info(`maxReviewsTotal (${maxTotal}) reached, stopping cleanly.`); }
+}
+
+async function runLimited(fns, limit) {
+    const q = [...fns];
+    await Promise.all(Array.from({ length: Math.min(limit, q.length) }, async () => { while (q.length && !stop) await q.shift()(); }));
 }
 
 async function processHotel(raw) {
-    let target;
-    try { target = await resolveInput(raw, http); } catch (e) {
+    let targets;
+    try {
+        if (autoMatchOn && isNameInput(raw)) {
+            const m = await autoMatch(raw, { channels, http, getResi, log });
+            for (const r of m.report) {
+                if (r.status === 'matched') continue;
+                if (r.status === 'no_name_search' && m.targets.length) continue; // noted in the log; only reported when nothing matched
+                await Actor.pushData(makeError({ input: raw, source: r.channel, code: { not_found: 'NOT_FOUND_ON_CHANNEL', low_confidence: 'LOW_MATCH_CONFIDENCE', no_name_search: 'NAME_SEARCH_NOT_AVAILABLE', error: 'MATCH_FAILED' }[r.status] || 'NOT_MATCHED', message: r.message }));
+            }
+            log.info(`${raw}: matched on ${m.targets.length} channel(s): ${m.targets.map((t) => `${t.channel}=${t.hotelId} (${t.matchConfidence})`).join(', ') || 'none'}`);
+            const noSearch = m.report.filter((r) => r.status === 'no_name_search').map((r) => r.channel);
+            if (noSearch.length && m.targets.length) log.info(`${raw}: ${noSearch.join(', ')} need a hotel URL or channel:id (no name search).`);
+            if (!m.targets.length) { await Actor.pushData(makeError({ input: raw, code: 'HOTEL_NOT_FOUND', message: `No channel matched "${raw}" with confidence >= 0.7. Add the hotel city to the name, or use hotel URLs.` })); return; }
+            const hasBookingDirect = m.targets.some((t) => t.channel === 'booking');
+            for (const t of m.targets) if (t.channel === 'agoda' && hasBookingDirect) t.providersOnly = ['agoda'];
+            targets = m.targets;
+        } else targets = [await resolveInput(raw, http)];
+    } catch (e) {
         const blocked = e instanceof BlockedError;
-        await Actor.pushData(makeError({ input: raw, code: blocked ? 'BLOCKED' : e.code || 'RESOLVE_FAILED', message: e.message, supported: blocked ? true : e.supported }));
+        if (e instanceof BudgetError) budgetHit = true;
+        await Actor.pushData(makeError({ input: raw, code: e instanceof BudgetError ? 'PROXY_BUDGET_REACHED' : blocked ? 'BLOCKED' : e.code || 'RESOLVE_FAILED', message: e.message, supported: blocked ? true : e.supported }));
         return;
     }
+    await runLimited(targets.map((t) => () => processTarget(t, raw)), channelConcurrency);
+}
+
+async function processTarget(target, raw) {
     const mod = CHANNELS[target.channel];
-    const providers = target.channel === 'agoda' ? ['agoda', 'booking'].filter((p) => channels.has(p)) : null;
+    const providers = target.channel === 'agoda' ? (target.providersOnly || ['agoda', 'booking']).filter((p) => channels.has(p)) : null;
     if (target.channel !== 'agoda' && !channels.has(target.channel)) {
         await Actor.pushData(makeError({ input: raw, source: target.channel, hotelId: target.hotelId, code: 'CHANNEL_DISABLED', message: `Channel ${target.channel} not selected in "channels"` }));
         return;
@@ -72,11 +106,16 @@ async function processHotel(raw) {
     }
     const newestVals = state ? Object.values(state.newest || {}).map((d) => Date.parse(d)).filter(Boolean) : [];
     const stopAtDate = newestVals.length ? new Date(Math.min(...newestVals) - GRACE_MS) : null;
-    const opts = { maxReviews, sinceDate, stopAtDate, includeReviewerNames, knownIds: state?.ids || new Set(), providers: providersFor, language: input.language || null, agodaWarmup: input.agodaWarmup };
-    const got = []; const perSource = {};
+    const opts = { maxReviews: filter.active ? maxReviews * filter.scanFactor : maxReviews, sinceDate, stopAtDate, includeReviewerNames, knownIds: state?.ids || new Set(), providers: providersFor, language: filter.languages[0] || null, agodaWarmup: input.agodaWarmup };
+    const got = []; const perSource = {}; const scanned = {}; const filteredOut = {};
     try {
         for await (const row of mod.fetchReviews(target, opts, ctx)) {
             if (stop) break;
+            scanned[row.source] = (scanned[row.source] || 0) + 1;
+            if (filter.active) {
+                if (!filter.pass(row)) { filteredOut[row.source] = (filteredOut[row.source] || 0) + 1; continue; }
+                if ((perSource[row.source] || 0) >= maxReviews) continue;
+            }
             if (state && state.ids.has(row.reviewId)) continue;
             // onlyNew = newer than the newest review returned last time for this source (3-day grace for late-published reviews)
             const last = state?.newest?.[row.source];
@@ -109,7 +148,8 @@ async function processHotel(raw) {
         const rows = got.filter((r) => r.source === src);
         await Actor.pushData(makeSummary({ source: src, via: rows[0]?.via || (src === 'booking' && target.channel === 'agoda' ? 'agoda' : src === 'tripcom' ? 'ctrip' : src), hotelId: target.hotelId,
             hotelName: m.hotelName || target.hotelName || rows[0]?.hotelName, hotelUrl: m.url || target.hotelUrl, input: raw,
-            matchedHotelName: target.matchedHotelName, matchConfidence: target.matchConfidence,
+            matchedHotelName: target.matchedHotelName, matchConfidence: target.matchConfidence, matchVia: target.matchVia,
+            scanned: scanned[src] || 0, filteredOut: filter.active ? filteredOut[src] || 0 : null,
             totalReviews: m.totals?.[{ agoda: 332, booking: 3038 }[src]] ?? (sources.length === 1 ? m.totalReviews : null), avgRating10: m.avgRating10,
             reviewsReturned: rows.length, newestReviewDate: rows.map((r) => r.reviewDate).filter(Boolean).sort().pop(),
             partial: ctx.partial, partialReason: ctx.partialReason }));

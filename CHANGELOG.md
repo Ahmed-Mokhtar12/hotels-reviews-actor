@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.3 – 2026-12-16
+
+- **Auto-match by hotel name on 9 channels**: Google, TripAdvisor, Trip.com, Expedia/Hotels.com, Agoda (+ Booking.com via Agoda), HolidayCheck, Ostrovok, Hostelworld. Google Travel is the hub; strict matching (0.7+, same-brand/area hotels and apartments rejected). Summary rows add `matchVia`.
+- **Filters**: `minRating`, `maxRating` (/10), `languages`, `keywords`; `scanned` / `filteredOut` in summary rows. Filtered reviews are not charged.
+- Channels of one hotel run in parallel (`channelConcurrency`), new `maxReviewsTotal` run cap.
+- Input `language` (string) is replaced by `languages` (array); old inputs still work as a filter.
+
 ## 0.4.1 – 2026-12-16
 
 - New channel: **Google** reviews (Google Maps place URLs, Google Travel hotel URLs, maps.app.goo.gl links or `google:<CID>`), read through Google Travel with residential proxies. Newest first, 100 per page, hotel replies and rooms/service/location scores. Dates are estimated from Google's relative dates.
