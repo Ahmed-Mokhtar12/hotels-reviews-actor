@@ -2,7 +2,7 @@
 
 ## 0.9.1 – 2026-12-16
 - Store listing refresh: new README (quick start, 5 ready-made inputs, screenshots, pricing examples), input form grouped into Basic / Filters / Monitoring / AI summary / Advanced, clearer field help.
-- Default input now shows auto-match: a hotel name + an Agoda URL, 10 reviews each.
+- Default input now shows auto-match: a hotel name + an Agoda id, 10 reviews each (runs in under a minute).
 - Summary rows: new `avgRating10Returned` (average /10 of the reviews returned). Review rows always carry `hotelName` (Agoda rows were empty).
 - Dataset view "Hotel summaries" renamed "Per-channel overview".
 
