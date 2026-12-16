@@ -144,6 +144,7 @@ async function processTarget(target, raw) {
             if (last && row.reviewDate && Date.parse(row.reviewDate) < Date.parse(last) - GRACE_MS) continue;
             if (got.some((r) => r.reviewId === row.reviewId)) continue;
             if (target.bookingUrl && row.source === 'booking') row.hotelUrl = row.hotelUrl || target.bookingUrl;
+            if (!row.hotelName) row.hotelName = ctx.hotelMeta?.hotelName || target.hotelName || target.matchedHotelName || null;
             await pushReview(row);
             digest.add(row, raw);
             if (summarize) { const a = forSummary.get(raw) || []; if (a.length < 200) a.push(row); forSummary.set(raw, a); }
@@ -175,7 +176,7 @@ async function processTarget(target, raw) {
             matchedHotelName: target.matchedHotelName, matchConfidence: target.matchConfidence, matchVia: target.matchVia,
             scanned: scanned[src] || 0, filteredOut: filter.active ? filteredOut[src] || 0 : null,
             totalReviews: m.totals?.[{ agoda: 332, booking: 3038 }[src]] ?? (sources.length === 1 ? m.totalReviews : null), avgRating10: m.avgRating10,
-            reviewsReturned: rows.length, newestReviewDate: rows.map((r) => r.reviewDate).filter(Boolean).sort().pop(),
+            reviewsReturned: rows.length, avgRating10Returned: (() => { const v = rows.map((r) => r.rating10).filter((x) => typeof x === 'number'); return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null; })(), newestReviewDate: rows.map((r) => r.reviewDate).filter(Boolean).sort().pop(),
             partial: ctx.partial, partialReason: ctx.partialReason }));
     }
     log.info(`${raw}: ${got.length} reviews ${JSON.stringify(perSource)}${ctx.stats ? ` calls=${ctx.stats.calls} empty=${ctx.stats.empty}` : ''}${ctx.partial ? ` (partial: ${ctx.partialReason})` : ''}`);

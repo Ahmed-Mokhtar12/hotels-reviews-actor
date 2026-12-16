@@ -19,7 +19,7 @@
           "string",
           "null"
         ],
-        "description": "Where the review was published: agoda, booking, tripcom or hostelworld."
+        "description": "Where the review was published: agoda, booking, tripcom, hostelworld, airbnb, holidaycheck, tripadvisor, rakuten, jalan, vrbo, naver, expedia, yanolja, ostrovok or google."
       },
       "via": {
         "type": [
@@ -212,6 +212,13 @@
           "null"
         ]
       },
+      "avgRating10Returned": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Summary rows: average /10 rating of the reviews returned in this run for this hotel and source."
+      },
       "reviewsReturned": {
         "type": [
           "number",
@@ -386,8 +393,8 @@
       }
     },
     "hotelSummaries": {
-      "title": "Hotel summaries",
-      "description": "One free summary row per hotel and source.",
+      "title": "Per-channel overview",
+      "description": "One free summary row per hotel and channel: match, reviews returned, average rating.",
       "transformation": {
         "fields": [
           "source",
@@ -397,6 +404,7 @@
           "matchConfidence",
           "totalReviewsOnChannel",
           "avgRating10",
+          "avgRating10Returned",
           "reviewsReturned",
           "newestReviewDate",
           "partial",
@@ -432,7 +440,7 @@
             "format": "number"
           },
           "avgRating10": {
-            "label": "Avg rating /10",
+            "label": "Channel avg /10",
             "format": "number"
           },
           "reviewsReturned": {
@@ -454,6 +462,10 @@
           "hotelUrl": {
             "label": "Hotel URL",
             "format": "link"
+          },
+          "avgRating10Returned": {
+            "label": "Avg /10 (returned)",
+            "format": "number"
           }
         }
       }
