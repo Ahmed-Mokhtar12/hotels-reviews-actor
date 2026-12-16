@@ -12,7 +12,9 @@ Applied with the Apify API (actor-level fields) only after Ahmed's OK.
 | picture | https://api.apify.com/v2/key-value-stores/prUGrBeq3dOwoOMth/records/icon.png | 512×512 |
 | exampleRunInput | {"hotels":["Atlantis The Palm Dubai","agoda:40316044"],"maxReviewsPerHotel":10} | |
 
-Store tags (Console only, Ahmed): add AI tools, Analyze sentiment, Review sites, TripAdvisor, Google Maps, Airbnb; keep existing.
+Store tags are auto-assigned by Apify from the listing (Console shows no manual edit, only "Give feedback"). Current: Brand monitoring, Collect reviews & ratings, Research markets & competitors, Travel & hospitality, Reviews, Booking.com.
+
+Status: PUBLISHED 16 Dec 2026 (latest 0.8.8). Icon uploaded via Console (Apify accepts only its own image-upload URLs).
 
 Screenshots for README live in public key-value store `hotel-reviews-readme-assets` (prUGrBeq3dOwoOMth): icon.png, shot1.png (reviews table), shot2.png (auto-match), shot3.png (Slack digest). Source HTML: built from run ZaQVaA5hS8Yk38ILS.
 
