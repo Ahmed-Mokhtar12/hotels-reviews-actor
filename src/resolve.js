@@ -70,3 +70,10 @@ export async function resolveInput(raw, http) {
     if (u) throw new InputError('CHANNEL_NOT_SUPPORTED', `${u.hostname} is not supported yet`, false);
     return byName(input, http, input);
 }
+
+// A plain hotel name (no URL, no channel:id) -> v0.5 auto-match on every channel.
+export function isNameInput(raw) {
+    const s = String(raw || '').trim();
+    if (!s || /^https?:\/\//i.test(s) || /^[a-z]+:\S+$/i.test(s) || /^(www\.)?[a-z0-9-]+\.[a-z.]{2,}\//i.test(s)) return false;
+    return !Object.values(CHANNELS).some((m) => m.parseTarget(s));
+}

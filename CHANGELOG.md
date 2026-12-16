@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.1 – 2026-12-16
+
+- **Monitor mode**: `stateKey` (own onlyNew memory per task), run digest `DIGEST` (new reviews per hotel/channel, average /10, alerts below `alertBelowRating`), Slack and webhook delivery.
+- **AI summary** per hotel (optional, your Anthropic API key): summary, strengths, weaknesses, topics, suggested actions.
+- Review language detected when the channel gives none (`languageDetected: true`).
+
+## 0.5.4 – 2026-12-16
+
+- **Auto-match by hotel name on 9 channels**: Google, TripAdvisor, Trip.com, Expedia/Hotels.com, Agoda (+ Booking.com via Agoda), HolidayCheck, Ostrovok, Hostelworld. Google Travel is the hub; strict matching (0.7+, same-brand/area hotels and apartments rejected). Summary rows add `matchVia`.
+- **Filters**: `minRating`, `maxRating` (/10), `languages`, `keywords`; `scanned` / `filteredOut` in summary rows. Filtered reviews are not charged.
+- Channels of one hotel run in parallel (`channelConcurrency`), new `maxReviewsTotal` run cap.
+- Input `language` (string) is replaced by `languages` (array); old inputs still work as a filter.
+
 ## 0.4.1 – 2026-12-16
 
 - New channel: **Google** reviews (Google Maps place URLs, Google Travel hotel URLs, maps.app.goo.gl links or `google:<CID>`), read through Google Travel with residential proxies. Newest first, 100 per page, hotel replies and rooms/service/location scores. Dates are estimated from Google's relative dates.

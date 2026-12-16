@@ -1,132 +1,229 @@
 {
-  "title": "Hotel Reviews Scraper input",
-  "type": "object",
-  "schemaVersion": 1,
-  "properties": {
-    "hotels": {
-      "title": "Hotels",
-      "type": "array",
-      "editor": "stringList",
-      "description": "One hotel per line: a hotel URL from Agoda, Booking.com, Trip.com, Hostelworld, Airbnb, HolidayCheck, TripAdvisor, Rakuten Travel, Naver Place, Yanolja, Ostrovok, Expedia/Hotels.com or Google (Google Maps place URL or Google Travel hotel URL), a channel:id value (agoda:239394, booking:263509, tripcom:984964, hostelworld:319464, airbnb:20669368, holidaycheck:<uuid>, tripadvisor:302457, rakuten:68080, naver:11583194, expedia:2235336, yanolja:10054831, ostrovok:<hotel slug>, google:<Maps CID>), or a hotel name with city (matched via Agoda search). A Booking.com page URL without hotel id is read via Agoda; use booking:<hotel id> for all Booking.com reviews.",
-      "prefill": [
-        "https://www.trip.com/hotels/dubai-hotel-detail-984964/atlantis-the-palm-dubai/"
-      ]
+    "title": "Hotel Reviews Scraper input",
+    "type": "object",
+    "schemaVersion": 1,
+    "properties": {
+        "hotels": {
+            "title": "Hotels",
+            "type": "array",
+            "editor": "stringList",
+            "description": "One hotel per line: a hotel URL from Agoda, Booking.com, Trip.com, Hostelworld, Airbnb, HolidayCheck, TripAdvisor, Rakuten Travel, Naver Place, Yanolja, Ostrovok, Expedia/Hotels.com or Google (Google Maps place URL or Google Travel hotel URL), a channel:id value (agoda:239394, booking:263509, tripcom:984964, hostelworld:319464, airbnb:20669368, holidaycheck:<uuid>, tripadvisor:302457, rakuten:68080, naver:11583194, expedia:2235336, yanolja:10054831, ostrovok:<hotel slug>, google:<Maps CID>), or a hotel name with city, e.g. \"Atlantis The Palm Dubai\". A name is auto-matched on every channel that has a name search (Google, TripAdvisor, Trip.com, Booking.com, Expedia, Agoda, Hostelworld, Ostrovok, HolidayCheck); Airbnb, Naver, Yanolja and Rakuten need a URL or id. A Booking.com page URL without hotel id is read via Agoda; use booking:<hotel id> for all Booking.com reviews.",
+            "prefill": [
+                "https://www.trip.com/hotels/dubai-hotel-detail-984964/atlantis-the-palm-dubai/"
+            ]
+        },
+        "autoMatch": {
+            "title": "Auto-match names on all channels",
+            "type": "boolean",
+            "default": true,
+            "description": "When a line is a hotel name, find the same hotel on every selected channel (Google Travel is used as the hub; strict name check, confidence 0.7+). Each match is shown in the hotelSummary rows (matchedHotelName, matchConfidence, matchVia). Off = names are matched on Agoda only (old behaviour)."
+        },
+        "channels": {
+            "title": "Channels",
+            "type": "array",
+            "editor": "select",
+            "description": "Which review sources to collect. Booking.com: booking:<id> inputs are read directly from Booking.com; Booking.com page URLs and names use the Booking.com reviews published on Agoda.",
+            "items": {
+                "type": "string",
+                "enum": [
+                    "agoda",
+                    "booking",
+                    "tripcom",
+                    "hostelworld",
+                    "airbnb",
+                    "holidaycheck",
+                    "rakuten",
+                    "naver",
+                    "expedia",
+                    "yanolja",
+                    "ostrovok",
+                    "tripadvisor",
+                    "google"
+                ],
+                "enumTitles": [
+                    "Agoda",
+                    "Booking.com",
+                    "Trip.com",
+                    "Hostelworld",
+                    "Airbnb",
+                    "HolidayCheck",
+                    "Rakuten Travel",
+                    "Naver Place (Korea)",
+                    "Expedia / Hotels.com",
+                    "Yanolja / NOL (Korea)",
+                    "Ostrovok (Russia / ETG)",
+                    "TripAdvisor",
+                    "Google (Google Travel / Maps)"
+                ]
+            },
+            "default": [
+                "agoda",
+                "booking",
+                "tripcom",
+                "hostelworld",
+                "airbnb",
+                "holidaycheck",
+                "rakuten",
+                "naver",
+                "expedia",
+                "yanolja",
+                "ostrovok",
+                "tripadvisor",
+                "google"
+            ]
+        },
+        "maxReviewsPerHotel": {
+            "title": "Max reviews per hotel",
+            "type": "integer",
+            "description": "Upper limit of review rows per hotel input (Agoda inputs share it between Agoda and Booking.com).",
+            "minimum": 1,
+            "default": 100,
+            "prefill": 20
+        },
+        "sinceDate": {
+            "title": "Only reviews since",
+            "type": "string",
+            "editor": "datepicker",
+            "description": "Skip reviews older than this date (YYYY-MM-DD)."
+        },
+        "minRating": {
+            "title": "Min rating (/10)",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "Only keep reviews rated at least this, on a 0–10 scale (all channels are converted to /10). Example: 8.",
+            "sectionCaption": "Filters (optional)"
+        },
+        "maxRating": {
+            "title": "Max rating (/10)",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "Only keep reviews rated at most this, on a 0–10 scale. Example: 4 to get only bad reviews."
+        },
+        "languages": {
+            "title": "Languages",
+            "type": "array",
+            "editor": "stringList",
+            "description": "Only keep reviews in these languages (2-letter codes, e.g. en, de, ar). Reviews with no language tag on the channel are kept."
+        },
+        "keywords": {
+            "title": "Keywords",
+            "type": "array",
+            "editor": "stringList",
+            "description": "Only keep reviews that mention any of these words (case-insensitive), e.g. breakfast, pool, noise."
+        },
+        "filterScanFactor": {
+            "title": "Scan depth with filters",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20,
+            "description": "With filters on, each channel reads up to this × max reviews per hotel to find matching reviews (only matching reviews are charged)."
+        },
+        "onlyNew": {
+            "title": "Only new reviews (incremental)",
+            "type": "boolean",
+            "description": "Remember reviews already returned per hotel and return only new ones on the next run. Ideal for schedules.",
+            "default": false
+        },
+        "resetState": {
+            "title": "Reset remembered reviews",
+            "type": "boolean",
+            "description": "Forget what onlyNew remembered and start fresh.",
+            "default": false
+        },
+        "includeReviewerNames": {
+            "title": "Include reviewer names",
+            "type": "boolean",
+            "description": "Reviewer display names are personal data. Turn off to leave them empty. You are responsible for lawful use.",
+            "default": true
+        },
+        "maxConcurrency": {
+            "title": "Hotels in parallel",
+            "type": "integer",
+            "description": "How many hotels to process at once (1–5).",
+            "minimum": 1,
+            "maximum": 5,
+            "default": 3
+        },
+        "useDatacenterProxy": {
+            "title": "Use Apify datacenter proxy for re-asks",
+            "type": "boolean",
+            "description": "Agoda sometimes returns empty pages; re-asks may use the Apify datacenter proxy.",
+            "default": true
+        },
+        "maxProxyMB": {
+            "title": "Proxy traffic limit per run (MB)",
+            "type": "integer",
+            "description": "Safety limit for proxy traffic used by Booking.com direct, HolidayCheck and TripAdvisor in one run. About 1 MB covers 1,000+ reviews.",
+            "minimum": 10,
+            "default": 300
+        },
+        "maxReviewsTotal": {
+            "title": "Max reviews in total",
+            "type": "integer",
+            "minimum": 1,
+            "description": "Stop the whole run after this many reviews (all hotels and channels). Empty = no limit."
+        },
+        "channelConcurrency": {
+            "title": "Channels in parallel per hotel",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8,
+            "default": 4,
+            "description": "How many channels of one hotel are read at the same time."
+        },
+        "stateKey": {
+            "title": "Memory name (stateKey)",
+            "type": "string",
+            "editor": "textfield",
+            "sectionCaption": "Monitoring (scheduled runs)",
+            "description": "Name for the onlyNew memory. Give each scheduled task its own (e.g. client name) so two tasks with the same hotel don't share \"already seen\" reviews."
+        },
+        "alertBelowRating": {
+            "title": "Alert below rating (/10)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "List reviews rated below this (0–10 scale) as alerts in the digest, e.g. 6."
+        },
+        "slackWebhookUrl": {
+            "title": "Slack webhook URL",
+            "type": "string",
+            "editor": "textfield",
+            "isSecret": true,
+            "description": "Post the run digest (new reviews per hotel and channel, average rating, alerts) to Slack. Create one at api.slack.com/messaging/webhooks."
+        },
+        "webhookUrl": {
+            "title": "Webhook URL",
+            "type": "string",
+            "editor": "textfield",
+            "isSecret": true,
+            "description": "POST the digest as JSON to this https URL (Make, Zapier, n8n, your own API)."
+        },
+        "notifyOnlyIfNew": {
+            "title": "Notify only when there are new reviews",
+            "type": "boolean",
+            "default": true,
+            "description": "Skip Slack/webhook posts when the run found nothing new."
+        },
+        "aiSummary": {
+            "title": "AI summary per hotel",
+            "type": "boolean",
+            "default": false,
+            "sectionCaption": "AI summary (optional)",
+            "description": "Add one aiSummary row per hotel: summary, strengths, weaknesses, topics and suggested actions, from the reviews in this run (up to 200). Uses Claude with your Anthropic API key."
+        },
+        "anthropicApiKey": {
+            "title": "Anthropic API key",
+            "type": "string",
+            "editor": "textfield",
+            "isSecret": true,
+            "description": "Your own key from console.anthropic.com, used only for the AI summary. Billed by Anthropic to you."
+        }
     },
-    "channels": {
-      "title": "Channels",
-      "type": "array",
-      "editor": "select",
-      "description": "Which review sources to collect. Booking.com: booking:<id> inputs are read directly from Booking.com; Booking.com page URLs and names use the Booking.com reviews published on Agoda.",
-      "items": {
-        "type": "string",
-        "enum": [
-          "agoda",
-          "booking",
-          "tripcom",
-          "hostelworld",
-          "airbnb",
-          "holidaycheck",
-          "rakuten",
-          "naver",
-          "expedia",
-          "yanolja",
-          "ostrovok",
-          "tripadvisor",
-          "google"
-        ],
-        "enumTitles": [
-          "Agoda",
-          "Booking.com",
-          "Trip.com",
-          "Hostelworld",
-          "Airbnb",
-          "HolidayCheck",
-          "Rakuten Travel",
-          "Naver Place (Korea)",
-          "Expedia / Hotels.com",
-          "Yanolja / NOL (Korea)",
-          "Ostrovok (Russia / ETG)",
-          "TripAdvisor",
-          "Google (Google Travel / Maps)"
-        ]
-      },
-      "default": [
-        "agoda",
-        "booking",
-        "tripcom",
-        "hostelworld",
-        "airbnb",
-        "holidaycheck",
-        "rakuten",
-        "naver",
-        "expedia",
-        "yanolja",
-        "ostrovok",
-        "tripadvisor",
-        "google"
-      ]
-    },
-    "maxReviewsPerHotel": {
-      "title": "Max reviews per hotel",
-      "type": "integer",
-      "description": "Upper limit of review rows per hotel input (Agoda inputs share it between Agoda and Booking.com).",
-      "minimum": 1,
-      "default": 100,
-      "prefill": 20
-    },
-    "sinceDate": {
-      "title": "Only reviews since",
-      "type": "string",
-      "editor": "datepicker",
-      "description": "Skip reviews older than this date (YYYY-MM-DD)."
-    },
-    "onlyNew": {
-      "title": "Only new reviews (incremental)",
-      "type": "boolean",
-      "description": "Remember reviews already returned per hotel and return only new ones on the next run. Ideal for schedules.",
-      "default": false
-    },
-    "resetState": {
-      "title": "Reset remembered reviews",
-      "type": "boolean",
-      "description": "Forget what onlyNew remembered and start fresh.",
-      "default": false
-    },
-    "includeReviewerNames": {
-      "title": "Include reviewer names",
-      "type": "boolean",
-      "description": "Reviewer display names are personal data. Turn off to leave them empty. You are responsible for lawful use.",
-      "default": true
-    },
-    "language": {
-      "title": "Language (optional)",
-      "type": "string",
-      "editor": "textfield",
-      "description": "Preferred review language code where the channel supports it, e.g. en."
-    },
-    "maxConcurrency": {
-      "title": "Hotels in parallel",
-      "type": "integer",
-      "description": "How many hotels to process at once (1–5).",
-      "minimum": 1,
-      "maximum": 5,
-      "default": 3
-    },
-    "useDatacenterProxy": {
-      "title": "Use Apify datacenter proxy for re-asks",
-      "type": "boolean",
-      "description": "Agoda sometimes returns empty pages; re-asks may use the Apify datacenter proxy.",
-      "default": true
-    },
-    "maxProxyMB": {
-      "title": "Proxy traffic limit per run (MB)",
-      "type": "integer",
-      "description": "Safety limit for proxy traffic used by Booking.com direct, HolidayCheck and TripAdvisor in one run. About 1 MB covers 1,000+ reviews.",
-      "minimum": 10,
-      "default": 300
-    }
-  },
-  "required": [
-    "hotels"
-  ]
+    "required": [
+        "hotels"
+    ]
 }
