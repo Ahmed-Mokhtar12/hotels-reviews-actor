@@ -1,4 +1,4 @@
-// Residential transport (owner-approved 15 Dec 2026) for: Booking.com direct, TripAdvisor, HolidayCheck.
+// Residential transport (owner-approved 15 Dec 2026) for: Booking.com direct, TripAdvisor, HolidayCheck, Expedia, Traveloka.
 // impit = TLS/HTTP2 browser impersonation (Apify library) + Apify RESIDENTIAL proxy, one sticky session per hotel.
 // NOT done here, ever: CAPTCHA solving, JS-challenge solving, stealth browsers, unblocker services, logins.
 // A blocked request is retried at most `maxTries` times, each on a NEW residential session, then BlockedError.
@@ -65,7 +65,7 @@ export async function createResiHttp({ maxProxyMB = 300, maxTries = 3, minDelayM
             if (!s || fresh) s = await openSession(country);
             if (warmup && !s.warmed) {
                 s.warmed = true;
-                try { await raw(s, warmup.url, { headers: { accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', ...(warmup.headers || {}) } }); }
+                try { await raw(s, warmup.url, { method: warmup.method || 'GET', json: warmup.json, headers: { accept: warmup.json !== undefined ? '*/*' : 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', ...(warmup.headers || {}) } }); }
                 catch (e) { if (e instanceof BudgetError) throw e; } // warm-up only collects cookies the site sets; its status is ignored
             }
             return s;

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.1 – 2026-12-16
+- Store listing refresh: new README (quick start, 5 ready-made inputs, screenshots, pricing examples), input form grouped into Basic / Filters / Monitoring / AI summary / Advanced, clearer field help.
+- Default input now shows auto-match: a hotel name + an Agoda id, 10 reviews each (runs in under a minute).
+- Summary rows: new `avgRating10Returned` (average /10 of the reviews returned). Review rows always carry `hotelName` (Agoda rows were empty).
+- Dataset view "Hotel summaries" renamed "Per-channel overview".
+
+## 0.8.6 – 2026-12-16
+- New channel: **Traveloka** (Indonesia, Thailand, Vietnam, Malaysia, Singapore, Philippines): all written reviews, newest first, original text plus English translation, ratings /10 with five category scores, travel purpose, hotel replies, likes. Input `traveloka:<id>` or a traveloka.com hotel URL. Residential proxy, no CAPTCHA.
+- MakeMyTrip / Goibibo: still not supported (bot protection answers every request, even from a real browser).
+
 ## 0.8.4
 - Fix: the AI summary row (rowType `aiSummary`) was rejected by the dataset schema, so no summary was saved. Schema now includes it.
 - AI summary: the actor owner's own key (env var) is used only for the owner's runs; customers always use their own `anthropicApiKey`.
