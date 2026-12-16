@@ -1,7 +1,7 @@
 # STATUS — Hotels Reviews Scraper (DigitLab)
 Updated: 2026-12-16 12:35 (Dubai)
 
-- v0.7 BETA (0.7.3, version 0.7 tag beta; latest still 0.6.2): + Jalan (jalan.net, Japan) = 14 channels. Plain HTTP from Apify DC; recent list + archive, newest first; full Fujiya Hotel run Hulr6UPuY0kUTLca4 = 1,883/1,883 reviews (2001→2026), $0.012. Input jalan:<id>, jalan.net/yad<id>/ or English Jalan page. No name search (Japanese names). Waits on Ahmed's publish OK.
+- v0.7 LIVE (latest = 0.7.3 dwbPQZhNHizV7pnXP, published 16 Dec 12:51 Dubai; 0.6→v06; smoke gmHJwaC8IylhEgNbq OK): + Jalan (jalan.net, Japan) = 14 channels. Plain HTTP from Apify DC; recent list + archive, newest first; full Fujiya Hotel run Hulr6UPuY0kUTLca4 = 1,883/1,883 reviews (2001→2026), $0.012. Input jalan:<id>, jalan.net/yad<id>/ or English Jalan page. No name search (Japanese names).
 
 - Phase: v0.6 LIVE (latest = 0.6.2, version 0.6 tag latest; 0.5→v05, 0.4→v04). 13 channels; name auto-match on 9; filters; monitor mode (stateKey, DIGEST, Slack/webhook, alertBelowRating); language detection; optional AI summary (customer's own Anthropic key, not live-tested yet). Smoke run IblJUWNXl5bBIKMGK OK. PR 6 merged.
 - Next: test AI summary with a real key; v0.7 (Jalan; Vrbo/MakeMyTrip/Traveloka need Ahmed's rule OK); bundled pricing change ($0.50/1k Google/Booking event + AI summary event; Apify allows 1 price change/month, live after 14 days).
