@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11 – 2026-12-18
+- **Rakuten Travel and Jalan by hotel name.** For a hotel in Japan, an English name ("Hilton Osaka") now finds the hotel on Rakuten Travel and Jalan too, using the partner offers Google shows to Japanese visitors. Only used when Google opened the same hotel and one id is clearly the hotel's. Live: Hilton Osaka (Rakuten 1215, Jalan 328881) and Hotel Gracery Shinjuku (Rakuten 147436, Jalan 309286), both correct.
+- **Traveloka by name (when Google lists it).** Same route; Google shows a Traveloka offer only for some Japanese hotels and not every time, so Traveloka still mostly needs its URL or `traveloka:<id>`. Traveloka has no public hotel search (its pages are behind a bot wall).
+- Hotels outside Japan: Rakuten/Jalan are skipped quietly (no extra requests).
+
+## 0.10 – 2026-12-18
+- **Booking.com, full feed from any Booking.com link or hotel name.** Normal hotel URLs (booking.com/hotel/<cc>/<name>.html) and hotel names now find the hotel with Booking.com's own search and read all its reviews directly (e.g. Atlantis The Palm: 18,484 reviews instead of the 2,594 Agoda shows). The Agoda pool is only a fallback.
+- **New: all hotels in a place.** `searchLocation` (+ `maxHotels`, `onlyHotels`, `minHotelReviews`) lists a city or area's hotels and reads each on every selected site.
+- **New filters:** `untilDate` (date range), `travelerTypes`, `onlyWithText`, `onlyWithHotelReply`, `excludeKeywords`.
+- **Richer rows:** new `nights`, `photos` (guest photo URLs) and `tags` fields. Booking.com: stay dates, nights, photos. Expedia/Hotels.com/Vrbo: stay month and nights, themes, photos. TripAdvisor: photos, hometown. Google: original text and English translation separated, hotel highlights.
+- **Richer summary rows:** hotel category scores (`subRatings`) and average for Booking.com and Expedia; total review count and average for Google; hotel name for `booking:<id>` inputs.
+- Auto-match: Google search retried without brand tails ("by IHG", "Vignette Collection") so more hotels match.
+
 ## 0.9.1 – 2026-12-16
 - Store listing refresh: new README (quick start, 5 ready-made inputs, screenshots, pricing examples), input form grouped into Basic / Filters / Monitoring / AI summary / Advanced, clearer field help.
 - Default input now shows auto-match: a hotel name + an Agoda id, 10 reviews each (runs in under a minute).

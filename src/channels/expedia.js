@@ -11,7 +11,7 @@ export const transport = 'resi';
 export const PER_PAGE = 50;
 const HOST = 'https://euro.expedia.net';
 
-const QUERY = 'query PropertyFilteredReviewsQuery($context: ContextInput!, $propertyId: String!, $searchCriteria: PropertySearchCriteriaInput!) { propertyInfo(context: $context, propertyId: $propertyId) { id summary { name } reviewInfo(searchCriteria: $searchCriteria) { summary { totalCount { raw } } reviews { id locale title submissionTimeLocalized text reviewScoreWithDescription { label value } reviewAuthorAttribution { text } managementResponses { id header { text } response } } } } }';
+const QUERY = 'query PropertyFilteredReviewsQuery($context: ContextInput!, $propertyId: String!, $searchCriteria: PropertySearchCriteriaInput!) { propertyInfo(context: $context, propertyId: $propertyId) { id summary { name } reviewInfo(searchCriteria: $searchCriteria) { summary { totalCount { raw } averageOverallRating { raw } cleanliness { raw } serviceAndStaff { raw } amenityScore { raw } hotelCondition { raw } roomComfort { raw } neighborhoodSatisfaction { raw } } reviews { id locale title submissionTimeLocalized text reviewScoreWithDescription { label value } reviewAuthorAttribution { text } managementResponses { id header { text } response } travelers stayDuration themes { label } photos { url } } } } }';
 
 const EXP_HOST = /(^|\.)(expedia\.[a-z.]+|hotels\.com|orbitz\.com|travelocity\.(com|ca)|wotif\.(com|co\.nz)|ebookers\.[a-z.]+|cheaptickets\.com|lastminute\.com\.au|expedia\.net)$/i;
 
@@ -53,10 +53,28 @@ export function parsePage(json) {
     const pi = d?.data?.propertyInfo;
     if (!pi && d?.errors?.length) throw new Error(`expedia: ${d.errors[0].message}`);
     const ri = pi?.reviewInfo || {};
-    return { hotelName: pi?.summary?.name || null, total: ri.summary?.totalCount?.raw ?? null, items: ri.reviews || [] };
+    const sm = ri.summary || {};
+    const subs = {};
+    for (const [k, name] of [['cleanliness', 'cleanliness'], ['serviceAndStaff', 'staff'], ['amenityScore', 'amenities'], ['hotelCondition', 'condition'], ['roomComfort', 'comfort'], ['neighborhoodSatisfaction', 'location']]) {
+        const v = sm[k]?.raw; if (v > 0) subs[name] = Math.round(v * 20) / 10; // /5 -> /10
+    }
+    const avg = sm.averageOverallRating?.raw;
+    return { hotelName: pi?.summary?.name || null, total: sm.totalCount?.raw ?? null, items: ri.reviews || [],
+        avgRating10: avg > 0 ? Math.round(avg * 10) / 10 : null, subRatings: Object.keys(subs).length ? subs : null };
 }
 
+// "Stayed 2 nights in Dec 2026" -> { nights: 2, stayDate: 2026-12-01 }
+export function parseStay(s) {
+    const m = /(\d+)\s+nights?\s+in\s+([A-Za-z]{3,9})\.?\s+(\d{4})/i.exec(String(s || ''));
+    if (!m) return { nights: null, stayDate: null };
+    const mo = MONTHS[m[2].toLowerCase()] || MONTHS[m[2].slice(0, 3).toLowerCase()];
+    return { nights: Number(m[1]), stayDate: mo ? `${m[3]}-${String(mo).padStart(2, '0')}-01T00:00:00Z` : null };
+}
+const bigPhoto = (u) => String(u).replace(/([?&])rw=\d+/, '$1rw=1200');
+
 export function mapReview(r, t, opts = {}) {
+    const stay = parseStay(r.stayDuration);
+    const trav = (r.travelers || []).filter(Boolean).join(', ') || null;
     const score = Number(/^(\d+(?:\.\d+)?)\s*\/\s*10/.exec(r.reviewScoreWithDescription?.value || '')?.[1]);
     const resp = (r.managementResponses || [])[0];
     return makeReview({
@@ -66,6 +84,8 @@ export function mapReview(r, t, opts = {}) {
         reviewDate: expDate(r.submissionTimeLocalized),
         reviewerName: r.reviewAuthorAttribution?.text || null,
         hotelReply: resp?.response || null, hotelReplyDate: expDate(resp?.header?.text),
+        nights: stay.nights, stayDate: stay.stayDate, travelerType: trav,
+        tags: (r.themes || []).map((x) => x?.label).filter(Boolean), photos: (r.photos || []).map((x) => x?.url && bigPhoto(x.url)).filter(Boolean),
     }, { includeReviewerNames: opts.includeReviewerNames !== false });
 }
 
@@ -84,6 +104,7 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
             if (p === 0) {
                 if (pg.hotelName) { t.hotelName = t.hotelName || pg.hotelName; ctx.hotelMeta.hotelName = t.hotelName; }
                 ctx.hotelMeta.totalReviews = pg.total;
+                ctx.hotelMeta.avgRating10 = pg.avgRating10; ctx.hotelMeta.subRatings = pg.subRatings;
             }
             return { items: pg.items, done: pg.items.length < PER_PAGE };
         },

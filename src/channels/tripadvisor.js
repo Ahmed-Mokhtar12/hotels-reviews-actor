@@ -39,6 +39,9 @@ export function mapReview(r, t, opts = {}) {
         stayDate: sv?.year && sv?.month ? `${sv.year}-${String(sv.month).padStart(2, '0')}-01` : null,
         travelerType: PARTY[r.tripInfo?.partyType] || (r.tripInfo?.partyType ? String(r.tripInfo.partyType).toLowerCase() : null),
         reviewerName: r.userProfile?.displayName,
+        reviewerCountry: r.userProfile?.hometown?.location?.additionalNames?.long || r.userProfile?.hometown?.fallbackString || r.userProfile?.hometown?.location?.name || null,
+        photos: (r.photos || []).map((p) => { const d = p?.photo?.photoSizeDynamic; return d?.urlTemplate ? d.urlTemplate.replace('{width}', Math.min(d.maxWidth || 1200, 1200)).replace('{height}', Math.min(d.maxHeight || 1200, 1200)) : null; }).filter(Boolean),
+        tags: r.reviewTip?.responseData?.text ? [`Room tip: ${r.reviewTip.responseData.text}`] : null,
         hotelReply: r.ownerResponse?.text, hotelReplyDate: r.ownerResponse?.submittedDateTime,
         subRatings: Object.keys(sub).length ? sub : null, helpfulVotes: r.helpfulVotes,
     }, { includeReviewerNames: opts.includeReviewerNames !== false });

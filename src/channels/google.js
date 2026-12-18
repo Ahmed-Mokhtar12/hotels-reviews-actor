@@ -84,6 +84,12 @@ export function mapReview(r, t, opts = {}, now = Date.now()) {
     const src = r?.[0] || []; const b = r?.[1];
     if (!b || src[4] !== -1) return null; // Google reviews only (others come from their own channel)
     const body = b[3]?.[0]?.[0];
+    // Google shows "(Translated by Google) <en> (Original) <text>": keep the original as text, English as textTranslated.
+    const full = clean(body?.[1]);
+    let text = full; let textTranslated = null;
+    const om = full ? /^\(Translated by Google\)\s*([\s\S]*?)\s*\(Original\)\s*([\s\S]*)$/.exec(full) : null;
+    if (om) { textTranslated = om[1].trim() || null; text = om[2].trim() || null; }
+    const tags = (b.find((x) => Array.isArray(x) && typeof x[0] === 'string' && /highlights/i.test(x[0]) && Array.isArray(x[1])) || [])[1] || null;
     const subs = {};
     for (const s of b[7] || []) if (SUBRATING[s?.[0]] && s[1]?.[1]) subs[SUBRATING[s[0]]] = Math.round((s[1][0] / s[1][1]) * 100) / 10;
     const reply = b[5];
@@ -92,13 +98,22 @@ export function mapReview(r, t, opts = {}, now = Date.now()) {
         source: 'google', hotelId: t.hotelId, hotelName: t.hotelName, hotelUrl: t.hotelUrl,
         reviewId: b[8], reviewUrl: contrib,
         rating: b[2]?.[0], ratingScale: b[2]?.[1] || 5,
-        text: clean(body?.[1]),
+        text, textTranslated, tags,
         reviewDate: relDate(b[1], now),
         reviewerName: b[0]?.[0] || null,
         hotelReply: reply ? clean((reply[0] || []).join('\n')) : null,
         hotelReplyDate: reply ? relDate(reply[1], now) : null,
         subRatings: Object.keys(subs).length ? subs : null,
     }, { includeReviewerNames: opts.includeReviewerNames !== false });
+}
+
+export function parseHotelPage(html) {
+    const out = {};
+    const nm = /<title>([^<]+?)\s+-\s+Google hotels<\/title>/i.exec(html || '');
+    if (nm) out.hotelName = nm[1].replace(/&amp;/g, '&').replace(/&#39;/g, "'");
+    const r = /aria-label="([\d.]+) out of 5 stars from ([\d,]+) reviews\.\s*[A-Za-z][A-Za-z .]*"/.exec(html || '');
+    if (r) { out.avgRating10 = Math.round(Number(r[1]) * 20) / 10; out.totalReviews = Number(r[2].replace(/,/g, '')); }
+    return out;
 }
 
 const pageHeaders = { 'accept-language': 'en-US,en;q=0.9', cookie: CONSENT };
@@ -116,13 +131,13 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
     const entity = /^\d+$/.test(t.hotelId) ? entityFromCid(t.hotelId) : t.hotelId;
     t.hotelUrl = `${ORIGIN}/travel/hotels/entity/${entity}/reviews`;
     ctx.hotelMeta = { hotelName: t.hotelName || null, totalReviews: null, avgRating10: null, url: t.hotelUrl };
-    if (!t.hotelName) {
-        try {
-            const pg = await http.request(`${t.hotelUrl}?hl=en&gl=us`, { headers: { ...pageHeaders, accept: 'text/html' } });
-            const nm = /<title>([^<]+?)\s+-\s+Google hotels<\/title>/i.exec(pg.text);
-            if (nm) { t.hotelName = nm[1].replace(/&amp;/g, '&').replace(/&#39;/g, "'"); ctx.hotelMeta.hotelName = t.hotelName; }
-        } catch (e) { if (e?.name === 'BudgetError') throw e; ctx.log?.warning?.(`google: hotel page not read (${e.message})`); }
-    }
+    // Hotel page: name, Google's total review count and average (first "N out of 5 stars from M reviews. <word>" label).
+    try {
+        const pg = await http.request(`${t.hotelUrl}?hl=en&gl=us`, { headers: { ...pageHeaders, accept: 'text/html' } });
+        Object.assign(ctx.hotelMeta, parseHotelPage(pg.text));
+        if (!t.hotelName && ctx.hotelMeta.hotelName) t.hotelName = ctx.hotelMeta.hotelName;
+        ctx.hotelMeta.hotelName = t.hotelName || ctx.hotelMeta.hotelName;
+    } catch (e) { if (e?.name === 'BudgetError') throw e; ctx.log?.warning?.(`google: hotel page not read (${e.message})`); }
     const url = `${ORIGIN}/_/TravelFrontendUi/data/batchexecute?rpcids=ocp93e&source-path=${encodeURIComponent(`/travel/hotels/entity/${entity}/reviews`)}&hl=en&gl=us&rt=c&soc-app=162&soc-platform=1&soc-device=1`;
     const headers = { 'content-type': 'application/x-www-form-urlencoded;charset=UTF-8', accept: '*/*', 'accept-language': 'en-US,en;q=0.9',
         origin: ORIGIN, referer: t.hotelUrl, 'x-same-domain': '1', cookie: CONSENT };

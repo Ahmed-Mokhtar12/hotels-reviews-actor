@@ -12,10 +12,13 @@ import { openState, loadState, saveState, resetState, setStateKey } from './stat
 import { fillLanguage } from './langdetect.js';
 import { createDigest, sendDigest } from './digest.js';
 import { createSummarizer } from './aisummary.js';
+import { discoverHotels } from './channels/bookingdirect.js';
 
 await Actor.init();
 const input = (await Actor.getInput()) || {};
 const hotels = [...new Set((input.hotels || []).map((h) => String(h).trim()).filter(Boolean))];
+const searchLocations = [...new Set([input.searchLocation, ...(Array.isArray(input.searchLocations) ? input.searchLocations : [])].map((x) => String(x || '').trim()).filter(Boolean))];
+const hints = new Map(); // discovered hotel line -> its Booking.com hotel (skips a second Booking search)
 export const DEFAULT_CHANNELS = ['agoda', 'booking', 'tripcom', 'hostelworld', 'airbnb', 'holidaycheck', 'rakuten', 'naver', 'expedia', 'yanolja', 'ostrovok', 'google', 'jalan', 'vrbo', 'traveloka', ...(TRIPADVISOR_ENABLED ? ['tripadvisor'] : [])];
 const channels = new Set((input.channels?.length ? input.channels : DEFAULT_CHANNELS).map((c) => String(c).toLowerCase()));
 const maxReviews = Number(input.maxReviewsPerHotel) > 0 ? Number(input.maxReviewsPerHotel) : 100;
@@ -38,7 +41,7 @@ const forSummary = new Map(); // input -> rows (for AI summary)
 const maxTotal = Number(input.maxReviewsTotal) > 0 ? Number(input.maxReviewsTotal) : Infinity;
 if (filter.active) log.info(`Filters on: ${filter.describe}. Each channel scans up to ${maxReviews * filter.scanFactor} reviews per hotel to find ${maxReviews} that match.`);
 
-if (!hotels.length) { log.error('Input "hotels" is empty. Add hotel URLs, channel:id values or hotel names.'); await Actor.exit({ exitCode: 1 }); }
+if (!hotels.length && !searchLocations.length) { log.error('Input "hotels" is empty. Add hotel URLs, channel:id values or hotel names, or a place in "searchLocation".'); await Actor.exit({ exitCode: 1 }); }
 setStateKey(input.stateKey);
 if (input.resetState) await resetState();
 await openState();
@@ -67,9 +70,14 @@ async function runLimited(fns, limit) {
 
 async function processHotel(raw) {
     let targets;
+    const hint = hints.get(raw);
+    const bookingHint = hint && channels.has('booking') ? { channel: 'booking', hotelId: hint.booking.id, input: raw, hotelName: hint.booking.name, hotelUrl: hint.booking.url,
+        matchedHotelName: hint.booking.name, matchConfidence: 1, matchVia: 'discovery', extra: { url: hint.booking.url } } : null;
     try {
-        if (autoMatchOn && isNameInput(raw)) {
-            const m = await autoMatch(raw, { channels, http, getResi, log });
+        if (hint && !autoMatchOn) targets = bookingHint ? [bookingHint] : [];
+        else if (autoMatchOn && isNameInput(raw)) {
+            const m = await autoMatch(raw, { channels: bookingHint ? new Set([...channels].filter((c) => c !== 'booking')) : channels, http, getResi, log });
+            if (bookingHint) { m.targets.push(bookingHint); m.report.push({ channel: 'booking', status: 'matched' }); }
             for (const r of m.report) {
                 if (r.status === 'matched') continue;
                 if (r.status === 'no_name_search' && m.targets.length) continue; // noted in the log; only reported when nothing matched
@@ -82,7 +90,7 @@ async function processHotel(raw) {
             const hasBookingDirect = m.targets.some((t) => t.channel === 'booking');
             for (const t of m.targets) if (t.channel === 'agoda' && hasBookingDirect) t.providersOnly = ['agoda'];
             targets = m.targets;
-        } else targets = [await resolveInput(raw, http)];
+        } else targets = [await resolveInput(raw, http, { getResi, channels })];
     } catch (e) {
         const blocked = e instanceof BlockedError;
         if (e instanceof BudgetError) budgetHit = true;
@@ -176,11 +184,31 @@ async function processTarget(target, raw) {
             matchedHotelName: target.matchedHotelName, matchConfidence: target.matchConfidence, matchVia: target.matchVia,
             scanned: scanned[src] || 0, filteredOut: filter.active ? filteredOut[src] || 0 : null,
             totalReviews: m.totals?.[{ agoda: 332, booking: 3038 }[src]] ?? (sources.length === 1 ? m.totalReviews : null), avgRating10: m.avgRating10,
+            subRatings: sources.length === 1 ? m.subRatings : null,
             reviewsReturned: rows.length, avgRating10Returned: (() => { const v = rows.map((r) => r.rating10).filter((x) => typeof x === 'number'); return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null; })(), newestReviewDate: rows.map((r) => r.reviewDate).filter(Boolean).sort().pop(),
             partial: ctx.partial, partialReason: ctx.partialReason }));
     }
     log.info(`${raw}: ${got.length} reviews ${JSON.stringify(perSource)}${ctx.stats ? ` calls=${ctx.stats.calls} empty=${ctx.stats.empty}` : ''}${ctx.partial ? ` (partial: ${ctx.partialReason})` : ''}`);
 }
+
+// v0.10 discovery: a place -> its hotels (Booking.com's list), each then read on every selected channel like a typed name.
+for (const place of searchLocations) {
+    try {
+        const rs = await getResi();
+        const found = await discoverHotels(rs.client({ country: 'US' }), place, { maxHotels: Math.min(Math.max(Number(input.maxHotels) || 20, 1), 1000),
+            onlyHotels: input.onlyHotels !== false, minReviews: Number(input.minHotelReviews) || 0, log });
+        if (!found.length) await Actor.pushData(makeError({ input: place, code: 'NO_HOTELS_FOUND', message: `Booking.com lists no matching properties for "${place}"` }));
+        for (const h of found) {
+            const line = h.city && !h.name.toLowerCase().includes(h.city.toLowerCase()) ? `${h.name}, ${h.city}` : h.name;
+            if (hotels.includes(line)) continue;
+            hotels.push(line); hints.set(line, { booking: h, place });
+        }
+    } catch (e) {
+        if (e instanceof BudgetError) budgetHit = true;
+        await Actor.pushData(makeError({ input: place, code: e instanceof BudgetError ? 'PROXY_BUDGET_REACHED' : 'DISCOVERY_FAILED', message: e.message }));
+    }
+}
+if (searchLocations.length) log.info(`Hotels to read: ${hotels.length}.`);
 
 const queue = [...hotels];
 await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, async () => {

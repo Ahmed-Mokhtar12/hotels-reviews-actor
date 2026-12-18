@@ -2,13 +2,16 @@
 // Hub = Google Travel search (residential, like the Google channel): its hotel panel gives the canonical name, the Google
 // entity, and Google's own partner links (TripAdvisor, Trip.com, Booking.com, Expedia). Other channels use their own search.
 // Strict: a channel is used only when its best hit scores >= MATCH_MIN (0.7) against the input name or Google's name.
-// Channels with no usable name search (Airbnb, Naver, Yanolja, Rakuten) need a URL or channel:id.
+// Rakuten / Jalan / Traveloka come from Google's Japanese partner offers (hotels in Japan). Airbnb, Naver, Yanolja, Vrbo need a URL or channel:id.
 import { searchAgoda } from './channels/agoda.js';
 import { cidFromEntity } from './channels/google.js';
+import { searchBooking } from './channels/bookingdirect.js';
 
 export const MATCH_MIN = 0.7;
 export const NAME_SEARCH = ['google', 'tripadvisor', 'tripcom', 'booking', 'expedia', 'agoda', 'hostelworld', 'ostrovok', 'holidaycheck'];
-export const NO_NAME_SEARCH = ['airbnb', 'naver', 'yanolja', 'rakuten', 'jalan', 'vrbo', 'traveloka'];
+export const NO_NAME_SEARCH = ['airbnb', 'naver', 'yanolja', 'vrbo'];
+// Matched through Google's Japanese partner offers (hotels in Japan only; Traveloka when Google lists it).
+export const LOCAL_PARTNERS = ['rakuten', 'jalan', 'traveloka'];
 const G = 'https://www.google.com';
 const CONSENT = 'SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg; CONSENT=YES+';
 const TA_SRC = 100532569; const TRIP_SRC = 84;
@@ -65,6 +68,11 @@ export function parseGoogleSearch(html) {
         tripcomIds: counts(/trip\.com\/hotels\/(?:detail|redirect)\?[^"\s]*?hotelid=(\d+)/gi, u),
         expediaIds: counts(/(?:expedia|hotels)\.com\/Hotel-Search\?[^"\s]*?selected=(\d+)/gi, u),
         bookingIds: counts(/booking\.com\/[^"\s]*?dest_id=(\d+)[^"\s]*?dest_type=hotel/gi, u),
+        // v0.11: Japanese / Asian partners. Google shows them only to Japanese visitors (gl=jp + JP IP), see localPartners().
+        rakutenIds: counts(/rakuten\.co\.jp\/hotelinfo\/plan\/(\d+)/gi, u),
+        jalanIds: counts(/jalan\.net\/yad(\d+)/gi, u),
+        travelokaIds: counts(/traveloka\.com\/[^"\s]*?hotelId=(\d+)/gi, u),
+        address: (html.match(/address is ([^"<>]{5,250})"/) || [])[1] ? decode(html.match(/address is ([^"<>]{5,250})"/)[1]) : null,
     };
 }
 
@@ -88,6 +96,9 @@ export async function googleHub(name, resi) {
     const get = async (q) => parseGoogleSearch((await http.request(`${G}/travel/search?q=${encodeURIComponent(q)}&hl=en&gl=us`, { headers: { accept: 'text/html,application/xhtml+xml', 'accept-language': 'en-US,en;q=0.9', cookie: CONSENT } })).text);
     let pg = await get(name);
     if (!pg.pairs.length && !/\bhotel\b/i.test(name)) pg = await get(`${name} hotel`); // Google sometimes shows places/rentals first
+    // Booking/Expedia style names carry brand tails Google does not use ("... by IHG", "..., Vignette Collection", "... - Adults only").
+    const short = name.replace(/\s+by\s+[^,]+/i, '').replace(/\s+[-–|]\s+[^,]+/, '').replace(/,\s*(a\s+)?[^,]*\b(collection|portfolio|autograph|curio|tapestry)\b[^,]*/i, '').trim();
+    if (!pg.pairs.length && short && short !== name) pg = await get(short);
     let pick = best(name, null, pg.pairs);
     if (pg.detail && pg.pairs[0]) {
         // Google opened one hotel's panel: its own entity resolution chose it. Trust it when all of its name words are in the query.
@@ -95,7 +106,26 @@ export async function googleHub(name, resi) {
         pick = { ...p0, score: tokens(p0.name).length && tokens(p0.name).every((t) => Q.has(t)) ? Math.max(sc, 0.8) : sc };
     }
     if (!pick || pick.score < MATCH_MIN) return { ok: false, candidate: pick, http, page: pg };
-    return { ok: true, name: pick.name, entity: pick.entity, cid: cidFromEntity(pick.entity), score: pick.score, page: pg, http };
+    return { ok: true, name: pick.name, entity: pick.entity, cid: cidFromEntity(pick.entity), score: pick.score, page: pg, http, query: name };
+}
+
+// Google lists Rakuten Travel, Jalan and Traveloka offers only for Japanese visitors. For a hotel in Japan, open the same
+// Google search as a Japanese visitor (gl=jp, JP residential IP). The ids are used only when Google opened the SAME hotel's
+// panel (same CID as the US hub) and one id is clearly dominant.
+export const isJapan = (address) => /\b(Japan|Nihon)\b|日本/i.test(address || '');
+const dominant = (ids) => (ids.length === 1 || (ids.length > 1 && ids[0][1] >= 2 * ids[1][1]) ? ids[0][0] : null);
+export function pickLocalPartners(page, cid) {
+    if (!page?.detail || !page.pairs?.[0] || cidFromEntity(page.pairs[0].entity) !== cid) return null;
+    return { rakuten: dominant(page.rakutenIds), jalan: dominant(page.jalanIds), traveloka: dominant(page.travelokaIds) };
+}
+async function localPartners(hub, resi) {
+    const http = resi.client({ country: 'JP' });
+    for (const q of [...new Set([hub.name, hub.query].filter(Boolean))]) {
+        const r = await http.request(`${G}/travel/search?q=${encodeURIComponent(q)}&hl=en&gl=jp`, { headers: { accept: 'text/html,application/xhtml+xml', 'accept-language': 'en-US,en;q=0.9', cookie: CONSENT } });
+        const got = pickLocalPartners(parseGoogleSearch(r.text), hub.cid);
+        if (got) return got;
+    }
+    return null;
 }
 
 // ---------- channel searches ----------
@@ -141,7 +171,7 @@ export async function autoMatch(query, { channels, http, getResi, log }) {
     const miss = (channel, status, message, extra = {}) => report.push({ channel, status, message, ...extra });
     const safe = async (channel, fn) => { try { await fn(); } catch (e) { if (e?.name === 'BudgetError') throw e; log?.warning?.(`auto-match ${channel}: ${e.message}`); miss(channel, 'error', e.message); } };
 
-    const needHub = ['google', 'tripadvisor', 'tripcom', 'booking', 'expedia'].some(want);
+    const needHub = ['google', 'tripadvisor', 'tripcom', 'booking', 'expedia', ...LOCAL_PARTNERS].some(want);
     const resi = needHub || want('holidaycheck') ? await getResi() : null;
     let hub = null;
     if (needHub) {
@@ -173,8 +203,16 @@ export async function autoMatch(query, { channels, http, getResi, log }) {
         // Booking direct needs Booking's hotel id; Google's Booking.com offer link has it (dest_type=hotel). Only a single,
         // unambiguous id is used. Otherwise Booking.com reviews still come through the Agoda pool (if Agoda matches).
         const ids = hub?.ok ? hub.page.bookingIds : [];
-        if (ids.length === 1 || (ids.length > 1 && ids[0][1] >= 2 * ids[1][1])) add('booking', ids[0][0], {}, { name: hub.name, score: hub.score, via: 'google_partner_link' });
-        else miss('booking', 'not_found', hub?.ok ? `Google shows no single Booking.com offer for "${hub.name}"; Booking.com reviews come via Agoda if Agoda matches` : hubMsg);
+        if (ids.length === 1 || (ids.length > 1 && ids[0][1] >= 2 * ids[1][1])) return add('booking', ids[0][0], {}, { name: hub.name, score: hub.score, via: 'google_partner_link' });
+        // v0.10: Booking's own search (GraphQL autocomplete + result list), scored like every other channel.
+        const bk = resi.client({ country: 'US' }); let b = null;
+        for (const q of [...new Set([query, canon].filter(Boolean))]) {
+            const hit = best(query, canon, await searchBooking(bk, q));
+            if (hit && (!b || hit.score > b.score)) b = hit;
+            if (b && b.score >= MATCH_MIN) break;
+        }
+        if (b && b.score >= MATCH_MIN) add('booking', b.id, b.url ? { url: b.url } : {}, { name: b.name, score: b.score, via: 'booking_search' });
+        else miss('booking', b ? 'low_confidence' : 'not_found', b ? `Best Booking.com match "${b.name}"${b.city ? ` (${b.city})` : ''} scored ${b.score}; Booking.com reviews come via Agoda if Agoda matches` : 'No Booking.com hotel found; Booking.com reviews come via Agoda if Agoda matches');
     }));
     if (want('expedia')) jobs.push(safe('expedia', async () => {
         // The typeahead sometimes answers with places only; the hotel name + "hotel" usually brings the hotel up.
@@ -206,6 +244,20 @@ export async function autoMatch(query, { channels, http, getResi, log }) {
             add(ch, hid, extra, { name: b.name, score: b.score, via: `${ch}_search` });
         }));
     }
+    const local = LOCAL_PARTNERS.filter(want);
+    if (local.length) jobs.push((async () => {
+        if (!hub?.ok) { for (const ch of local) miss(ch, 'not_found', `${ch} is matched through Google: ${hubMsg}`); return; }
+        if (!isJapan(hub.page.address)) {
+            for (const ch of local) miss(ch, 'no_name_search', ch === 'traveloka' ? `Traveloka has no name search; Google lists it only for some hotels in Japan. Add the Traveloka hotel URL or traveloka:<id>` : `${ch} lists hotels in Japan only${hub.page.address ? ` ("${hub.name}" is in ${hub.page.address.split(',').pop().trim()})` : ''}`);
+            return;
+        }
+        let ids = null;
+        try { ids = await localPartners(hub, resi); } catch (e) { if (e?.name === 'BudgetError') throw e; log?.warning?.(`auto-match japan partners: ${e.message}`); for (const ch of local) miss(ch, 'error', e.message); return; }
+        for (const ch of local) {
+            if (ids?.[ch]) add(ch, ids[ch], {}, { name: hub.name, score: hub.score, via: 'google_partner_link' });
+            else miss(ch, 'not_found', `Google (Japan) shows no ${ch} offer for "${hub.name}"; add its hotel URL or ${ch}:<id> to include it`);
+        }
+    })());
     for (const ch of NO_NAME_SEARCH) if (want(ch)) miss(ch, 'no_name_search', `${ch} has no name search here; add its hotel URL or ${ch}:<id> to include it`);
     await Promise.all(jobs);
     return { targets, report, canonicalName: canon };
