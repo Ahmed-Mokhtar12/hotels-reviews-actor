@@ -82,7 +82,7 @@ async function processHotel(raw) {
             const hasBookingDirect = m.targets.some((t) => t.channel === 'booking');
             for (const t of m.targets) if (t.channel === 'agoda' && hasBookingDirect) t.providersOnly = ['agoda'];
             targets = m.targets;
-        } else targets = [await resolveInput(raw, http)];
+        } else targets = [await resolveInput(raw, http, { getResi, channels })];
     } catch (e) {
         const blocked = e instanceof BlockedError;
         if (e instanceof BudgetError) budgetHit = true;
@@ -176,6 +176,7 @@ async function processTarget(target, raw) {
             matchedHotelName: target.matchedHotelName, matchConfidence: target.matchConfidence, matchVia: target.matchVia,
             scanned: scanned[src] || 0, filteredOut: filter.active ? filteredOut[src] || 0 : null,
             totalReviews: m.totals?.[{ agoda: 332, booking: 3038 }[src]] ?? (sources.length === 1 ? m.totalReviews : null), avgRating10: m.avgRating10,
+            subRatings: sources.length === 1 ? m.subRatings : null,
             reviewsReturned: rows.length, avgRating10Returned: (() => { const v = rows.map((r) => r.rating10).filter((x) => typeof x === 'number'); return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null; })(), newestReviewDate: rows.map((r) => r.reviewDate).filter(Boolean).sort().pop(),
             partial: ctx.partial, partialReason: ctx.partialReason }));
     }

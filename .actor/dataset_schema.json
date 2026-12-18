@@ -172,7 +172,7 @@
           "object",
           "null"
         ],
-        "description": "Category scores on /10 where possible."
+        "description": "Category scores on /10 where possible (per review, or per hotel on summary rows)."
       },
       "helpfulVotes": {
         "type": [
@@ -326,6 +326,23 @@
       },
       "scrapedAt": {
         "type": "string"
+      },
+      "nights": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Nights stayed (Booking.com, where the channel shows it)."
+      },
+      "photos": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "description": "URLs of photos the guest added to the review."
       }
     },
     "required": [

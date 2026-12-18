@@ -5,6 +5,7 @@
 // Channels with no usable name search (Airbnb, Naver, Yanolja, Rakuten) need a URL or channel:id.
 import { searchAgoda } from './channels/agoda.js';
 import { cidFromEntity } from './channels/google.js';
+import { searchBooking } from './channels/bookingdirect.js';
 
 export const MATCH_MIN = 0.7;
 export const NAME_SEARCH = ['google', 'tripadvisor', 'tripcom', 'booking', 'expedia', 'agoda', 'hostelworld', 'ostrovok', 'holidaycheck'];
@@ -173,8 +174,16 @@ export async function autoMatch(query, { channels, http, getResi, log }) {
         // Booking direct needs Booking's hotel id; Google's Booking.com offer link has it (dest_type=hotel). Only a single,
         // unambiguous id is used. Otherwise Booking.com reviews still come through the Agoda pool (if Agoda matches).
         const ids = hub?.ok ? hub.page.bookingIds : [];
-        if (ids.length === 1 || (ids.length > 1 && ids[0][1] >= 2 * ids[1][1])) add('booking', ids[0][0], {}, { name: hub.name, score: hub.score, via: 'google_partner_link' });
-        else miss('booking', 'not_found', hub?.ok ? `Google shows no single Booking.com offer for "${hub.name}"; Booking.com reviews come via Agoda if Agoda matches` : hubMsg);
+        if (ids.length === 1 || (ids.length > 1 && ids[0][1] >= 2 * ids[1][1])) return add('booking', ids[0][0], {}, { name: hub.name, score: hub.score, via: 'google_partner_link' });
+        // v0.10: Booking's own search (GraphQL autocomplete + result list), scored like every other channel.
+        const bk = resi.client({ country: 'US' }); let b = null;
+        for (const q of [...new Set([query, canon].filter(Boolean))]) {
+            const hit = best(query, canon, await searchBooking(bk, q));
+            if (hit && (!b || hit.score > b.score)) b = hit;
+            if (b && b.score >= MATCH_MIN) break;
+        }
+        if (b && b.score >= MATCH_MIN) add('booking', b.id, b.url ? { url: b.url } : {}, { name: b.name, score: b.score, via: 'booking_search' });
+        else miss('booking', b ? 'low_confidence' : 'not_found', b ? `Best Booking.com match "${b.name}"${b.city ? ` (${b.city})` : ''} scored ${b.score}; Booking.com reviews come via Agoda if Agoda matches` : 'No Booking.com hotel found; Booking.com reviews come via Agoda if Agoda matches');
     }));
     if (want('expedia')) jobs.push(safe('expedia', async () => {
         // The typeahead sometimes answers with places only; the hotel name + "hotel" usually brings the hotel up.
