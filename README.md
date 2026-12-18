@@ -48,7 +48,7 @@
 - **Revenue management:** link review score trends to pricing.
 - **Sentiment analysis and AI:** feed clean `text`, `positives` and `negatives` to an LLM or NLP pipeline.
 - **Market research and hotel data agencies:** build review datasets for many hotels across countries.
-- **Japan and Korea hotels:** Jalan, Rakuten Travel, Naver and Yanolja reviews next to the global sites.
+- **Japan and Korea hotels:** Jalan, Rakuten Travel, Naver and Yanolja reviews next to the global sites. Type an English hotel name ("Hilton Osaka") and Rakuten Travel + Jalan are found automatically.
 
 ## Ready-made inputs (copy and paste into the JSON tab)
 
@@ -253,7 +253,8 @@ Paste the same hotel names or URLs. You get more sites per hotel, one schema and
 ## Limitations
 
 - Each site controls how many reviews it shows and which fields it publishes, so some fields can be `null`.
-- Airbnb, Vrbo, Naver, Yanolja, Rakuten Travel, Jalan and Traveloka need a URL or `channel:id` (no name search).
+- Airbnb, Vrbo, Naver and Yanolja need a URL or `channel:id` (no name search).
+- Rakuten Travel and Jalan are found by name for hotels in Japan (through Google's Japanese partner offers). Traveloka is found by name only when Google lists a Traveloka offer for the hotel (some hotels in Japan); otherwise add its URL or `traveloka:<id>`.
 - Google review dates are estimates from "x weeks ago" text (Google shows no exact date).
 - `searchLocation` lists hotels from Booking.com, so a hotel not on Booking.com is not found by place (add it to `hotels` by name).
 - MakeMyTrip / Goibibo is not supported (its bot protection blocks every request; this Actor never solves CAPTCHAs).

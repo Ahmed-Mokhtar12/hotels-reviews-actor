@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11 – 2026-12-18
+- **Rakuten Travel and Jalan by hotel name.** For a hotel in Japan, an English name ("Hilton Osaka") now finds the hotel on Rakuten Travel and Jalan too, using the partner offers Google shows to Japanese visitors. Only used when Google opened the same hotel and one id is clearly the hotel's. Live: Hilton Osaka (Rakuten 1215, Jalan 328881) and Hotel Gracery Shinjuku (Rakuten 147436, Jalan 309286), both correct.
+- **Traveloka by name (when Google lists it).** Same route; Google shows a Traveloka offer only for some Japanese hotels and not every time, so Traveloka still mostly needs its URL or `traveloka:<id>`. Traveloka has no public hotel search (its pages are behind a bot wall).
+- Hotels outside Japan: Rakuten/Jalan are skipped quietly (no extra requests).
+
 ## 0.10 – 2026-12-18
 - **Booking.com, full feed from any Booking.com link or hotel name.** Normal hotel URLs (booking.com/hotel/<cc>/<name>.html) and hotel names now find the hotel with Booking.com's own search and read all its reviews directly (e.g. Atlantis The Palm: 18,484 reviews instead of the 2,594 Agoda shows). The Agoda pool is only a fallback.
 - **New: all hotels in a place.** `searchLocation` (+ `maxHotels`, `onlyHotels`, `minHotelReviews`) lists a city or area's hotels and reads each on every selected site.
