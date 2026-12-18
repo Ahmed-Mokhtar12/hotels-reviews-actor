@@ -343,6 +343,16 @@
           "type": "string"
         },
         "description": "URLs of photos the guest added to the review."
+      },
+      "tags": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "description": "Short labels the guest or channel attached to the review (e.g. Google hotel highlights, TripAdvisor trip type)."
       }
     },
     "required": [

@@ -69,3 +69,13 @@ test('resolveInput routes Google URLs', async () => {
     const t = await resolveInput('https://www.google.com/maps/place/Atlantis+The+Palm/data=!4m2!3m1!1s0x3e5f153e3609c979:0x5945a418a804ac5', null);
     assert.equal(t.channel, 'google'); assert.equal(t.hotelName, 'Atlantis The Palm');
 });
+
+test('google: original vs translated text, highlights, hotel page totals', () => {
+    const rv = [['Google', null, null, 1, -1], [['A B', 'https://www.google.com/maps/contrib/1'], '14 hours ago', [5, 5],
+        [[[1, '(Translated by Google) Best hotel.<br>(Original)<br>המלון הכי טוב.', null, '(Translated by Google) Best hotel.', false, true]]], '', null, [6, 1],
+        [[1, [5, 5]]], 'ID1', '', null, null, null, null, null, ['Hotel highlights', ['Luxury', 'Great view']], null, false]];
+    const r = g.mapReview(rv, { hotelId: '1' }, {}, Date.parse('2026-12-18T12:00:00Z'));
+    assert.equal(r.text, 'המלון הכי טוב.'); assert.equal(r.textTranslated, 'Best hotel.'); assert.deepEqual(r.tags, ['Luxury', 'Great view']);
+    const p = g.parseHotelPage('<title>Atlantis The Palm - Google hotels</title> aria-label="4.7 out of 5 stars from 103,568 reviews. Excellent." aria-label="4.6 out of 5 stars from 39,632 reviews"');
+    assert.deepEqual(p, { hotelName: 'Atlantis The Palm', avgRating10: 9.4, totalReviews: 103568 });
+});

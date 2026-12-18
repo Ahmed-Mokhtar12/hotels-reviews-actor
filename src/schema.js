@@ -44,6 +44,7 @@ export function makeReview(f, { includeReviewerNames = true } = {}) {
         hotelReplyDate: iso(f.hotelReplyDate),
         subRatings: f.subRatings || null,    // { cleanliness: 9.2, ... } on /10 where possible
         helpfulVotes: num(f.helpfulVotes),
+        tags: Array.isArray(f.tags) && f.tags.length ? f.tags : null,
         photos: Array.isArray(f.photos) && f.photos.length ? f.photos : null,
         scrapedAt: new Date().toISOString(),
     };
