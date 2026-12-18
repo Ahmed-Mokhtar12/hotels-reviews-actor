@@ -111,7 +111,7 @@ export function parseHotelPage(html) {
     const out = {};
     const nm = /<title>([^<]+?)\s+-\s+Google hotels<\/title>/i.exec(html || '');
     if (nm) out.hotelName = nm[1].replace(/&amp;/g, '&').replace(/&#39;/g, "'");
-    const r = /aria-label="([\d.]+) out of 5 stars from ([\d,]+) reviews\.\s*[A-Za-z ]+"/.exec(html || '');
+    const r = /aria-label="([\d.]+) out of 5 stars from ([\d,]+) reviews\.\s*[A-Za-z][A-Za-z .]*"/.exec(html || '');
     if (r) { out.avgRating10 = Math.round(Number(r[1]) * 20) / 10; out.totalReviews = Number(r[2].replace(/,/g, '')); }
     return out;
 }
