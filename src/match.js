@@ -89,6 +89,9 @@ export async function googleHub(name, resi) {
     const get = async (q) => parseGoogleSearch((await http.request(`${G}/travel/search?q=${encodeURIComponent(q)}&hl=en&gl=us`, { headers: { accept: 'text/html,application/xhtml+xml', 'accept-language': 'en-US,en;q=0.9', cookie: CONSENT } })).text);
     let pg = await get(name);
     if (!pg.pairs.length && !/\bhotel\b/i.test(name)) pg = await get(`${name} hotel`); // Google sometimes shows places/rentals first
+    // Booking/Expedia style names carry brand tails Google does not use ("... by IHG", "..., Vignette Collection", "... - Adults only").
+    const short = name.replace(/\s+by\s+[^,]+/i, '').replace(/\s+[-–|]\s+[^,]+/, '').replace(/,\s*(a\s+)?[^,]*\b(collection|portfolio|autograph|curio|tapestry)\b[^,]*/i, '').trim();
+    if (!pg.pairs.length && short && short !== name) pg = await get(short);
     let pick = best(name, null, pg.pairs);
     if (pg.detail && pg.pairs[0]) {
         // Google opened one hotel's panel: its own entity resolution chose it. Trust it when all of its name words are in the query.
