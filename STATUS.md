@@ -1,5 +1,7 @@
 # STATUS — Hotels Reviews Scraper (DigitLab)
-Updated: 2026-12-16 17:30 (Dubai)
+Updated: 2026-12-18 15:45 (Dubai)
+
+- v0.10 BETA (18 Dec, thread "Make reviews actor the best scraper"; Apify version 0.10, tag `beta`, build 0.10.3; latest still 0.8.8): Booking.com direct for normal URLs + names via Booking GraphQL search/autocomplete (dml/graphql, resi US + impit, same as reviews), discovery `searchLocation` (Booking search list, 100/page, accommodationTypeId filter), filters untilDate/travelerTypes/onlyWithText/onlyWithHotelReply/excludeKeywords, new fields nights/photos/tags, summary subRatings (Booking, Expedia), Google totals + original/translated split, Expedia stay/themes/photos, TripAdvisor photos. Full 16-channel run UWrwlD0xkhUGO0m1t OK ($0.027). Google exact dates: not available (Maps RPC 403, Travel RPC has relative dates only). Ctrip: zh-CN locale = same 767 pool. Publish waits for Ahmed's OK.
 
 - Store growth (16 Dec, plan approved by Ahmed: https://claude.ai/artifact/5Y1ATGpFdNgcHDcg1PeroK): listing refresh built as version 0.9 tag `listing` (0.9.2, on top of Traveloka PR 10): README v2 with screenshots + 5 presets, grouped input form, default input = name + agoda:40316044 (5/5 runs OK, 8–62 s), `avgRating10Returned` in summary rows, Agoda review rows get hotelName. Store fields + icon in store-listing.md, waiting on Ahmed's publish OK. Next: n8n template, outreach drafts, tier discounts.
 

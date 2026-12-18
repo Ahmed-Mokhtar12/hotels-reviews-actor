@@ -29,9 +29,12 @@
 - **Scrape Google hotel reviews** (Google Maps / Google Travel), **Booking.com reviews**, **Expedia and Hotels.com reviews**, **TripAdvisor hotel reviews**, **Agoda reviews**, **Trip.com / Ctrip reviews** and **Airbnb reviews** in one dataset.
 - **Find a hotel by name on every site.** Auto-match uses Google Travel as the hub and checks each match strictly (confidence 0.7 or more). A different hotel of the same brand or area is rejected, never guessed.
 - **Also covers** HolidayCheck (Germany), Hostelworld, Vrbo (via Expedia), Rakuten Travel and Jalan (Japan), Naver Place and Yanolja (Korea), Traveloka (Southeast Asia), Ostrovok (Russia).
-- **Filter reviews** by date, rating (/10), language or keyword. Filtered-out reviews are free.
+- **All hotels in a place:** type "Dubai Marina" or "Paris" in `searchLocation` and get the reviews of its hotels on every site (most popular first, rentals skipped by default).
+- **Full Booking.com feed from a normal Booking.com link or a hotel name** (all reviews, e.g. 18,000+ for a big resort), with stay dates, nights, room, guest photos and the hotel's category scores.
+- **Filter reviews** by date range, rating (/10), language, keywords (include or exclude), traveler type (family, couple, solo, business, group), only reviews with text, or only reviews the hotel answered. Filtered-out reviews are free.
 - **Monitor hotel reviews** on a schedule: only new reviews, a run digest, Slack or webhook alerts for reviews below your rating limit.
-- **Hotel replies** (management responses) with their dates, sub-ratings (cleanliness, location, staff…), traveler type, room, stay date, reviewer country.
+- **Hotel replies** (management responses) with their dates, sub-ratings (cleanliness, location, staff…), traveler type, room, stay date, nights, reviewer country, guest photos.
+- **Original text and English translation** side by side where the site gives both (Google, Trip.com, Traveloka).
 - **Review language** on every row (detected when the site gives none), ready for **sentiment analysis** or an LLM.
 - **AI summary per hotel** (optional, with your own Anthropic API key): strengths, weaknesses, topics and suggested actions.
 - **Privacy switch:** turn reviewer names off with one checkbox.
@@ -85,7 +88,18 @@
 }
 ```
 
-**5. Japan and Korea**
+**5. All hotels in an area (top 20 by popularity, last 6 months, families only)**
+```json
+{
+  "searchLocation": "Dubai Marina",
+  "maxHotels": 20,
+  "sinceDate": "2026-06-01",
+  "travelerTypes": ["family"],
+  "maxReviewsPerHotel": 100
+}
+```
+
+**6. Japan and Korea**
 ```json
 {
   "hotels": ["jalan:325862", "rakuten:68080", "naver:11583194", "yanolja:10054831"],
@@ -112,7 +126,9 @@ The dataset has two views: **Reviews** and **Per-channel overview**. Export as J
 | `reviewDate`, `stayDate`, `travelerType`, `roomType` | `2026-11-28`, `Family`, `Deluxe King` |
 | `reviewerName`, `reviewerCountry` | can be turned off |
 | `hotelReply`, `hotelReplyDate` | management response |
-| `subRatings` | `{ "cleanliness": 9.4, "location": 9.6 }` |
+| `subRatings` | `{ "cleanliness": 9.4, "location": 9.6 }` (per review; per hotel on summary rows) |
+| `nights`, `photos`, `tags` | `3`, guest photo URLs, `["Liked: Amenities"]` |
+| `textTranslated` | English translation when the site gives one |
 
 <details><summary>Full review row (JSON)</summary>
 
@@ -171,8 +187,8 @@ Each hotel and site also gets a free **summary row** (`rowType: "hotelSummary"`:
 
 | Channel | How it is read | Status |
 |---|---|---|
-| Booking.com | Booking.com's own review feed, for `booking:<hotel id>` inputs (all reviews, newest first) | Supported |
-| Booking.com via Agoda | Booking.com reviews as published on Agoda, for Booking.com page URLs and hotel names | Supported for hotels listed on Agoda |
+| Booking.com | Booking.com's own review feed (all reviews, newest first) for Booking.com hotel URLs, `booking:<hotel id>` and hotel names | Supported |
+| Booking.com via Agoda | Booking.com reviews as published on Agoda, used only when Booking.com's own search does not find the hotel | Fallback |
 | Agoda | Agoda public review pages | Supported |
 | Trip.com | Ctrip's public review feed (same review pool as Trip.com) | Supported |
 | Airbnb | Airbnb's public listing reviews | Supported |
@@ -192,7 +208,9 @@ Each hotel and site also gets a free **summary row** (`rowType: "hotelSummary"`:
 
 **Proxy note:** Booking.com direct, TripAdvisor, HolidayCheck, Expedia, Google and Traveloka are read through residential proxies, included in the price. `maxProxyMB` caps proxy traffic per run (1 MB ≈ 1,000 reviews).
 
-**Booking.com note:** for all Booking.com reviews give the numeric hotel id as `booking:<id>` (or a Booking.com URL that contains `hotel_id=`). A Booking.com page URL without the id, or a hotel name, is read from the Booking.com reviews that Agoda publishes (`source: "booking"`, `via: "agoda"`).
+**Booking.com note:** a normal Booking.com hotel URL, `booking:<id>` or a hotel name all give the full Booking.com feed (`via: "booking"`). Only when Booking.com's own search cannot find the hotel (for example a very old page address) are the Booking.com reviews published on Agoda used (`via: "agoda"`).
+
+**Google note:** Google shows review dates only as "3 weeks ago" or "a year ago", so `reviewDate` for Google is an estimate (exact for recent reviews, month-level for older ones).
 
 ## FAQ
 
@@ -236,7 +254,8 @@ Paste the same hotel names or URLs. You get more sites per hotel, one schema and
 
 - Each site controls how many reviews it shows and which fields it publishes, so some fields can be `null`.
 - Airbnb, Vrbo, Naver, Yanolja, Rakuten Travel, Jalan and Traveloka need a URL or `channel:id` (no name search).
-- Booking.com by name or page URL is read through Agoda's Booking.com reviews; use `booking:<id>` for the full Booking.com feed.
+- Google review dates are estimates from "x weeks ago" text (Google shows no exact date).
+- `searchLocation` lists hotels from Booking.com, so a hotel not on Booking.com is not found by place (add it to `hotels` by name).
 - MakeMyTrip / Goibibo is not supported (its bot protection blocks every request; this Actor never solves CAPTCHAs).
 
 ## Support
