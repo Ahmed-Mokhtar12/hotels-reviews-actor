@@ -11,7 +11,9 @@ export const PER_PAGE = 25;
 const API = 'https://www.booking.com/dml/graphql?lang=en-gb';
 export const QUERY = 'query ReviewList($input: ReviewListFrontendInput!) { reviewListFrontend(input: $input) { ... on ReviewListFrontendResult { ratingScores { name translation value } reviewCard { reviewUrl guestDetails { username countryName countryCode guestTypeTranslation __typename } bookingDetails { customerType roomType { name __typename } numNights checkinDate checkoutDate stayStatus __typename } reviewedDate helpfulVotesCount reviewScore textDetails { title positiveText negativeText lang __typename } isApproved partnerReply { reply __typename } photos { id urls { size url } kind } __typename } reviewsCount __typename } ... on ReviewsFrontendError { statusCode message __typename } __typename } }';
 const HEADERS = { accept: '*/*', origin: 'https://www.booking.com', referer: 'https://www.booking.com/' };
-const SEARCH_Q = 'query S($input: SearchQueryInput!) { searchQueries { search(input: $input) { __typename ... on SearchQueryOutput { results { basicPropertyData { id pageName location { countryCode city address latitude longitude } reviewScore: reviews { score: totalScore reviewsCount } } displayName { text } } } } } }';
+const SEARCH_Q = 'query S($input: SearchQueryInput!) { searchQueries { search(input: $input) { __typename ... on SearchQueryOutput { pagination { nbResultsTotal } results { basicPropertyData { id pageName accommodationTypeId starRating { value } location { countryCode city address latitude longitude } reviewScore: reviews { score: totalScore reviewsCount } } displayName { text } } } } } }';
+// Booking accommodation type ids: hotel-like stays vs rentals (201 apartments, 213 villas, 220 holiday homes, ...).
+export const HOTEL_TYPES = new Set([203, 204, 205, 206, 208, 216, 219, 221, 222, 225, 226, 228]);
 const AC_Q = 'query A($input: AutoCompleteRequestInput!) { autoCompleteSuggestions(input: $input) { results { destination { destId destType } displayInfo { title subTitle } } } }';
 const SUB = { hotel_staff: 'staff', hotel_services: 'facilities', hotel_clean: 'cleanliness', hotel_comfort: 'comfort', hotel_value: 'value', hotel_location: 'location', hotel_free_wifi: 'wifi' };
 
@@ -20,17 +22,41 @@ async function gql(http, operationName, query, variables) {
     if (res.data?.errors?.length && !res.data?.data) throw new Error(`booking ${operationName}: ${res.data.errors[0].message}`);
     return res.data?.data;
 }
-const searchInput = (location, rows = 25) => ({ input: { location, nbRooms: 1, nbAdults: 2, nbChildren: 0, pagination: { rowsPerPage: rows, offset: 0 } } });
+const searchInput = (location, rows = 25, offset = 0) => ({ input: { location, nbRooms: 1, nbAdults: 2, nbChildren: 0, pagination: { rowsPerPage: rows, offset } } });
 export function mapSearchResult(r) {
     const b = r.basicPropertyData || {}; const l = b.location || {};
     return { id: String(b.id), name: r.displayName?.text || null, pageName: b.pageName || null, cc: l.countryCode || null, city: l.city || '',
         address: l.address || null, lat: l.latitude ?? null, lng: l.longitude ?? null, score: b.reviewScore?.score ?? null, reviews: b.reviewScore?.reviewsCount ?? null,
+        typeId: b.accommodationTypeId ?? null, stars: b.starRating?.value ?? null,
         url: b.pageName && l.countryCode ? `https://www.booking.com/hotel/${l.countryCode}/${b.pageName}.html` : null };
 }
 async function search(http, location, rows) {
     const d = await gql(http, 'S', SEARCH_Q, searchInput(location, rows));
     return (d?.searchQueries?.search?.results || []).map(mapSearchResult);
 }
+// v0.10 discovery: every property Booking lists for a place ("Dubai Marina", "Paris 7th arrondissement"), in Booking's
+// popularity order. onlyHotels drops rentals (apartments, villas, holiday homes); minReviews drops properties with few reviews.
+export async function discoverHotels(http, place, { maxHotels = 20, onlyHotels = true, minReviews = 0, log } = {}) {
+    const out = []; const seen = new Set(); let total = null;
+    for (let offset = 0; out.length < maxHotels && offset < 3000; offset += 100) {
+        const d = await gql(http, 'S', SEARCH_Q, searchInput({ searchString: place }, 100, offset));
+        const res = d?.searchQueries?.search;
+        if (total == null) total = res?.pagination?.nbResultsTotal ?? null;
+        const rows = (res?.results || []).map(mapSearchResult);
+        if (!rows.length) break;
+        for (const h of rows) {
+            if (seen.has(h.id)) continue; seen.add(h.id);
+            if (onlyHotels && h.typeId != null && !HOTEL_TYPES.has(h.typeId)) continue;
+            if ((h.reviews || 0) < minReviews) continue;
+            out.push(h);
+            if (out.length >= maxHotels) break;
+        }
+        if (total != null && offset + 100 >= total) break;
+    }
+    log?.info?.(`Discovery "${place}": Booking.com lists ${total ?? '?'} properties; using ${out.length}.`);
+    return out;
+}
+
 // Name search, as Booking's search box does it: hotel suggestions + the result list of the free text.
 export async function searchBooking(http, text) {
     const out = new Map();
