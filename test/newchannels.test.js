@@ -246,3 +246,11 @@ test('ostrovok maps reviews and walks languages', async () => {
     assert.equal(rows[0].hotelName, 'Florinn Mini-Hotel 3*'); assert.equal(rows[97].language, 'en');
     assert.ok(calls.some((u) => u.includes('lang=ru&page=2')));
 });
+
+test('tripadvisor: photos from the review', async () => {
+    const ta = await import('../src/channels/tripadvisor.js');
+    const page = fx('tripadvisor_page.json'); const d = Array.isArray(page) ? page[0] : page;
+    const r0 = d.data.ReviewsProxy_getPublishedReviewsForLocation[0].result.reviews[0];
+    const row = ta.mapReview(r0, { hotelId: '302457' });
+    assert.equal(row.photos.length, 7); assert.match(row.photos[0], /w=1200&h=1200/);
+});
