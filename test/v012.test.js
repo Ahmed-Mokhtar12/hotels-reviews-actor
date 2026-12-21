@@ -128,3 +128,13 @@ test('votpusk: parseTarget, hotel page, ajax paging', async () => {
     assert.equal(rows.length, 11); assert.equal(urls.length, 7); assert.match(urls[1], /get-hotel-reviews\?hotelId=6974709&page=2$/);
     assert.equal(rows[5].nights, 1); assert.equal(rows[5].reviewDate, '2025-04-11T00:00:00.000Z');
 });
+
+test('TopHotels: rating-only and mini reviews keep date and kind', async () => {
+    const th = await import('../src/channels/tophotels.js');
+    const { readFileSync } = await import('node:fs');
+    const pg = th.parseListPage(readFileSync(new URL('./fixtures/tophotels_rixos.html', import.meta.url), 'utf8'));
+    assert.equal(pg.items.length, 3);
+    assert.equal(pg.items[0].reviewDate, '2026-11-30'); assert.equal(pg.items[0].reviewKind, 'miniRating'); assert.equal(pg.items[0].text, null);
+    assert.equal(pg.items[1].reviewKind, 'miniReview'); assert.equal(pg.items[1].reviewDate, '2026-11-01');
+    assert.equal(pg.items[2].reviewKind, 'review');
+});

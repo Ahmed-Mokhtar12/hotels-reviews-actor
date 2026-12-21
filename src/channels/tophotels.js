@@ -23,7 +23,7 @@ const ent = (s) => String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+
     .replace(/&#39;|&#039;/g, "'").replace(/&laquo;/g, '«').replace(/&raquo;/g, '»').replace(/&mdash;/g, '—').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
 const WHOM = { couple: 'couple', family: 'family', baby: 'family_young_children', friends: 'friends', business: 'business', alone: 'solo', solo: 'solo' };
-const KIND = { 'корректный отзыв': 'review', 'претензия': 'claim', 'благодарность': 'thanks', 'оценка сервисов': 'serviceRating' };
+const KIND = { 'корректный отзыв': 'review', 'претензия': 'claim', 'благодарность': 'thanks', 'оценка сервисов': 'serviceRating', 'мини отзыв': 'miniReview', 'мини оценка': 'miniRating' };
 const SUB = { acomm: 'accommodation', serv: 'service', food: 'food' };
 
 export function parseListPage(html) {
@@ -47,7 +47,11 @@ export function parseListPage(html) {
         const whomText = /hreview__bb-whom[^"]*">\s*<span class="hint[^"]*">([^<]+)</.exec(b)?.[1]?.trim();
         const title = /class="content-min-16perc\s+bth__ttl-h1">([\s\S]*?)<\/a>/.exec(b)?.[1];
         const text = /class="content-min-16perc\s+bth__txt">([\s\S]*?)<\/a>/.exec(b)?.[1];
-        const typ = /hreview__type">[\s\S]*?<span>([^<]+)<\/span>\s*<span>([^<]+)<\/span>/.exec(b);
+        // Date + review kind follow the pencil icon: "<span>14.07.2017</span> <span>Претензия</span>" (full) or
+        // "<span>30.11.2026</span> <span> / </span> <span>Мини оценка</span>" (rating-only block).
+        const after = /fa-pencil-alt"><\/i>([\s\S]{0,400}?)<\/a>/.exec(b)?.[1] || '';
+        const spans = [...after.matchAll(/<span[^>]*>([^<]*)<\/span>/g)].map((x) => x[1].trim()).filter((x) => x && x !== '/');
+        const typ = spans.length ? [null, spans.find((x) => /\d{2}\.\d{2}\.\d{4}/.test(x)) || '', spans.find((x) => !/\d{2}\.\d{2}\.\d{4}/.test(x)) || ''] : null;
         const useful = /<span>(\d+)<\/span>\s*<span class="hint[^"]*">Отметок "Полезный отзыв"/.exec(b)?.[1];
         let user = null; try { user = JSON.parse(ent(/data-user='([^']+)'/.exec(b)?.[1] || 'null')); } catch { /* none */ }
         const nameTxt = /js-author-info">([^<]+)</.exec(b)?.[1];
@@ -60,7 +64,7 @@ export function parseListPage(html) {
             stayDate: yd ? parseNumericDate(yd[3].split('-')[0]) : null,
             travelerType: WHOM[whom] || whomText || null,
             title: title ? ent(title) : null, text: text ? ent(text) : null, cut: !!text && /\.\.\.\s*$/.test(ent(text)),
-            reviewDate: typ ? parseRuDate(typ[1]) : null, reviewKind: typ ? KIND[typ[2].trim().toLowerCase()] || typ[2].trim() : null,
+            reviewDate: typ ? parseRuDate(typ[1]) : null, reviewKind: typ && typ[2] ? KIND[typ[2].toLowerCase()] || typ[2] : null,
             helpfulVotes: useful != null ? Number(useful) : null,
             reviewerName: user?.name || (nameTxt ? ent(nameTxt) : null), reviewerCity: user?.cityName || null,
         });
