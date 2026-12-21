@@ -9,7 +9,7 @@ import { searchBooking } from './channels/bookingdirect.js';
 
 export const MATCH_MIN = 0.7;
 export const NAME_SEARCH = ['google', 'tripadvisor', 'tripcom', 'booking', 'expedia', 'agoda', 'hostelworld', 'ostrovok', 'holidaycheck'];
-export const NO_NAME_SEARCH = ['airbnb', 'naver', 'yanolja', 'vrbo'];
+export const NO_NAME_SEARCH = ['airbnb', 'naver', 'yanolja', 'vrbo', 'hrs'];
 // Matched through Google's Japanese partner offers (hotels in Japan only; Traveloka when Google lists it).
 export const LOCAL_PARTNERS = ['rakuten', 'jalan', 'traveloka'];
 const G = 'https://www.google.com';

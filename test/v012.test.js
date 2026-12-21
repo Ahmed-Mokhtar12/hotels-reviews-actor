@@ -50,3 +50,31 @@ test('Hotels.com slug matches Expedia only with city + score', async () => {
     const none = { request: async () => ({ data: { sr: [{ hotelId: 222, type: 'HOTEL', regionNames: { shortName: 'Hotel Adlon Kempinski' }, hotelAddress: { city: 'Munich' } }] } }) };
     await assert.rejects(resolveInput('https://de.hotels.com/ho123456/hotel-adlon-kempinski-berlin-berlin-deutschland/', null, { getResi: async () => ({ client: () => none }) }), /Could not match/);
 });
+
+test('HRS: parseTarget, page parse, mapping, newest-first + stop rules', async () => {
+    const hrs = await import('../src/channels/hrs.js');
+    const { readFileSync } = await import('node:fs');
+    assert.equal(hrs.parseTarget('https://www.hrs.de/de/hotel/393')?.hotelId, '393');
+    assert.equal(hrs.parseTarget('https://www.hrs.com/en/hotel/572146?x=1')?.hotelId, '572146');
+    assert.equal(hrs.parseTarget('hrs:525919').hotelId, '525919');
+    assert.equal(hrs.parseTarget('https://www.hrs.de/de/destination/55133'), null);
+    const html = readFileSync(new URL('./fixtures/hrs_hotel_393.html', import.meta.url), 'utf8');
+    const pg = hrs.parsePage(html);
+    assert.equal(pg.items.length, 49); assert.equal(pg.total, 49); assert.equal(pg.avgRating10, 8.2);
+    assert.equal(pg.hotelName, 'Vignette Collection BRISTOL BERLIN by IHG'); assert.equal(pg.subRatings.cleanliness, 8.5);
+    const r = hrs.mapReview(pg.items[1], { hotelId: '393' });
+    assert.equal(r.source, 'hrs'); assert.equal(r.rating10, 5.33); assert.equal(r.recommend, false); assert.equal(r.travelerType, 'business');
+    assert.equal(r.positives, 'Neue Empfangslösung'); assert.ok(r.hotelReply.startsWith('Vielen Dank')); assert.equal(r.subRatings.roomSize, 3);
+    assert.equal(r.subRatings.breakfast, undefined); // vote 0 = not rated
+    assert.equal(r.reviewId, hrs.reviewIdOf(pg.items[1])); assert.match(r.reviewId, /^hrs_[0-9a-f]{16}$/);
+    const http = { request: async () => ({ text: html }) };
+    const ctx = { http };
+    const rows = []; for await (const x of hrs.fetchReviews({ channel: 'hrs', hotelId: '393' }, { maxReviews: 100 }, ctx)) rows.push(x);
+    assert.equal(rows.length, 49); assert.equal(new Set(rows.map((x) => x.reviewId)).size, 49);
+    assert.ok(rows.every((x, i) => !i || x.reviewDate <= rows[i - 1].reviewDate));
+    assert.equal(ctx.hotelMeta.totalReviews, 49); assert.equal(rows[0].hotelUrl, 'https://www.hrs.de/de/hotel/393');
+    const some = []; for await (const x of hrs.fetchReviews({ channel: 'hrs', hotelId: '393' }, { maxReviews: 100, sinceDate: new Date('2025-06-01') }, { http })) some.push(x);
+    assert.ok(some.length > 0 && some.length < 49 && some.every((x) => x.reviewDate >= '2025-06-01'));
+    const two = []; for await (const x of hrs.fetchReviews({ channel: 'hrs', hotelId: '393' }, { maxReviews: 2 }, { http })) two.push(x);
+    assert.equal(two.length, 2);
+});

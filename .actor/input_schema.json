@@ -68,7 +68,8 @@
           "google",
           "jalan",
           "vrbo",
-          "traveloka"
+          "traveloka",
+          "hrs"
         ],
         "enumTitles": [
           "Agoda",
@@ -86,7 +87,8 @@
           "Google (Google Travel / Maps)",
           "Jalan (Japan)",
           "Vrbo (via Expedia)",
-          "Traveloka (Southeast Asia)"
+          "Traveloka (Southeast Asia)",
+          "HRS (Germany)"
         ]
       },
       "default": [
@@ -105,7 +107,8 @@
         "google",
         "jalan",
         "vrbo",
-        "traveloka"
+        "traveloka",
+        "hrs"
       ]
     },
     "maxReviewsPerHotel": {
