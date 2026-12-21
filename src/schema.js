@@ -1,4 +1,4 @@
-// Normalized row schema (frozen v1). Do not add required fields without updating CONTRACT.md.
+// Normalized row schema (frozen v1, + optional v1.2 fields). Do not add required fields without updating CONTRACT.md.
 export const ROW_TYPES = { REVIEW: 'review', SUMMARY: 'hotelSummary', ERROR: 'error' };
 
 const num = (v) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
@@ -12,6 +12,8 @@ const iso = (d) => {
     const t = new Date(typeof d === 'string' && /^\d{4}-\d{2}-\d{2} \d/.test(d) ? d.replace(' ', 'T') + 'Z' : d);
     return Number.isNaN(t.getTime()) ? null : t.toISOString();
 };
+const bool = (b) => (b === true || b === false ? b : null);
+const month = (m) => (typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m) ? m : null);
 const str = (s) => (s === null || s === undefined ? null : (String(s).trim() || null));
 
 export function makeReview(f, { includeReviewerNames = true } = {}) {
@@ -46,6 +48,12 @@ export function makeReview(f, { includeReviewerNames = true } = {}) {
         helpfulVotes: num(f.helpfulVotes),
         tags: Array.isArray(f.tags) && f.tags.length ? f.tags : null,
         photos: Array.isArray(f.photos) && f.photos.length ? f.photos : null,
+        // v1.2 optional fields (null when the site does not give them)
+        recommend: bool(f.recommend),        // reviewer recommends the hotel (HRS, TopHotels)
+        stayVerified: bool(f.stayVerified),  // site says the stay was confirmed (TopHotels)
+        tripMonth: month(f.tripMonth),       // 'YYYY-MM' when only the trip month is known
+        reviewKind: str(f.reviewKind),       // site's own review type (e.g. TopHotels 'claim')
+        inputSite: str(f.inputSite),         // site of the input link when read from a sister site (orbitz, wotif, hotels.com...)
         scrapedAt: new Date().toISOString(),
     };
 }

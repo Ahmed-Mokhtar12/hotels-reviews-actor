@@ -13,7 +13,7 @@ const HOST = 'https://euro.expedia.net';
 
 const QUERY = 'query PropertyFilteredReviewsQuery($context: ContextInput!, $propertyId: String!, $searchCriteria: PropertySearchCriteriaInput!) { propertyInfo(context: $context, propertyId: $propertyId) { id summary { name } reviewInfo(searchCriteria: $searchCriteria) { summary { totalCount { raw } averageOverallRating { raw } cleanliness { raw } serviceAndStaff { raw } amenityScore { raw } hotelCondition { raw } roomComfort { raw } neighborhoodSatisfaction { raw } } reviews { id locale title submissionTimeLocalized text reviewScoreWithDescription { label value } reviewAuthorAttribution { text } managementResponses { id header { text } response } travelers stayDuration themes { label } photos { url } } } } }';
 
-const EXP_HOST = /(^|\.)(expedia\.[a-z.]+|hotels\.com|orbitz\.com|travelocity\.(com|ca)|wotif\.(com|co\.nz)|ebookers\.[a-z.]+|cheaptickets\.com|lastminute\.com\.au|expedia\.net)$/i;
+const EXP_HOST = /(^|\.)(expedia\.[a-z.]+|hotels\.com|orbitz\.com|travelocity\.(com|ca)|wotif\.(com|com\.au|co\.nz)|ebookers\.[a-z.]+|cheaptickets\.com|lastminute\.com\.au|expedia\.net)$/i;
 
 export function parseTarget(input) {
     const s = String(input ?? '').trim();
@@ -22,13 +22,33 @@ export function parseTarget(input) {
     let u; try { u = new URL(s); } catch { return null; }
     if (!EXP_HOST.test(u.hostname)) return null;
     m = /(?:^|[./-])h(\d{3,})\.Hotel-(?:Information|Reviews)/i.exec(u.pathname);
-    const q = u.searchParams.get('expediaPropertyId') || u.searchParams.get('selected') || u.searchParams.get('hotelId');
+    // On Hotels.com, ?hotelId= / ?selected= can be the Hotels.com id (not Expedia's): only expediaPropertyId is safe there.
+    const isHc = /(^|\.)hotels\.com$/i.test(u.hostname);
+    const q = u.searchParams.get('expediaPropertyId') || (isHc ? null : u.searchParams.get('selected') || u.searchParams.get('hotelId'));
     const hid = m ? m[1] : (q && /^\d+$/.test(q) ? q : null);
-    return hid ? { channel: id, hotelId: hid, extra: { url: s } } : null;
+    if (!hid) return null;
+    const site = inputSiteOf(u.hostname);
+    return { channel: id, hotelId: hid, extra: { url: s, ...(site ? { inputSite: site } : {}) } };
+}
+
+// Brand of a sister-site link (null for Expedia itself): orbitz.com, wotif.com.au, hotels.com ...
+export function inputSiteOf(hostname) {
+    const h = String(hostname || '').toLowerCase().replace(/^(www|euro|[a-z]{2})\./, '');
+    if (/(^|\.)expedia\.[a-z.]+$|expedia\.net$/.test(h) || /^expedia\./.test(h)) return null;
+    return h || null;
 }
 
 // Old Hotels.com links (/ho123456/) use a different id that cannot be mapped without the blocked site.
 export const isLegacyHotelsCom = (s) => /hotels\.com\/ho\d+/i.test(String(s || ''));
+// Hotel name words from a Hotels.com slug: /ho123456/hotel-adlon-kempinski-berlin-berlin-germany/ -> 'hotel adlon kempinski berlin berlin germany'
+export function hotelsComSlugName(s) {
+    let u; try { u = new URL(String(s || '').trim()); } catch { return null; }
+    const m = /\/ho\d+\/([^/?#]+)/i.exec(u.pathname);
+    if (!m) return null;
+    let slug = m[1]; try { slug = decodeURIComponent(slug); } catch { /* keep */ }
+    const name = slug.replace(/[-_]+/g, ' ').trim();
+    return name.length >= 3 ? name : null;
+}
 
 const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
 export function expDate(s) {
@@ -78,7 +98,7 @@ export function mapReview(r, t, opts = {}) {
     const score = Number(/^(\d+(?:\.\d+)?)\s*\/\s*10/.exec(r.reviewScoreWithDescription?.value || '')?.[1]);
     const resp = (r.managementResponses || [])[0];
     return makeReview({
-        source: 'expedia', hotelId: t.hotelId, hotelName: t.hotelName, hotelUrl: t.hotelUrl,
+        source: 'expedia', hotelId: t.hotelId, hotelName: t.hotelName, hotelUrl: t.hotelUrl, inputSite: t.extra?.inputSite || null,
         reviewId: r.id, rating: Number.isFinite(score) ? score : null, ratingScale: 10,
         title: r.title || null, text: r.text || null, language: r.locale ? r.locale.split('_')[0] : null,
         reviewDate: expDate(r.submissionTimeLocalized),

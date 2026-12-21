@@ -137,6 +137,21 @@ async function expediaSearch(resi, q) {
         id: String(x.hotelId), name: x.regionNames?.shortName || x.regionNames?.primaryDisplayName || '', city: x.hotelAddress?.city || '',
         lat: Number(x.coordinates?.lat) || null, lng: Number(x.coordinates?.long) || null }));
 }
+// v0.12: old Hotels.com links (/ho<id>/<slug>/) -> Expedia id by the slug words. Strict: score >= MATCH_MIN and the
+// hit's city must be among the slug words (the slug ends with city + country), else null.
+export async function expediaBySlug(resi, slugName) {
+    const words = tokens(slugName);
+    if (words.length < 2) return null;
+    const qs = [...new Set([slugName, words.slice(0, -1).join(' ')])];
+    let b = null;
+    for (const q of qs) {
+        const hits = (await expediaSearch(resi, q)).filter((h) => !h.city || tokens(h.city).every((t) => words.includes(t)));
+        const hit = best(slugName, null, hits);
+        if (hit && (!b || hit.score > b.score)) b = hit;
+        if (b && b.score >= MATCH_MIN) break;
+    }
+    return b && b.score >= MATCH_MIN ? b : null;
+}
 async function hostelworldSearch(http, q) {
     const r = await http.request(`https://prod.apigee.hostelworld.com/legacy-hwapi-service/2.2/suggestions/?text=${encodeURIComponent(q)}`, { headers: { accept: 'application/json' } });
     return (Array.isArray(r.data) ? r.data : []).filter((x) => x.type === 'property').map((x) => ({ id: String(x.property?.id || x.id), name: x.property?.name || x.name, city: x.city?.name || '' }));

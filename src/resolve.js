@@ -15,6 +15,7 @@ import * as google from './channels/google.js';
 import * as jalan from './channels/jalan.js';
 import * as vrbo from './channels/vrbo.js';
 import * as traveloka from './channels/traveloka.js';
+import { expediaBySlug } from './match.js';
 
 // TripAdvisor: owner OK 15 Dec 2026 (keep the cookies the first page view sets; nothing solved).
 export const TRIPADVISOR_ENABLED = true;
@@ -53,7 +54,16 @@ async function byName(name, http, input, extra = {}) {
 export async function resolveInput(raw, http, { getResi = null, channels = null } = {}) {
     const input = String(raw || '').trim();
     if (!input) throw new InputError('EMPTY_INPUT', 'Empty hotel entry');
-    if (expedia.isLegacyHotelsCom(input)) throw new InputError('BAD_URL', 'Old Hotels.com links (/ho<id>) are not supported. Open the hotel on expedia.com and use that URL (…h<id>.Hotel-Information) or expedia:<id>.');
+    if (expedia.isLegacyHotelsCom(input) && !expedia.parseTarget(input)) {
+        // Hotels.com pages (/ho<id>/) are blocked and use their own id: find the Expedia id from the hotel name in the link.
+        const slug = expedia.hotelsComSlugName(input);
+        let hit = null;
+        if (slug && getResi && (!channels || channels.has('expedia'))) {
+            try { hit = await expediaBySlug(await getResi(), slug); } catch (e) { if (e?.name === 'BudgetError') throw e; }
+        }
+        if (!hit) throw new InputError(slug ? 'HOTEL_NOT_FOUND' : 'BAD_URL', `${slug ? `Could not match this Hotels.com hotel ("${slug}") to Expedia with enough confidence.` : 'This Hotels.com link has no hotel name.'} Use the hotel's expedia.com URL (…h<id>.Hotel-Information), expedia:<id>, the Hotels.com link with ?expediaPropertyId=<id>, or the hotel name.`);
+        return { channel: 'expedia', hotelId: hit.id, input, hotelUrl: input, hotelName: hit.name, matchedHotelName: hit.name, matchConfidence: hit.score, matchVia: 'hotelscom_slug', extra: { url: input, inputSite: 'hotels.com' } };
+    }
     for (const [re, name] of UNSUPPORTED) if (re.test(input)) throw new InputError('CHANNEL_NOT_SUPPORTED', `${name} is not supported yet`, false);
     for (const mod of Object.values(CHANNELS)) {
         const t = mod.parseTarget(input);

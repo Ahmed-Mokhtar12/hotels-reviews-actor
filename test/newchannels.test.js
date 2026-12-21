@@ -36,7 +36,10 @@ test('resolveInput routes new channels; bare Vrbo link needs expediaPropertyId',
     await assert.rejects(resolveInput('https://www.vrbo.com/1234567'), /expediaPropertyId/);
     assert.equal((await resolveInput('https://www.vrbo.com/1234567?expediaPropertyId=63066336')).channel, 'vrbo');
     assert.equal((await resolveInput('https://www.expedia.com/h2235336.Hotel-Information')).channel, 'expedia');
-    await assert.rejects(resolveInput('https://www.hotels.com/ho123456/'), /Old Hotels.com/);
+    await assert.rejects(resolveInput('https://www.hotels.com/ho123456/'), /no hotel name/);
+    await assert.rejects(resolveInput('https://de.hotels.com/ho123456/hotel-adlon-kempinski-berlin-berlin-deutschland/'), /Could not match/);
+    const hc = await resolveInput('https://de.hotels.com/ho123456/hotel-adlon/?expediaPropertyId=7777');
+    assert.equal(hc.channel, 'expedia'); assert.equal(hc.hotelId, '7777'); assert.equal(hc.extra.inputSite, 'hotels.com');
     assert.equal((await resolveInput('https://www.tripadvisor.com/Hotel_Review-g1-d2-Reviews.html')).channel, 'tripadvisor');
 });
 
