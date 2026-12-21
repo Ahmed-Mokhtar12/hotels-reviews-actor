@@ -68,7 +68,10 @@
           "google",
           "jalan",
           "vrbo",
-          "traveloka"
+          "traveloka",
+          "hrs",
+          "tophotels",
+          "votpusk"
         ],
         "enumTitles": [
           "Agoda",
@@ -86,7 +89,10 @@
           "Google (Google Travel / Maps)",
           "Jalan (Japan)",
           "Vrbo (via Expedia)",
-          "Traveloka (Southeast Asia)"
+          "Traveloka (Southeast Asia)",
+          "HRS (Germany)",
+          "TopHotels (Russia)",
+          "Votpusk.ru (Russia)"
         ]
       },
       "default": [
@@ -105,7 +111,10 @@
         "google",
         "jalan",
         "vrbo",
-        "traveloka"
+        "traveloka",
+        "hrs",
+        "tophotels",
+        "votpusk"
       ]
     },
     "maxReviewsPerHotel": {
@@ -139,6 +148,12 @@
       "type": "boolean",
       "description": "Reviewer display names are personal data. Turn off to leave them empty. You are responsible for lawful use.",
       "default": true
+    },
+    "tophotelsFullText": {
+      "title": "TopHotels: full review text",
+      "type": "boolean",
+      "default": false,
+      "description": "TopHotels.ru list pages show a shortened text. Turn on to open each TopHotels review for the full text and pros/cons (one extra request per review, slower)."
     },
     "minRating": {
       "title": "Min rating (/10)",

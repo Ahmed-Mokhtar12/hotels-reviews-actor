@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12 – 2026-12-21
+- **New: HRS (Germany).** Guest reviews from the HRS hotel page (about the last 2 years): overall /10, up to 12 category scores, likes / dislikes, hotel replies, recommend yes/no, business or leisure. Input `hrs:<id>` or an hrs.de hotel URL.
+- **New: TopHotels (Russia).** All reviews newest first: score /5 with accommodation / service / food, recommend, trip month and type, confirmed stay, review kind. Optional `tophotelsFullText` reads each review's full text and pros / cons.
+- **New: Votpusk (Russia).** All reviews newest first: score /10 with up to 8 category scores, pros / cons, room, nights.
+- **Orbitz, Wotif (incl. wotif.com.au), Travelocity, ebookers, CheapTickets links** are read from the shared Expedia review base; rows carry the new `inputSite` field.
+- **Hotels.com `/ho<id>/` links now work:** matched to Expedia by the hotel name in the link (strict: same city, score ≥ 0.7), or exactly with `?expediaPropertyId=<id>`.
+- New optional review fields: `recommend`, `stayVerified`, `tripMonth`, `reviewKind`, `inputSite` (null where a site does not give them).
+- obnovlenie.ru checked: it hosts tour-agency trip reviews, not hotel reviews, so it is not a channel.
+
 ## 0.11 – 2026-12-18
 - **Rakuten Travel and Jalan by hotel name.** For a hotel in Japan, an English name ("Hilton Osaka") now finds the hotel on Rakuten Travel and Jalan too, using the partner offers Google shows to Japanese visitors. Only used when Google opened the same hotel and one id is clearly the hotel's. Live: Hilton Osaka (Rakuten 1215, Jalan 328881) and Hotel Gracery Shinjuku (Rakuten 147436, Jalan 309286), both correct.
 - **Traveloka by name (when Google lists it).** Same route; Google shows a Traveloka offer only for some Japanese hotels and not every time, so Traveloka still mostly needs its URL or `traveloka:<id>`. Traveloka has no public hotel search (its pages are behind a bot wall).
