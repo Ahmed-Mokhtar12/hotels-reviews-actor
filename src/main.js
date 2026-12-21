@@ -19,7 +19,7 @@ const input = (await Actor.getInput()) || {};
 const hotels = [...new Set((input.hotels || []).map((h) => String(h).trim()).filter(Boolean))];
 const searchLocations = [...new Set([input.searchLocation, ...(Array.isArray(input.searchLocations) ? input.searchLocations : [])].map((x) => String(x || '').trim()).filter(Boolean))];
 const hints = new Map(); // discovered hotel line -> its Booking.com hotel (skips a second Booking search)
-export const DEFAULT_CHANNELS = ['agoda', 'booking', 'tripcom', 'hostelworld', 'airbnb', 'holidaycheck', 'rakuten', 'naver', 'expedia', 'yanolja', 'ostrovok', 'google', 'jalan', 'vrbo', 'traveloka', 'hrs', ...(TRIPADVISOR_ENABLED ? ['tripadvisor'] : [])];
+export const DEFAULT_CHANNELS = ['agoda', 'booking', 'tripcom', 'hostelworld', 'airbnb', 'holidaycheck', 'rakuten', 'naver', 'expedia', 'yanolja', 'ostrovok', 'google', 'jalan', 'vrbo', 'traveloka', 'hrs', 'tophotels', 'votpusk', ...(TRIPADVISOR_ENABLED ? ['tripadvisor'] : [])];
 const channels = new Set((input.channels?.length ? input.channels : DEFAULT_CHANNELS).map((c) => String(c).toLowerCase()));
 const maxReviews = Number(input.maxReviewsPerHotel) > 0 ? Number(input.maxReviewsPerHotel) : 100;
 const sinceDate = input.sinceDate ? new Date(input.sinceDate) : null;
@@ -45,7 +45,7 @@ if (!hotels.length && !searchLocations.length) { log.error('Input "hotels" is em
 setStateKey(input.stateKey);
 if (input.resetState) await resetState();
 await openState();
-const http = await createHttp({ useDatacenterProxy: input.useDatacenterProxy !== false, minDelayMs: 350, hostDelays: { 'www.agoda.com': Number(input.agodaDelayMs) || 1500, 'www.hrs.de': 1500 } });
+const http = await createHttp({ useDatacenterProxy: input.useDatacenterProxy !== false, minDelayMs: 350, hostDelays: { 'www.agoda.com': Number(input.agodaDelayMs) || 1500, 'www.hrs.de': 1500, 'tophotels.ru': 2000, 'www.votpusk.ru': 1500 } });
 
 let resi = null;
 const getResi = async () => (resi ||= await createResiHttp({ maxProxyMB: Number(input.maxProxyMB) > 0 ? Number(input.maxProxyMB) : 300 }));
@@ -135,7 +135,7 @@ async function processTarget(target, raw) {
     }
     const newestVals = state ? Object.values(state.newest || {}).map((d) => Date.parse(d)).filter(Boolean) : [];
     const stopAtDate = newestVals.length ? new Date(Math.min(...newestVals) - GRACE_MS) : null;
-    const opts = { maxReviews: filter.active ? maxReviews * filter.scanFactor : maxReviews, sinceDate, stopAtDate, includeReviewerNames, knownIds: state?.ids || new Set(), providers: providersFor, language: filter.languages[0] || null, agodaWarmup: input.agodaWarmup };
+    const opts = { maxReviews: filter.active ? maxReviews * filter.scanFactor : maxReviews, sinceDate, stopAtDate, includeReviewerNames, knownIds: state?.ids || new Set(), providers: providersFor, language: filter.languages[0] || null, agodaWarmup: input.agodaWarmup, tophotelsFullText: input.tophotelsFullText === true };
     const got = []; const perSource = {}; const scanned = {}; const filteredOut = {};
     try {
         for await (const row of mod.fetchReviews(target, opts, ctx)) {

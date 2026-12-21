@@ -78,3 +78,53 @@ test('HRS: parseTarget, page parse, mapping, newest-first + stop rules', async (
     const two = []; for await (const x of hrs.fetchReviews({ channel: 'hrs', hotelId: '393' }, { maxReviews: 2 }, { http })) two.push(x);
     assert.equal(two.length, 2);
 });
+
+test('TopHotels: parseTarget, list page, full review page, fetch with full text', async () => {
+    const th = await import('../src/channels/tophotels.js');
+    const { readFileSync } = await import('node:fs');
+    assert.equal(th.parseTarget('https://tophotels.ru/hotel/al73035/reviews/list')?.hotelId, '73035');
+    assert.equal(th.parseTarget('https://tophotels.ru/en/hotel/al73035')?.hotelId, '73035');
+    assert.equal(th.parseTarget('tophotels:al36568').hotelId, '36568');
+    assert.equal(th.parseTarget('https://tophotels.ru/review/1569257'), null);
+    const list = readFileSync(new URL('./fixtures/tophotels_list.html', import.meta.url), 'utf8');
+    const pg = th.parseListPage(list);
+    assert.equal(pg.items.length, 8); assert.equal(pg.total, 54); assert.equal(pg.avgRating10, 7.02); assert.equal(pg.hotelName, 'Парк-Отель Пушкин (закрыт)');
+    const a = pg.items[0];
+    assert.equal(a.id, '1569257'); assert.equal(a.rating, 2.33); assert.equal(a.recommend, false); assert.equal(a.stayVerified, false);
+    assert.equal(a.tripMonth, '2017-06'); assert.equal(a.stayDate, '2017-06-01'); assert.equal(a.reviewDate, '2017-07-14'); assert.equal(a.reviewKind, 'claim');
+    assert.deepEqual(a.subRatings, { accommodation: 6, service: 2, food: 6 }); assert.equal(a.travelerType, 'couple'); assert.equal(a.reviewerName, 'Александр');
+    assert.equal(pg.items[1].title, 'Не 4* ка это'); assert.equal(pg.items[1].recommend, true); assert.equal(pg.items[1].travelerType, 'family');
+    const r = th.mapReview(a, { hotelId: '36568' });
+    assert.equal(r.source, 'tophotels'); assert.equal(r.rating10, 4.66); assert.equal(r.reviewUrl, 'https://tophotels.ru/review/1569257'); assert.equal(r.language, 'ru');
+    const full = th.parseReviewPage(readFileSync(new URL('./fixtures/tophotels_review.html', import.meta.url), 'utf8'));
+    assert.ok(full.text.startsWith('Попали с девушкой')); assert.deepEqual(full.pros, ['воздух']); assert.deepEqual(full.cons, ['все остальное']);
+    const review = readFileSync(new URL('./fixtures/tophotels_review.html', import.meta.url), 'utf8');
+    const urls = [];
+    const http = { request: async (u) => { urls.push(u); return { text: /\/review\//.test(u) ? review : list }; } };
+    const rows = []; for await (const x of th.fetchReviews({ channel: 'tophotels', hotelId: '36568' }, { maxReviews: 3, tophotelsFullText: true }, { http })) rows.push(x);
+    assert.equal(rows.length, 3); assert.match(urls[0], /reviews\/list\?sort=-date&per-page=100&page=1$/);
+    assert.ok(rows[0].text.startsWith('Попали')); assert.equal(rows[0].positives, 'воздух');
+    const plain = []; for await (const x of th.fetchReviews({ channel: 'tophotels', hotelId: '36568' }, { maxReviews: 50 }, { http })) plain.push(x);
+    assert.equal(plain.length, 8); assert.ok(plain[0].text.endsWith('...'));
+});
+
+test('votpusk: parseTarget, hotel page, ajax paging', async () => {
+    const vo = await import('../src/channels/votpusk.js');
+    const { readFileSync } = await import('node:fs');
+    assert.equal(vo.parseTarget('https://www.votpusk.ru/hotels/turkey/istanbul/rios-hotel')?.hotelId, 'turkey/istanbul/rios-hotel');
+    assert.equal(vo.parseTarget('votpusk:turkey/istanbul/rios-hotel').hotelId, 'turkey/istanbul/rios-hotel');
+    assert.equal(vo.parseTarget('https://www.votpusk.ru/hotels/turkey'), null);
+    const page = readFileSync(new URL('./fixtures/votpusk_hotel.html', import.meta.url), 'utf8');
+    const pg = vo.parseHotelPage(page);
+    assert.equal(pg.vid, '6974709'); assert.equal(pg.pages, 7); assert.equal(pg.total, 35); assert.equal(pg.items.length, 5); assert.equal(pg.hotelName, "Rio's Hotel");
+    const a = pg.items[0];
+    assert.equal(a.id, '9031461'); assert.equal(a.date, '2026-12-06'); assert.equal(a.score, 1.7); assert.equal(a.subRatings.wifi, 5); assert.equal(a.positives, null);
+    const r = vo.mapReview(a, { hotelId: 'x' });
+    assert.equal(r.source, 'votpusk'); assert.equal(r.rating10, 1.7); assert.deepEqual(r.tags, ['3 гостя']);
+    const ajaxRow = '<div class="reviews-table__row"><dd class="reviews-table__name">Ekaterina</dd><dd class="reviews-table__date"> 11 апр. 2025 г. </dd><dd class="reviews-table__days">1 ночь</dd><span class="score__value">9.7</span><div data-id="score5238583"></div><div class="reviews-table__plus">Чисто</div></div>';
+    const urls = [];
+    const http = { request: async (u) => { urls.push(u); return /hotels-ajax/.test(u) ? { data: { html: ajaxRow.replace('5238583', String(5238583 - urls.length)) } } : { text: page }; } };
+    const rows = []; for await (const x of vo.fetchReviews({ channel: 'votpusk', hotelId: 'turkey/istanbul/rios-hotel' }, { maxReviews: 100 }, { http })) rows.push(x);
+    assert.equal(rows.length, 11); assert.equal(urls.length, 7); assert.match(urls[1], /get-hotel-reviews\?hotelId=6974709&page=2$/);
+    assert.equal(rows[5].nights, 1); assert.equal(rows[5].reviewDate, '2025-04-11T00:00:00.000Z');
+});

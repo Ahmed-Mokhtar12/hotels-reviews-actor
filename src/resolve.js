@@ -16,12 +16,14 @@ import * as jalan from './channels/jalan.js';
 import * as vrbo from './channels/vrbo.js';
 import * as traveloka from './channels/traveloka.js';
 import * as hrs from './channels/hrs.js';
+import * as tophotels from './channels/tophotels.js';
+import * as votpusk from './channels/votpusk.js';
 import { expediaBySlug } from './match.js';
 
 // TripAdvisor: owner OK 15 Dec 2026 (keep the cookies the first page view sets; nothing solved).
 export const TRIPADVISOR_ENABLED = true;
 
-export const CHANNELS = { agoda, tripcom, hostelworld, airbnb, booking: bookingdirect, holidaycheck, rakuten, naver, expedia, yanolja, ostrovok, google, jalan, vrbo, traveloka, hrs, ...(TRIPADVISOR_ENABLED ? { tripadvisor } : {}) };
+export const CHANNELS = { agoda, tripcom, hostelworld, airbnb, booking: bookingdirect, holidaycheck, rakuten, naver, expedia, yanolja, ostrovok, google, jalan, vrbo, traveloka, hrs, tophotels, votpusk, ...(TRIPADVISOR_ENABLED ? { tripadvisor } : {}) };
 const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\b(the|hotel|hotels|and|by|a|an|resort|apartments?)\b/g, ' ').replace(/\s+/g, ' ').trim();
 export function similarity(a, b) {
     const A = new Set(norm(a).split(' ').filter(Boolean)); const B = new Set(norm(b).split(' ').filter(Boolean));
