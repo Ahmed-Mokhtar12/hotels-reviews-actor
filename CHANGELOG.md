@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.13 – 2026-12-22 (beta)
+## 0.13 – 2026-12-22
 Reliability round, tested on more than 70 hotels in 30 countries.
 - **Wrong hotels rejected.** Matching now also uses coordinates (Google, Booking.com, Expedia), the hotel's address, sister-hotel words (budget, express, bay, garden) and the city, so "Rixos Premium Belek" no longer returns Rixos Premium Alamein and "ibis budget" no longer returns "ibis".
 - **More hotels found.** Local city names (Wien, München, Warszawa), brand tails ("by IHG", "A Fairmont Hotel"), renamed hotels, joined names ("Al Dau" / "ALDAU"). When Google shows a list instead of one hotel, or knows the hotel only by its street, the hotel is still found.
