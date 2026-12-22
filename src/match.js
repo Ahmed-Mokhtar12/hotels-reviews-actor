@@ -19,11 +19,22 @@ const TA_SRC = 100532569; const TRIP_SRC = 84;
 const STOP = /\b(the|hotel|hotels|and|by|a|an|resort|resorts|spa|&)\b/g;
 // A listing type the user did not ask for (apartments next to the hotel, a villa with a view of it) is never the hotel.
 const TYPE = new Set(['apartment', 'apartments', 'serviced', 'residence', 'residences', 'villa', 'villas', 'condo', 'studio', 'flat', 'hostel', 'bedroom', 'room', 'rooms', 'home', 'homes', 'house', 'view', '1br', '2br', '3br', 'br']);
+// One spelling per city, whatever language the hotel name or the site uses (Wien = Vienna, München = Muenchen = Munich).
+const CITY_EN = { singapur: 'singapore', kioto: 'kyoto', tokio: 'tokyo', rom: 'rome', roma: 'rome', wien: 'vienna', munchen: 'munich', koln: 'cologne', mailand: 'milan', milano: 'milan', venedig: 'venice', venezia: 'venice', florenz: 'florence', firenze: 'florence',
+    neapel: 'naples', napoli: 'naples', torino: 'turin', lissabon: 'lisbon', lisboa: 'lisbon', prag: 'prague', praha: 'prague', warschau: 'warsaw', warszawa: 'warsaw', krakau: 'krakow', kopenhagen: 'copenhagen', kobenhavn: 'copenhagen', brussel: 'brussels', bruxelles: 'brussels',
+    athen: 'athens', moskau: 'moscow', moskva: 'moscow', kairo: 'cairo', genf: 'geneva', geneve: 'geneva', nizza: 'nice', peking: 'beijing', bukarest: 'bucharest', bucuresti: 'bucharest', havanna: 'havana', marrakesch: 'marrakech', marrakesh: 'marrakech', sevilla: 'seville', nurnberg: 'nuremberg', antwerpen: 'antwerp', beograd: 'belgrade' };
+// "ue/oe/ae" is another way to write ü/ö/ä; folding both sides the same way keeps every comparison fair.
+const fold = (t) => { const f = t.replace(/ue/g, 'u').replace(/oe/g, 'o').replace(/ae/g, 'a'); return CITY_EN[f] || CITY_EN[t] || f; };
+// The typed name with its city in English ("Meininger Hotel Vienna Downtown Franz").
+export const englishName = (name) => String(name || '').split(/\s+/).map((w) => { const t = tokens(w); return t.length === 1 && Object.values(CITY_EN).includes(t[0]) ? t[0][0].toUpperCase() + t[0].slice(1) : w; }).join(' ');
 export const tokens = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[’']/g, '')
-    .replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(STOP, ' ').split(/\s+/).filter(Boolean);
+    .replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(STOP, ' ').split(/\s+/).filter(Boolean).map(fold);
 const dice = (A, B) => { if (!A.size || !B.size) return 0; let i = 0; for (const t of A) if (B.has(t)) i++; return (2 * i) / (A.size + B.size); };
 // Words that say who runs or sells the hotel, not which hotel it is ("The Plaza, A Fairmont Hotel").
-const BRAND = new Set(['managed', 'collection', 'autograph', 'curio', 'tapestry', 'vignette', 'luxury', 'member', 'portfolio', 'fairmont', 'marriott', 'hilton', 'ihg', 'accor', 'hyatt',
+const CHAIN = ['fairmont', 'marriott', 'hilton', 'ihg', 'accor', 'hyatt', 'wyndham', 'radisson', 'kempinski', 'jumeirah', 'four', 'seasons', 'rotana', 'sofitel', 'sheraton', 'westin', 'melia', 'nh', 'rocco', 'forte', 'belmond', 'rosewood', 'managed', 'collection', 'autograph', 'curio', 'tapestry', 'vignette', 'luxury', 'member', 'portfolio', 'of'].map(fold);
+// Too common to name a hotel alone: "Sheraton Plaza" is not "The Plaza".
+const GENERIC = new Set(['plaza', 'grand', 'palace', 'central', 'park', 'royal', 'beach', 'garden', 'city', 'tower', 'inn', 'center', 'centre', 'airport', 'downtown', 'marina', 'bay', 'river', 'lake']);
+const BRAND = new Set([...CHAIN, 'managed', 'collection', 'autograph', 'curio', 'tapestry', 'vignette', 'luxury', 'member', 'portfolio', 'fairmont', 'marriott', 'hilton', 'ihg', 'accor', 'hyatt',
     'wyndham', 'radisson', 'kempinski', 'sha', 'extra', 'plus', 'formerly', 'ex', 'only', 'adults', 'official', 'city', 'intl', 'international', 'of', 'in', 'at', 'on', 'from', 'to', 'de', 'la', 'le', 'du', 'des', 'el', 'al']);
 // A word that separates two sister hotels standing next to each other: never repaired by "same place on the map".
 const SIBLING = new Set(['budget', 'styles', 'express', 'annex', 'annexe', 'bay', 'garden', 'gardens', 'residence', 'residences', 'suites', 'villas', 'club', 'park', 'tower', 'towers', 'royal', 'east', 'west', 'north', 'south']);
@@ -54,6 +65,9 @@ export function matchScore(query, name, city = '', { strict = false, place = [] 
     if (same(nn)) return 1; // same words, city included
     // "Hostel Generator Rome" is "Generator Rome": the type word alone is not another hotel.
     if (nn.has('hostel') && !rq.has('hostel')) { const h = new Set(nn); h.delete('hostel'); if (same(h)) return 0.95; }
+    // "Jumeirah Burj Al Arab", "Danieli, Venezia, A Four Seasons Hotel": the operator's name added to the same hotel, in the same city.
+    const bare = new Set([...nn].filter((t) => rq.has(t) || !CHAIN.includes(t)));
+    if (bare.size < nn.size && here && same(bare) && [...bare].some((t) => !C.has(t) && !GENERIC.has(t))) return 0.9;
     if ([...nn].some((t) => TYPE.has(t) && !rq.has(t))) return Math.min(0.65, dice(rq, rn));
     const strip = (arr) => { const out = arr.filter((t) => !C.has(t)); return new Set(out.length ? out : arr); };
     const Q = strip(qa); const N = strip(na);
@@ -164,12 +178,14 @@ export async function googleHub(name, resi) {
     // Booking/Expedia style names carry brand tails Google does not use ("... by IHG", "..., Vignette Collection", "... - Adults only").
     const short = name.replace(/\s+by\s+[^,]+/i, '').replace(/\s+[-–|]\s+[^,]+/, '').replace(/,\s*(a\s+)?[^,]*\b(collection|portfolio|autograph|curio|tapestry)\b[^,]*/i, '').trim();
     if (!pg.pairs.length && short && short !== name) pg = await get(short);
+    const en = englishName(name);
+    if (!pg.pairs.length && en !== name) pg = await get(en); // "… Wien …" -> "… Vienna …"
     // Google answers "nothing found" when one word is too much ("Premier Inn Dubai Ibn Battuta Mall"): once more without the last word.
     if (!pg.pairs.length && tokens(name).length >= 4) pg = await get(name.trim().split(/\s+/).slice(0, -1).join(' '));
     let pick = best(name, null, pg.pairs);
     if (pg.detail && pg.pairs[0]) {
         // Google opened one hotel's panel: its own entity resolution chose it. Trust it when all of its name words are in the query.
-        const p0 = pg.pairs[0]; const hd = headName(p0.name); const sc = Math.max(matchScore(name, p0.name), hd !== p0.name && matchScore(name, hd) >= 0.9 ? 0.95 : 0); const Q = new Set(tokens(name));
+        const p0 = pg.pairs[0]; const hd = headName(p0.name); const sc = Math.max(matchScore(name, p0.name), matchScore(name, p0.name, pg.address || ''), hd !== p0.name && matchScore(name, hd) >= 0.9 ? 0.95 : 0); const Q = new Set(tokens(name));
         pick = { ...p0, score: tokens(p0.name).length && tokens(p0.name).every((t) => Q.has(t)) ? Math.max(sc, 0.8) : sc };
     }
     if (!pick || pick.score < MATCH_MIN) return { ok: false, candidate: pick, http, page: pg };
@@ -228,14 +244,10 @@ async function ostrovokSearch(http, q) {
     return (r.data?.hotels || []).map((x) => ({ id: String(x.otahotel_id), name: x.hotel_name, city: x.region_name_en || x.region_name || '',
         url: `https://ostrovok.ru/hotel/${x.slug}/mid${x.master_id}/${x.otahotel_id}/` }));
 }
-// HolidayCheck writes places in German; the typed name is usually English.
-const DE_CITY = { singapur: 'singapore', kioto: 'kyoto', tokio: 'tokyo', rom: 'rome', wien: 'vienna', munchen: 'munich', koln: 'cologne', mailand: 'milan', venedig: 'venice', florenz: 'florence', neapel: 'naples', lissabon: 'lisbon',
-    prag: 'prague', warschau: 'warsaw', kopenhagen: 'copenhagen', brussel: 'brussels', athen: 'athens', moskau: 'moscow', kairo: 'cairo', genf: 'geneva', nizza: 'nice', peking: 'beijing', bukarest: 'bucharest', havanna: 'havana', marrakesch: 'marrakech' };
-export const enPlace = (s) => tokens(s).map((t) => DE_CITY[t] || t).join(' ');
 async function holidaycheckSearch(resi, q) {
     const http = resi.client({ country: 'DE' });
     const r = await http.request(`https://www.holidaycheck.de/svc/search-mixer/search?query=${encodeURIComponent(q)}`, { headers: { accept: 'application/json' } });
-    return (r.data?.hotels?.entities || []).filter((x) => x.classifier === 'HOTEL').map((x) => ({ id: String(x.id).toLowerCase(), name: x.name, city: enPlace((x.parents || []).join(' ')) }));
+    return (r.data?.hotels?.entities || []).filter((x) => x.classifier === 'HOTEL').map((x) => ({ id: String(x.id).toLowerCase(), name: x.name, city: (x.parents || []).join(' ') }));
 }
 async function agodaSearch(http, q) {
     return (await searchAgoda(q, http)).map((h) => ({ id: h.hotelId, name: h.name, city: h.city || '' }));
@@ -310,7 +322,7 @@ export async function autoMatch(query, { channels, http, getResi, log }) {
     if (want('expedia')) learned.push(safe('expedia', async () => {
         // The typeahead sometimes answers with places only; the hotel name + "hotel" usually brings the hotel up.
         let b = null;
-        for (const q of [...new Set([query, canon, `${canon || query} hotel`].filter(Boolean))]) {
+        for (const q of [...new Set([query, canon, englishName(query), `${canon || query} hotel`].filter(Boolean))]) {
             const hit = best(query, names, await expediaSearch(resi, q), ctx);
             if (hit && (!b || hit.score > b.score)) b = hit;
             if (b && b.score >= MATCH_MIN) break;

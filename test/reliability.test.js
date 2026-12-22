@@ -1,7 +1,7 @@
 // Regressions from the 20-hotel reliability test (22 Dec 2026). Names, cities and coordinates are the live answers.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matchScore, rankHits, panelGeo, headName, enPlace } from '../src/match.js';
+import { matchScore, rankHits, panelGeo, headName, englishName } from '../src/match.js';
 import { pageLoop, isLast } from '../src/channels/_paging.js';
 
 const strict = (q, n, c, place) => matchScore(q, n, c, { strict: true, place });
@@ -28,7 +28,7 @@ test('right hotels are no longer missed', () => {
 });
 
 test('German place names and Google address words', () => {
-    assert.equal(strict('The Fullerton Hotel Singapore', 'Hotel The Fullerton', enPlace('Singapur Central District Singapur')), 1);
+    assert.equal(strict('The Fullerton Hotel Singapore', 'Hotel The Fullerton', 'Singapur Central District Singapur'), 1);
     assert.ok(strict('The Plaza New York', 'Hotel Plaza', 'Hannover Niedersachsen Deutschland', ['768', '5th', 'ave', 'new', 'york', 'ny']) < 0.7);
 });
 
@@ -67,4 +67,17 @@ test('a short page is not the end when the site says there is more; a real short
     };
     const a = await run([20, 19, 20, 5], 65); assert.equal(a.n, 64); assert.equal(a.ctx.partial, undefined);
     const b = await run([20, 20, 0], 462); assert.equal(b.n, 40); assert.equal(b.ctx.partialReason, 'x_gave_40_of_462');
+});
+
+test('operator names and local city spellings', () => {
+    assert.ok(strict('Burj Al Arab Dubai', 'Jumeirah Burj Al Arab Dubai', 'Dubai') >= 0.9);
+    assert.ok(matchScore('Burj Al Arab Dubai', 'Jumeirah Burj Al Arab', 'Dubai - United Arab Emirates') >= 0.9);
+    assert.ok(strict('Hotel Danieli Venice', 'Danieli, Venezia, A Four Seasons Hotel', 'Venice') >= 0.9);
+    assert.ok(strict('Hotel Danieli Venice', 'Hotel Danieli Bibione', 'Bibione Venetien Italien') < 0.7);
+    assert.equal(strict('Novotel München Messe', 'Novotel Muenchen Messe', 'Munich'), 1);
+    assert.equal(strict('Meininger Hotel Wien Downtown Franz', 'MEININGER Hotel Vienna Downtown Franz', 'Vienna'), 1);
+    assert.equal(englishName('Meininger Hotel Wien Downtown Franz'), 'Meininger Hotel Vienna Downtown Franz');
+    assert.ok(strict('The Plaza New York', 'Sheraton Plaza', 'New York') < 0.7);
+    assert.ok(strict('Burj Al Arab Jumeirah Dubai', 'Jumeirah Marsa Al Arab Dubai', 'Dubai') < 0.7);
+    assert.ok(strict('Atlantis The Palm Dubai', 'Atlantis The Royal', 'Dubai') < 0.7);
 });
