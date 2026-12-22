@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13 – 2026-12-22 (beta)
+Reliability round, tested on more than 70 hotels in 30 countries.
+- **Wrong hotels rejected.** Matching now also uses coordinates (Google, Booking.com, Expedia), the hotel's address, sister-hotel words (budget, express, bay, garden) and the city, so "Rixos Premium Belek" no longer returns Rixos Premium Alamein and "ibis budget" no longer returns "ibis".
+- **More hotels found.** Local city names (Wien, München, Warszawa), brand tails ("by IHG", "A Fairmont Hotel"), renamed hotels, joined names ("Al Dau" / "ALDAU"). When Google shows a list instead of one hotel, or knows the hotel only by its street, the hotel is still found.
+- **No more early stops.** TripAdvisor stopped on a short page and TopHotels stopped at 50 reviews; both now read to the end. If a site gives clearly fewer reviews than it announces, the summary row says so (`<site>_gave_X_of_Y`).
+- **Faster.** Reviews are saved in batches: the same 20-hotel run went from about 11 to 4–7 minutes, a 10,000-review run from 15.5 to 3.7 minutes.
+- **Agoda empty answers.** Agoda answers about half of all calls with an empty page, in waves. The actor now asks again for up to about 2 minutes, and never passes older reviews off as the latest when the newest page is missing.
+- Ostrovok totals count only Ostrovok's own reviews. A dropped connection is asked once more.
+
 ## 0.12 – 2026-12-21
 - **New: HRS (Germany).** Guest reviews from the HRS hotel page (about the last 2 years): overall /10, up to 12 category scores, likes / dislikes, hotel replies, recommend yes/no, business or leisure. Input `hrs:<id>` or an hrs.de hotel URL.
 - **New: TopHotels (Russia).** All reviews newest first: score /5 with accommodation / service / food, recommend, trip month and type, confirmed stay, review kind. Optional `tophotelsFullText` reads each review's full text and pros / cons.

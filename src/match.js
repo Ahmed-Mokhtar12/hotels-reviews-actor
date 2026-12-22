@@ -82,6 +82,9 @@ export function matchScore(query, name, city = '', { strict = false, place = [] 
     // The user typed a word this hotel lacks AND the hotel's own city was not typed: same brand, other city
     // (Rixos Premium Alamein, El Alamein for "Rixos Premium Belek").
     if (missing.length && ca.length && !ca.some((t) => rq.has(t) || P.has(t)) && [...nn].some((t) => C.has(t))) s = Math.min(s, 0.65);
+    // Same when the name carries no city: "Radisson Blu Royal Hotel" (Bergen) is not "Radisson Blu Royal Hotel Copenhagen".
+    // A typed word the hit lacks is fine only when it is a known place word or the hit is in the typed / Google city.
+    if (strict && !here && missing.some((t) => !P.has(t))) s = Math.min(s, 0.65);
     if (missing.some((t) => SUBBRAND.has(t) && !P.has(t))) s = Math.min(s, 0.65);
     // Only operator words added ("Hotel Indigo Edinburgh by IHG"): more literal than "<hotel> - Princes Street" (0.9).
     if (!missing.length && extras.length && Q.size && extras.every((t) => CHAIN.includes(t)) && [...Q].some((t) => !GENERIC.has(t)) && (here || Q.size >= 2)) s = Math.max(s, 0.93);

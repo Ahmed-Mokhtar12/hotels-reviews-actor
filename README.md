@@ -234,10 +234,10 @@ Set **Only new reviews** on, give the task its own **Memory name** (`stateKey`) 
 Google shows only "2 days ago", "a year ago". The Actor turns that into a date at run time. Use `reviewId` for de-duplication.
 
 **What does `partial: true` mean?**
-Some review pages for that hotel could not be read (Agoda sometimes returns an empty page). The reviews returned are correct; run again later with `onlyNew` to fill gaps.
+The site gave fewer reviews than it announces, or some pages could not be read (Agoda often answers with an empty page, so the Actor asks again for up to 2 minutes first). `partialReason` says which. The reviews returned are correct and you pay only for them; run again later with `onlyNew` to fill gaps.
 
 **Coming from another hotel review aggregator?**
-Paste the same hotel names or URLs. You get more sites per hotel, one schema and a lower price per review. If anything is missing, open an issue and we usually answer within a day.
+Paste the same hotel names or URLs. You get more sites per hotel, one schema and strict hotel matching. If anything is missing, open an issue and we usually answer within a day.
 
 **Which error codes can I get?** (error rows are free)
 
@@ -260,6 +260,7 @@ Paste the same hotel names or URLs. You get more sites per hotel, one schema and
 - Airbnb, Vrbo, Naver, Yanolja, HRS, TopHotels and Votpusk need a URL or `channel:id` (no name search).
 - HRS shows only its recent reviews (about 2 years) on the hotel page, so older HRS reviews are not available.
 - Rakuten Travel and Jalan are found by name for hotels in Japan (through Google's Japanese partner offers). Traveloka is found by name only when Google lists a Traveloka offer for the hotel (some hotels in Japan); otherwise add its URL or `traveloka:<id>`.
+- Trip.com often shows fewer written reviews than the total it announces (for example 594 of 711).
 - Google review dates are estimates from "x weeks ago" text (Google shows no exact date).
 - `searchLocation` lists hotels from Booking.com, so a hotel not on Booking.com is not found by place (add it to `hotels` by name).
 - MakeMyTrip / Goibibo is not supported (its bot protection blocks every request; this Actor never solves CAPTCHAs).

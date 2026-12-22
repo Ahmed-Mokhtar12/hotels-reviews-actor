@@ -104,3 +104,9 @@ test('Google page: list of cards and TripAdvisor price offer', async () => {
     const q = parseGoogleSearch('<a aria-label="Open Radisson Blu Hotel in a new tab." href="/travel/hotels/entity/Chg1?q=x"><a href="x?pcurl=https://www.tripadvisor.com/HotelHighlight?detail%3D4562615%26m%3D1">');
     assert.equal(q.tripadvisor.id, '4562615');
 });
+
+test('same brand name in another city, city only in the address', () => {
+    assert.ok(strict('Radisson Blu Royal Hotel Copenhagen', 'Radisson Blu Royal Hotel', 'Bergen Hordaland Norwegen') < 0.7);
+    assert.ok(strict('Radisson Blu Royal Hotel Copenhagen', 'Radisson Blu Royal Hotel', 'Kopenhagen Dänemark') >= 0.9);
+    assert.ok(strict('Radisson Blu Royal Hotel Copenhagen', 'Radisson Blu Royal Hotel', '') < 0.7);
+});
