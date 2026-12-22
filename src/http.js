@@ -35,11 +35,16 @@ export async function createHttp({ useDatacenterProxy = false, minDelayMs = 400,
         if (rotate && proxyConfig) dispatcher = new ProxyAgent(await proxyConfig.newUrl(`s${++session}`));
         const host = new URL(url).hostname;
         const ck = cookieHeader(host);
-        const res = await fetch(url, { method, dispatcher, signal: AbortSignal.timeout(timeoutMs),
-            headers: { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9', ...(json ? { 'content-type': 'application/json' } : {}), ...(ck ? { cookie: ck } : {}), ...headers },
-            body: json ? JSON.stringify(json) : body });
+        const send = async () => {
+            const r = await fetch(url, { method, dispatcher, signal: AbortSignal.timeout(timeoutMs),
+                headers: { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9', ...(json ? { 'content-type': 'application/json' } : {}), ...(ck ? { cookie: ck } : {}), ...headers },
+                body: json ? JSON.stringify(json) : body });
+            return [r, Buffer.from(await r.arrayBuffer())];
+        };
+        // A dropped connection is not an answer from the site: ask once more after a short pause.
+        let res; let buf;
+        try { [res, buf] = await send(); } catch { await sleep(1500); [res, buf] = await send(); }
         storeCookies(host, res);
-        const buf = Buffer.from(await res.arrayBuffer());
         const cs = ((res.headers.get('content-type') || '').match(/charset=([^;\s]+)/i) || [])[1] || 'utf-8';
         let text; try { text = new TextDecoder(/31j|sjis|shift/i.test(cs) ? 'shift_jis' : cs).decode(buf); } catch { text = buf.toString('utf8'); }
         if (BLOCK_STATUS.has(res.status) || (res.status === 202 && text.length < 8000)) throw new BlockedError(`${new URL(url).host} returned ${res.status}`, res.status);

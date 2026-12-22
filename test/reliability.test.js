@@ -81,3 +81,8 @@ test('operator names and local city spellings', () => {
     assert.ok(strict('Burj Al Arab Jumeirah Dubai', 'Jumeirah Marsa Al Arab Dubai', 'Dubai') < 0.7);
     assert.ok(strict('Atlantis The Palm Dubai', 'Atlantis The Royal', 'Dubai') < 0.7);
 });
+
+test('two sister hotels: the literal name wins over the one with a street in its tail', () => {
+    const t = top(['Hotel Indigo Edinburgh'], [{ id: 'princes', name: 'Hotel Indigo Edinburgh - Princes Street by IHG', city: 'Edinburgh' }, { id: 'york', name: 'Hotel Indigo Edinburgh by IHG', city: 'Edinburgh' }]);
+    assert.equal(t.id, 'york'); assert.ok(t.score >= 0.9);
+});

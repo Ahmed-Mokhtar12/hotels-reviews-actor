@@ -67,7 +67,7 @@ export function matchScore(query, name, city = '', { strict = false, place = [] 
     if (nn.has('hostel') && !rq.has('hostel')) { const h = new Set(nn); h.delete('hostel'); if (same(h)) return 0.95; }
     // "Jumeirah Burj Al Arab", "Danieli, Venezia, A Four Seasons Hotel": the operator's name added to the same hotel, in the same city.
     const bare = new Set([...nn].filter((t) => rq.has(t) || !CHAIN.includes(t)));
-    if (bare.size < nn.size && here && same(bare) && [...bare].some((t) => !C.has(t) && !GENERIC.has(t))) return 0.9;
+    if (bare.size < nn.size && here && same(bare) && [...bare].some((t) => !C.has(t) && !GENERIC.has(t))) return 0.93;
     if ([...nn].some((t) => TYPE.has(t) && !rq.has(t))) return Math.min(0.65, dice(rq, rn));
     const strip = (arr) => { const out = arr.filter((t) => !C.has(t)); return new Set(out.length ? out : arr); };
     const Q = strip(qa); const N = strip(na);
@@ -80,6 +80,8 @@ export function matchScore(query, name, city = '', { strict = false, place = [] 
     // The user typed a word this hotel lacks AND the hotel's own city was not typed: same brand, other city
     // (Rixos Premium Alamein, El Alamein for "Rixos Premium Belek").
     if (missing.length && ca.length && !ca.some((t) => rq.has(t) || P.has(t)) && [...nn].some((t) => C.has(t))) s = Math.min(s, 0.65);
+    // Only operator words added ("Hotel Indigo Edinburgh by IHG"): more literal than "<hotel> - Princes Street" (0.9).
+    if (!missing.length && extras.length && Q.size && extras.every((t) => CHAIN.includes(t)) && [...Q].some((t) => !GENERIC.has(t)) && (here || Q.size >= 2)) s = Math.max(s, 0.93);
     if (strict && extras.some((t) => !BRAND.has(t) && !P.has(t))) s = Math.min(s, 0.65);
     return Math.round(s * 100) / 100;
 }
@@ -94,7 +96,7 @@ export function rankHits(names, hits, { geo = null, place = [] } = {}) {
         let score = Math.max(...names.map((n) => matchScore(n, h.name, h.city, opt)));
         const typed = names.some((n) => ![...tokens(h.name)].some((t) => TYPE.has(t) && !tokens(n).includes(t)));
         // "<hotel> - <advertising tail>": the part before the dash counts when only one hit has it.
-        if (typed && heads[i] >= 0.9 && heads.filter((x) => x >= 0.9).length === 1) score = Math.max(score, 0.95);
+        if (typed && heads[i] >= 0.9 && heads.filter((x) => x >= 0.9).length === 1) score = Math.max(score, 0.9);
         let distanceKm = null;
         if (geo && h.lat && h.lng) {
             distanceKm = km(geo, h);
