@@ -45,7 +45,7 @@ if (!hotels.length && !searchLocations.length) { log.error('Input "hotels" is em
 setStateKey(input.stateKey);
 if (input.resetState) await resetState();
 await openState();
-const http = await createHttp({ useDatacenterProxy: input.useDatacenterProxy !== false, minDelayMs: 350, hostDelays: { 'www.agoda.com': Number(input.agodaDelayMs) || 1500, 'www.hrs.de': 1500, 'tophotels.ru': 2000, 'www.votpusk.ru': 1500 } });
+const http = await createHttp({ useDatacenterProxy: input.useDatacenterProxy !== false, minDelayMs: 350, hostDelays: { 'www.agoda.com': Number(input.agodaDelayMs) || 800, 'www.hrs.de': 1500, 'tophotels.ru': 2000, 'www.votpusk.ru': 1500 } });
 
 let resi = null;
 const getResi = async () => (resi ||= await createResiHttp({ maxProxyMB: Number(input.maxProxyMB) > 0 ? Number(input.maxProxyMB) : 300 }));

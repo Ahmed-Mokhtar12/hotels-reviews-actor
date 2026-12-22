@@ -164,19 +164,22 @@ export function mapComment(c, { hotelId, hotelUrl, hotelName, includeReviewerNam
  * Fetch one page for one provider with bounded re-ask on empty-200.
  * Returns { comments (only of this provider), data, empty:boolean, total }.
  */
-export const MAX_TRIES = 8;              // total attempts per page on empty-200 (not a block); last 4 via datacenter proxy
+// Agoda answers about half of all calls with an empty page, in waves of up to a minute or two, whatever the request looks
+// like (22 Dec test, 8 request variants). Only asking again later helps: 16 attempts over ~2 minutes, 5th-8th via datacenter proxy.
+export const MAX_TRIES = 16;
+const PROXY_FROM = 5;
 
 /** Fetch one mixed page (Agoda returns ~50 per provider per page regardless of providerIds). */
 async function fetchMixedPage(ctx, hotelId, page, stats) {
     const sleep = ctx.sleep || realSleep;
     let data = null;
     for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
-        if (attempt > 1) await sleep(Math.min(1500 * 1.5 ** (attempt - 2), 12000) + Math.floor(Math.random() * 1500)); // backoff 1.5s→12s
+        if (attempt > 1) await sleep(Math.min(1500 * 1.5 ** (attempt - 2), 10000) + Math.floor(Math.random() * 1500)); // backoff 1.5s→10s
         let res;
         try {
             res = await ctx.http.request(REVIEWS_URL, {
                 method: 'POST', headers: API_HEADERS, json: buildBody(hotelId, page, PROVIDERS.agoda.providerId, true),
-                rotate: attempt > MAX_TRIES - MAX_EXTRA_TRIES,
+                rotate: attempt >= PROXY_FROM && attempt < PROXY_FROM + MAX_EXTRA_TRIES,
             });
         } catch (e) {
             if (e?.name === 'BlockedError') throw e; // never retry a block
@@ -234,7 +237,9 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
             missing.push(page); deadStreak++;
             ctx.partial = true; ctx.partialReason = `agoda_pages_missing:${missing.join(',')}`;
             ctx.log?.warning?.(`agoda ${hotelId}: page ${page} empty after ${MAX_TRIES} tries; skipping`);
-            if (deadStreak >= 2) { if (!emitted && page === 2) ctx.partialReason = 'agoda_no_response'; break; }
+            // Page 1 holds the newest reviews: without it, page 2 would pass old reviews off as the latest. Stop and say so.
+            if (page === 1) { ctx.partialReason = 'agoda_no_response'; break; }
+            if (deadStreak >= 2) break;
             continue;
         }
         deadStreak = 0;
