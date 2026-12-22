@@ -7,7 +7,7 @@ import { parseNumericDate, parseRuDate, parseRuMonthYear } from '../dates.js';
 
 export const id = 'tophotels';
 const BASE = 'https://tophotels.ru';
-const PER_PAGE = 100;
+const PER_PAGE = 50; // the site gives at most 50 per page (since Dec 2026)
 
 export function parseTarget(input) {
     const s = String(input ?? '').trim();
@@ -30,7 +30,7 @@ export function parseListPage(html) {
     const h = String(html || '');
     const name = /class="topline-hotel__cut">([^<]+)</.exec(h)?.[1] || /<title>([^(<]+?)\s*\(/.exec(h)?.[1] || null;
     const agg = /"@type":"AggregateRating","ratingValue":([\d.]+)[^}]*"reviewCount":(\d+)/.exec(h);
-    const total = /Всего рецензий\s*-\s*(\d+)/.exec(h)?.[1];
+    const total = /Всего рецензий\s*-\s*(\d+(?:(?:&nbsp;|[\s\u00a0\u202f])\d{3})*)/.exec(h)?.[1]?.replace(/&nbsp;|\D/g, '');
     const items = [];
     const parts = h.split('<section class="js-review hreview');
     for (let i = 1; i < parts.length; i++) {
@@ -110,7 +110,7 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
                 pages = pg.total ? Math.ceil(pg.total / PER_PAGE) : 1;
                 if (!pg.items.length && !pg.hotelName) throw new Error('tophotels: hotel page not recognised');
             }
-            return { items: pg.items, done: p + 1 >= pages || pg.items.length < PER_PAGE };
+            return { items: pg.items, done: p + 1 >= pages };
         },
         toRow: (r) => mapReview(r, t, opts),
     });

@@ -1,0 +1,70 @@
+// Regressions from the 20-hotel reliability test (22 Dec 2026). Names, cities and coordinates are the live answers.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { matchScore, rankHits, panelGeo, headName, enPlace } from '../src/match.js';
+import { pageLoop, isLast } from '../src/channels/_paging.js';
+
+const strict = (q, n, c, place) => matchScore(q, n, c, { strict: true, place });
+const top = (names, hits, ctx) => rankHits(names, hits, ctx)[0];
+
+test('wrong hotels are refused', () => {
+    // Agoda returned the Egyptian sister for the Turkish one.
+    assert.ok(strict('Rixos Premium Belek', 'Rixos Premium Alamein', 'El Alamein') < 0.7);
+    // HolidayCheck: Fullerton Bay is a different hotel, 300 m from The Fullerton.
+    assert.ok(strict('The Fullerton Hotel Singapore', 'The Fullerton Bay Hotel Singapore', 'Singapur Central District Singapur') < 0.7);
+    assert.ok(strict('ibis Paris Montmartre 18ème', 'ibis Paris Ornano Montmartre Nord 18ème', 'Paris') < 0.7);
+    assert.ok(strict('Riad Yasmine Marrakech', 'Riad Yasmine yassir', 'Marrakech') < 0.7);
+    assert.ok(strict('Lotte Hotel Seoul', 'Lotte Hotel World', 'Seoul (Seoul-si)') < 0.7);
+    assert.ok(strict('Lub d Bangkok Siam', 'Lub d Bangkok Chinatown', 'Bangkok') < 0.7);
+    assert.ok(strict('Hotel Granvia Kyoto', 'Hotel Vischio Kyoto by GRANVIA', 'Kioto/Kyoto Kansai Japan') < 0.7);
+    assert.ok(strict('The Plaza New York', 'Hotel Riu Plaza New York Times Square', 'New York - Manhattan') < 0.7);
+});
+
+test('right hotels are no longer missed', () => {
+    assert.equal(strict('citizenM Tower of London', 'citizenM Tower of London', 'London Borough of Tower Hamlets London England'), 1);
+    assert.equal(strict('The Savoy London', 'Hotel The Savoy', 'City of Westminster London England'), 1);
+    assert.equal(strict('Steigenberger Al Dau Beach Hotel Hurghada', 'Steigenberger ALDAU Beach Hotel', 'Hurghada'), 1);
+    assert.ok(strict('Generator Rome', 'Hostel Generator Rome', 'Rome') >= 0.9);
+});
+
+test('German place names and Google address words', () => {
+    assert.equal(strict('The Fullerton Hotel Singapore', 'Hotel The Fullerton', enPlace('Singapur Central District Singapur')), 1);
+    assert.ok(strict('The Plaza New York', 'Hotel Plaza', 'Hannover Niedersachsen Deutschland', ['768', '5th', 'ave', 'new', 'york', 'ny']) < 0.7);
+});
+
+test('advertising tail after a dash is ignored, unless two hits share the head', () => {
+    assert.equal(headName('Rixos Premium Belek - The Land of Legends Access'), 'Rixos Premium Belek');
+    assert.equal(headName('Motel One Berlin-Alexanderplatz'), 'Motel One Berlin-Alexanderplatz');
+    assert.ok(top(['Rixos Premium Belek'], [{ id: '1', name: 'Rixos Premium Belek - The Land of Legends Access', city: 'Serik' }]).score >= 0.9);
+    assert.ok(top(['Lub d Bangkok Siam'], [{ id: '1', name: 'Lub d Bangkok Siam – New Look, Across from MBK & Skytrain Access', city: 'Bangkok' }, { id: '2', name: 'Lub d Bangkok Chinatown', city: 'Bangkok' }]).score >= 0.9);
+    assert.ok(top(['Hilton Garden Inn Dubai'], [{ id: '1', name: 'Hilton Garden Inn Dubai - Al Mina', city: 'Dubai' }, { id: '2', name: 'Hilton Garden Inn Dubai - Al Muraqabat', city: 'Dubai' }]).score < 0.7);
+    assert.ok(top(['Atlantis The Palm Dubai'], [{ id: '1', name: 'Atlantis The Palm - Private Apartment', city: 'Dubai' }]).score < 0.7);
+});
+
+test('coordinates confirm or refuse a hit', () => {
+    const geo = { lat: 40.76451, lng: -73.97443 };
+    const plaza = { id: '1', name: 'The Plaza, A Fairmont Managed Hotel', city: 'Manhattan', lat: 40.7646, lng: -73.9744 };
+    assert.ok(top(['The Plaza New York', 'The Plaza'], [plaza], { geo }).score >= 0.7);
+    assert.ok(top(['Rixos Premium Belek'], [{ id: '1', name: 'Rixos Premium Belek', city: '', lat: 30.8, lng: 28.9 }], { geo: { lat: 36.84, lng: 31.09 } }).score < 0.7);
+    // Two sister hotels in one building stay apart.
+    assert.ok(top(['ibis Paris Bercy Village'], [{ id: '1', name: 'ibis budget Paris Bercy Village', city: 'Paris', lat: 48.83, lng: 2.38 }], { geo: { lat: 48.8301, lng: 2.3801 } }).score < 0.7);
+});
+
+test('panelGeo reads the hotel box, not the city map', () => {
+    const html = '[[36.876,31.143],[36.75,30.80]] x [[36.84225792010728,31.095237220107272],[36.84495757989272,31.097936879892718]] y';
+    const g = panelGeo(html); assert.ok(Math.abs(g.lat - 36.84361) < 1e-4 && Math.abs(g.lng - 31.09659) < 1e-4);
+    assert.equal(panelGeo('none'), null);
+});
+
+test('a short page is not the end when the site says there is more; a real shortfall is reported', async () => {
+    const run = async (sizes, total) => {
+        const ctx = { listTotal: total }; let n = 0; const rows = [];
+        for await (const r of pageLoop({ name: 'x', opts: { maxReviews: 1000 }, ctx, fetchPage: async (p) => {
+            const items = Array.from({ length: sizes[p] || 0 }, () => ({ reviewId: String(n++) }));
+            return { items, done: isLast(items, 20, p, total) };
+        }, toRow: (r) => r })) rows.push(r);
+        return { n: rows.length, ctx };
+    };
+    const a = await run([20, 19, 20, 5], 65); assert.equal(a.n, 64); assert.equal(a.ctx.partial, undefined);
+    const b = await run([20, 20, 0], 462); assert.equal(b.n, 40); assert.equal(b.ctx.partialReason, 'x_gave_40_of_462');
+});

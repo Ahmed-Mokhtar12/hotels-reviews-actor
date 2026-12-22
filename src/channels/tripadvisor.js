@@ -3,7 +3,7 @@
 // then call the public GraphQL reviews endpoint. Enabled only when the owner allows it (TRIPADVISOR_ENABLED).
 import crypto from 'node:crypto';
 import { makeReview } from '../schema.js';
-import { pageLoop } from './_paging.js';
+import { pageLoop, isLast } from './_paging.js';
 
 export const id = 'tripadvisor';
 export const transport = 'resi';
@@ -63,11 +63,11 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
             const d = Array.isArray(res.data) ? res.data[0] : res.data;
             const r = d?.data?.ReviewsProxy_getPublishedReviewsForLocation?.[0];
             if (!r?.result) throw new Error(`tripadvisor: ${d?.errors?.[0]?.message || JSON.stringify(r?.error || 'no result').slice(0, 200)}`);
-            if (ctx.hotelMeta.totalReviews == null) ctx.hotelMeta.totalReviews = r.result.totalCount ?? null;
+            if (ctx.hotelMeta.totalReviews == null) ctx.listTotal = ctx.hotelMeta.totalReviews = r.result.totalCount ?? null;
             const items = r.result.reviews || [];
             const nm = items[0]?.locationNode?.detail?.info?.localizedName;
             if (nm) { t.hotelName = nm; ctx.hotelMeta.hotelName = nm; }
-            return { items, done: items.length < PER_PAGE };
+            return { items, done: isLast(items, PER_PAGE, p, ctx.listTotal) };
         },
         toRow: (r) => mapReview(r, t, opts),
     });

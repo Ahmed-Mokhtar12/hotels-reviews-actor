@@ -22,34 +22,98 @@ const TYPE = new Set(['apartment', 'apartments', 'serviced', 'residence', 'resid
 export const tokens = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[’']/g, '')
     .replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(STOP, ' ').split(/\s+/).filter(Boolean);
 const dice = (A, B) => { if (!A.size || !B.size) return 0; let i = 0; for (const t of A) if (B.has(t)) i++; return (2 * i) / (A.size + B.size); };
+// Words that say who runs or sells the hotel, not which hotel it is ("The Plaza, A Fairmont Hotel").
+const BRAND = new Set(['managed', 'collection', 'autograph', 'curio', 'tapestry', 'vignette', 'luxury', 'member', 'portfolio', 'fairmont', 'marriott', 'hilton', 'ihg', 'accor', 'hyatt',
+    'wyndham', 'radisson', 'kempinski', 'sha', 'extra', 'plus', 'formerly', 'ex', 'only', 'adults', 'official', 'city', 'intl', 'international', 'of', 'in', 'at', 'on', 'from', 'to', 'de', 'la', 'le', 'du', 'des', 'el', 'al']);
+// A word that separates two sister hotels standing next to each other: never repaired by "same place on the map".
+const SIBLING = new Set(['budget', 'styles', 'express', 'annex', 'annexe', 'bay', 'garden', 'gardens', 'residence', 'residences', 'suites', 'villas', 'club', 'park', 'tower', 'towers', 'royal', 'east', 'west', 'north', 'south']);
+const TAIL = /\s+[-–—|]\s+.*$|\s*\([^)]*\)\s*$/;
+export const headName = (name) => String(name || '').replace(TAIL, '').trim();
+// "Al Dau" = "ALDAU": two neighbouring words on one side that are one word on the other side become that word.
+export function joinSplit(arr, other) {
+    const O = new Set(other); const out = [];
+    for (let i = 0; i < arr.length; i++) {
+        const two = i + 1 < arr.length ? arr[i] + arr[i + 1] : null;
+        if (two && O.has(two)) { out.push(two); i++; } else out.push(arr[i]);
+    }
+    return out;
+}
+const align = (a, b) => { const x = joinSplit(a, b); return [x, joinSplit(b, x)]; };
+
 // Score of a candidate hotel against what the user typed. The candidate's city is often part of the query
 // ("Atlantis The Palm Dubai"), so city words are removed from both sides first: a shared city alone never makes a match
 // (Atlantis The Royal, Dubai scores 0.5 against "Atlantis The Palm Dubai"). "contained": all >= 2 name words in the query.
-export function matchScore(query, name, city = '') {
-    const rq = new Set(tokens(query)); const rn = new Set([...tokens(name), ...tokens(city)]);
-    if ([...tokens(name)].some((t) => TYPE.has(t) && !rq.has(t))) return Math.min(0.65, dice(rq, rn));
-    if (rq.size && rq.size === rn.size && [...rq].every((t) => rn.has(t))) return 1; // same words, city included
-    const C = new Set(tokens(city));
+// strict (used for every channel hit): a word in the candidate's name that is neither typed, nor a place, nor a brand means
+// another hotel (Fullerton BAY Hotel, ibis Paris ORNANO). place = address words Google gives for the hotel.
+export function matchScore(query, name, city = '', { strict = false, place = [] } = {}) {
+    const [qa, na] = align(tokens(query), tokens(name)); const ca = tokens(city);
+    const rq = new Set(qa); const nn = new Set(na); const C = new Set(ca); const P = new Set(place);
+    const rn = new Set([...na, ...ca]);
+    const here = ca.some((t) => rq.has(t) || P.has(t)); // the candidate's city is the typed / Google city
+    const same = (N) => N.size && [...N].every((t) => rq.has(t)) && [...rq].every((t) => N.has(t) || C.has(t) || (here && P.has(t))) && [...N].some((t) => !C.has(t));
+    if (same(nn)) return 1; // same words, city included
+    // "Hostel Generator Rome" is "Generator Rome": the type word alone is not another hotel.
+    if (nn.has('hostel') && !rq.has('hostel')) { const h = new Set(nn); h.delete('hostel'); if (same(h)) return 0.95; }
+    if ([...nn].some((t) => TYPE.has(t) && !rq.has(t))) return Math.min(0.65, dice(rq, rn));
     const strip = (arr) => { const out = arr.filter((t) => !C.has(t)); return new Set(out.length ? out : arr); };
-    const Q = strip(tokens(query)); const N = strip(tokens(name));
+    const Q = strip(qa); const N = strip(na);
     let s = dice(Q, N);
     if (N.size >= 2 && [...N].every((t) => Q.has(t))) s = Math.max(s, 0.9);
     // A swapped word on both sides = a different hotel of the same brand/area (Burj Al Arab vs Marsa Al Arab, Park Hyatt
     // vs Hyatt Regency). One generic word left on both sides (Plaza) is too weak. Both stay below MATCH_MIN.
-    const extra = [...N].some((t) => !Q.has(t)); const missing = [...Q].some((t) => !N.has(t));
-    if ((extra && missing) || (Q.size === 1 && N.size === 1)) s = Math.min(s, 0.65);
+    const extras = [...N].filter((t) => !Q.has(t)); const missing = [...Q].filter((t) => !N.has(t));
+    if ((extras.length && missing.length) || (Q.size === 1 && N.size === 1)) s = Math.min(s, 0.65);
+    // The user typed a word this hotel lacks AND the hotel's own city was not typed: same brand, other city
+    // (Rixos Premium Alamein, El Alamein for "Rixos Premium Belek").
+    if (missing.length && ca.length && !ca.some((t) => rq.has(t) || P.has(t)) && [...nn].some((t) => C.has(t))) s = Math.min(s, 0.65);
+    if (strict && extras.some((t) => !BRAND.has(t) && !P.has(t))) s = Math.min(s, 0.65);
     return Math.round(s * 100) / 100;
 }
-const best = (query, alt, hits) => {
-    const scored = hits.map((h) => ({ ...h, score: Math.max(matchScore(query, h.name, h.city), alt ? matchScore(alt, h.name, h.city) : 0) }))
-        .sort((a, b) => b.score - a.score);
-    return scored[0] || null;
-};
+
+// Channel hits, best first. names = the typed name + names of the same hotel already proven elsewhere (Google, or a
+// Booking/Expedia hit at the same coordinates). geo = Google's coordinates of the hotel, used when the hit has its own:
+// > 3 km away is never the hotel; <= 200 m away with mostly the same words is.
+export function rankHits(names, hits, { geo = null, place = [] } = {}) {
+    const opt = { strict: true, place };
+    const heads = hits.map((h) => { const hd = headName(h.name); return hd && hd !== h.name && tokens(hd).length >= 2 ? Math.max(...names.map((n) => matchScore(n, hd, h.city, opt))) : 0; });
+    const scored = hits.map((h, i) => {
+        let score = Math.max(...names.map((n) => matchScore(n, h.name, h.city, opt)));
+        const typed = names.some((n) => ![...tokens(h.name)].some((t) => TYPE.has(t) && !tokens(n).includes(t)));
+        // "<hotel> - <advertising tail>": the part before the dash counts when only one hit has it.
+        if (typed && heads[i] >= 0.9 && heads.filter((x) => x >= 0.9).length === 1) score = Math.max(score, 0.95);
+        let distanceKm = null;
+        if (geo && h.lat && h.lng) {
+            distanceKm = km(geo, h);
+            if (distanceKm > 3) score = Math.min(score, 0.5);
+            else if (distanceKm <= 0.2 && typed && score < 0.95) {
+                const near = names.some((n) => { const [a, b] = align(tokens(n), tokens(h.name)); const A = new Set(a); const B = new Set(b);
+                    const diff = [...A].filter((t) => !B.has(t)).concat([...B].filter((t) => !A.has(t)));
+                    return dice(A, B) >= 0.5 && !diff.some((t) => SIBLING.has(t)); });
+                if (near) score = 0.95;
+            }
+        }
+        return { ...h, score, distanceKm };
+    });
+    return scored.sort((a, b) => b.score - a.score || (a.distanceKm ?? 99) - (b.distanceKm ?? 99));
+}
+const best = (query, alt, hits, ctx) => rankHits([query, ...[].concat(alt || [])].filter(Boolean), hits, ctx)[0] || null;
 const decode = (s) => String(s || '').replace(/&amp;/g, '&').replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"');
 const flat = (t) => { let u = String(t || ''); for (let i = 0; i < 2; i++) { try { u = decodeURIComponent(u); } catch { /* keep */ } } return decode(u).replace(/\\u003d/g, '=').replace(/\\u0026/g, '&').replace(/\\+/g, ''); };
 const counts = (re, text) => { const m = new Map(); for (const x of text.matchAll(re)) m.set(x[1], (m.get(x[1]) || 0) + 1); return [...m].sort((a, b) => b[1] - a[1]); };
 
 // ---------- Google hub ----------
+// The opened hotel panel carries a small fixed map box (0.0027 x 0.0027 degrees) centred on the hotel.
+export function panelGeo(html) {
+    const n = new Map();
+    for (const m of html.matchAll(/\[(-?\d+\.\d+),(-?\d+\.\d+)\],\[(-?\d+\.\d+),(-?\d+\.\d+)\]/g)) {
+        const [a, b, c, d] = m.slice(1).map(Number);
+        if (Math.abs(Math.abs(a - c) - 0.0027) > 0.0001 || Math.abs(Math.abs(b - d) - 0.0027) > 0.0001) continue;
+        const k = `${((a + c) / 2).toFixed(5)},${((b + d) / 2).toFixed(5)}`; n.set(k, (n.get(k) || 0) + 1);
+    }
+    const top = [...n].sort((x, y) => y[1] - x[1])[0];
+    if (!top) return null;
+    const [lat, lng] = top[0].split(',').map(Number); return { lat, lng };
+}
 // Parse /travel/search?q=<name>. When Google is sure it opens the hotel panel ("Back to list of all results").
 export function parseGoogleSearch(html) {
     const pairs = []; const seen = new Set();
@@ -72,6 +136,7 @@ export function parseGoogleSearch(html) {
         rakutenIds: counts(/rakuten\.co\.jp\/hotelinfo\/plan\/(\d+)/gi, u),
         jalanIds: counts(/jalan\.net\/yad(\d+)/gi, u),
         travelokaIds: counts(/traveloka\.com\/[^"\s]*?hotelId=(\d+)/gi, u),
+        geo: panelGeo(html),
         address: (html.match(/address is ([^"<>]{5,250})"/) || [])[1] ? decode(html.match(/address is ([^"<>]{5,250})"/)[1]) : null,
     };
 }
@@ -99,14 +164,16 @@ export async function googleHub(name, resi) {
     // Booking/Expedia style names carry brand tails Google does not use ("... by IHG", "..., Vignette Collection", "... - Adults only").
     const short = name.replace(/\s+by\s+[^,]+/i, '').replace(/\s+[-–|]\s+[^,]+/, '').replace(/,\s*(a\s+)?[^,]*\b(collection|portfolio|autograph|curio|tapestry)\b[^,]*/i, '').trim();
     if (!pg.pairs.length && short && short !== name) pg = await get(short);
+    // Google answers "nothing found" when one word is too much ("Premier Inn Dubai Ibn Battuta Mall"): once more without the last word.
+    if (!pg.pairs.length && tokens(name).length >= 4) pg = await get(name.trim().split(/\s+/).slice(0, -1).join(' '));
     let pick = best(name, null, pg.pairs);
     if (pg.detail && pg.pairs[0]) {
         // Google opened one hotel's panel: its own entity resolution chose it. Trust it when all of its name words are in the query.
-        const p0 = pg.pairs[0]; const sc = matchScore(name, p0.name); const Q = new Set(tokens(name));
+        const p0 = pg.pairs[0]; const hd = headName(p0.name); const sc = Math.max(matchScore(name, p0.name), hd !== p0.name && matchScore(name, hd) >= 0.9 ? 0.95 : 0); const Q = new Set(tokens(name));
         pick = { ...p0, score: tokens(p0.name).length && tokens(p0.name).every((t) => Q.has(t)) ? Math.max(sc, 0.8) : sc };
     }
     if (!pick || pick.score < MATCH_MIN) return { ok: false, candidate: pick, http, page: pg };
-    return { ok: true, name: pick.name, entity: pick.entity, cid: cidFromEntity(pick.entity), score: pick.score, page: pg, http, query: name };
+    return { ok: true, geo: pg.detail ? pg.geo : null, place: tokens(pg.detail ? pg.address : ''), names: [...new Set([pick.name, matchScore(name, headName(pick.name)) >= 0.9 ? headName(pick.name) : null].filter(Boolean))], name: pick.name, entity: pick.entity, cid: cidFromEntity(pick.entity), score: pick.score, page: pg, http, query: name };
 }
 
 // Google lists Rakuten Travel, Jalan and Traveloka offers only for Japanese visitors. For a hotel in Japan, open the same
@@ -161,10 +228,14 @@ async function ostrovokSearch(http, q) {
     return (r.data?.hotels || []).map((x) => ({ id: String(x.otahotel_id), name: x.hotel_name, city: x.region_name_en || x.region_name || '',
         url: `https://ostrovok.ru/hotel/${x.slug}/mid${x.master_id}/${x.otahotel_id}/` }));
 }
+// HolidayCheck writes places in German; the typed name is usually English.
+const DE_CITY = { singapur: 'singapore', kioto: 'kyoto', tokio: 'tokyo', rom: 'rome', wien: 'vienna', munchen: 'munich', koln: 'cologne', mailand: 'milan', venedig: 'venice', florenz: 'florence', neapel: 'naples', lissabon: 'lisbon',
+    prag: 'prague', warschau: 'warsaw', kopenhagen: 'copenhagen', brussel: 'brussels', athen: 'athens', moskau: 'moscow', kairo: 'cairo', genf: 'geneva', nizza: 'nice', peking: 'beijing', bukarest: 'bucharest', havanna: 'havana', marrakesch: 'marrakech' };
+export const enPlace = (s) => tokens(s).map((t) => DE_CITY[t] || t).join(' ');
 async function holidaycheckSearch(resi, q) {
     const http = resi.client({ country: 'DE' });
     const r = await http.request(`https://www.holidaycheck.de/svc/search-mixer/search?query=${encodeURIComponent(q)}`, { headers: { accept: 'application/json' } });
-    return (r.data?.hotels?.entities || []).filter((x) => x.classifier === 'HOTEL').map((x) => ({ id: String(x.id).toLowerCase(), name: x.name, city: (x.parents || [])[0] || '' }));
+    return (r.data?.hotels?.entities || []).filter((x) => x.classifier === 'HOTEL').map((x) => ({ id: String(x.id).toLowerCase(), name: x.name, city: enPlace((x.parents || []).join(' ')) }));
 }
 async function agodaSearch(http, q) {
     return (await searchAgoda(q, http)).map((h) => ({ id: h.hotelId, name: h.name, city: h.city || '' }));
@@ -195,6 +266,12 @@ export async function autoMatch(query, { channels, http, getResi, log }) {
     const canon = hub?.ok ? hub.name : null;
     const hubMsg = hub?.error ? `Google search failed (${hub.error})` : hub?.candidate ? `Google's best match "${hub.candidate.name}" scored ${hub.candidate.score} < ${MATCH_MIN}` : 'Google found no hotel for this name';
 
+    // Names, coordinates and address words every channel hit is checked against. Booking and Expedia hits that sit on
+    // Google's coordinates add their own spelling of the hotel name for the channels that give no coordinates.
+    const names = hub?.ok ? [...hub.names] : [];
+    const ctx = { geo: hub?.ok && hub.score >= 0.8 ? hub.geo : null, place: hub?.ok ? hub.place : [] };
+    const learn = (b) => { if (b && b.score >= 0.9 && b.distanceKm != null && b.distanceKm <= 0.2) for (const n of [b.name, headName(b.name)]) if (tokens(n).length >= 2 && !names.includes(n)) names.push(n); };
+    const learned = [];
     const jobs = [];
     if (want('google')) jobs.push(safe('google', async () => {
         if (hub?.ok) add('google', hub.cid, { hotelName: hub.name }, { name: hub.name, score: hub.score, via: 'google_search' });
@@ -214,7 +291,7 @@ export async function autoMatch(query, { channels, http, getResi, log }) {
         if (!ids.length) return miss('tripcom', 'not_found', `Google shows no Trip.com listing for "${hub.name}"`);
         add('tripcom', ids[0][0], {}, { name: hub.name, score: hub.score, via });
     }));
-    if (want('booking')) jobs.push(safe('booking', async () => {
+    if (want('booking')) learned.push(safe('booking', async () => {
         // Booking direct needs Booking's hotel id; Google's Booking.com offer link has it (dest_type=hotel). Only a single,
         // unambiguous id is used. Otherwise Booking.com reviews still come through the Agoda pool (if Agoda matches).
         const ids = hub?.ok ? hub.page.bookingIds : [];
@@ -222,21 +299,23 @@ export async function autoMatch(query, { channels, http, getResi, log }) {
         // v0.10: Booking's own search (GraphQL autocomplete + result list), scored like every other channel.
         const bk = resi.client({ country: 'US' }); let b = null;
         for (const q of [...new Set([query, canon].filter(Boolean))]) {
-            const hit = best(query, canon, await searchBooking(bk, q));
+            const hit = best(query, names, await searchBooking(bk, q), ctx);
             if (hit && (!b || hit.score > b.score)) b = hit;
             if (b && b.score >= MATCH_MIN) break;
         }
+        learn(b);
         if (b && b.score >= MATCH_MIN) add('booking', b.id, b.url ? { url: b.url } : {}, { name: b.name, score: b.score, via: 'booking_search' });
         else miss('booking', b ? 'low_confidence' : 'not_found', b ? `Best Booking.com match "${b.name}"${b.city ? ` (${b.city})` : ''} scored ${b.score}; Booking.com reviews come via Agoda if Agoda matches` : 'No Booking.com hotel found; Booking.com reviews come via Agoda if Agoda matches');
     }));
-    if (want('expedia')) jobs.push(safe('expedia', async () => {
+    if (want('expedia')) learned.push(safe('expedia', async () => {
         // The typeahead sometimes answers with places only; the hotel name + "hotel" usually brings the hotel up.
         let b = null;
         for (const q of [...new Set([query, canon, `${canon || query} hotel`].filter(Boolean))]) {
-            const hit = best(query, canon, await expediaSearch(resi, q));
+            const hit = best(query, names, await expediaSearch(resi, q), ctx);
             if (hit && (!b || hit.score > b.score)) b = hit;
             if (b && b.score >= MATCH_MIN) break;
         }
+        learn(b);
         const ids = hub?.ok ? hub.page.expediaIds : [];
         const hubId = ids.length && (ids.length === 1 || ids[0][1] >= 2 * ids[1][1]) ? ids[0][0] : null; // Google's Expedia offer link, if unambiguous
         if (b && (b.score >= MATCH_MIN || (hubId && b.id === hubId))) add('expedia', b.id, {}, { name: b.name, score: hubId && b.id === hubId ? Math.max(b.score, 0.95) : b.score, via: 'expedia_search' });
@@ -244,15 +323,20 @@ export async function autoMatch(query, { channels, http, getResi, log }) {
         else miss('expedia', b ? 'low_confidence' : 'not_found', b ? `Best Expedia match "${b.name}" scored ${b.score}` : 'No Expedia hotel found');
     }));
     const simple = [
-        ['agoda', () => agodaSearch(http, query), (b) => [b.id, {}]],
-        ['hostelworld', () => hostelworldSearch(http, query), (b) => [b.id, {}]],
-        ['ostrovok', () => ostrovokSearch(http, query), (b) => [b.id, { url: b.url }]],
-        ['holidaycheck', () => holidaycheckSearch(resi, query), (b) => [b.id, { url: `https://www.holidaycheck.de/hi/x/${b.id}` }]],
+        ['agoda', (q) => agodaSearch(http, q), (b) => [b.id, {}]],
+        ['hostelworld', (q) => hostelworldSearch(http, q), (b) => [b.id, {}]],
+        ['ostrovok', (q) => ostrovokSearch(http, q), (b) => [b.id, { url: b.url }]],
+        ['holidaycheck', (q) => holidaycheckSearch(resi, q), (b) => [b.id, { url: `https://www.holidaycheck.de/hi/x/${b.id}` }]],
     ];
     for (const [ch, search, toId] of simple) {
         if (!want(ch)) continue;
         jobs.push(safe(ch, async () => {
-            const b = best(query, canon, await search());
+            const found = await search(query);
+            await Promise.all(learned);
+            let b = best(query, names, found, ctx);
+            // Not found under the typed name: ask once more with Google's name for the hotel.
+            const other = names.find((n) => tokens(n).join(' ') !== tokens(query).join(' '));
+            if ((!b || b.score < MATCH_MIN) && other) { const b2 = best(query, names, await search(headName(other)), ctx); if (b2 && (!b || b2.score > b.score)) b = b2; }
             if (!b) return miss(ch, 'not_found', `No ${ch} hotel found`);
             if (b.score < MATCH_MIN) return miss(ch, 'low_confidence', `Best ${ch} match "${b.name}"${b.city ? ` (${b.city})` : ''} scored ${b.score} < ${MATCH_MIN}`, { name: b.name, score: b.score });
             const [hid, extra] = toId(b);
@@ -261,7 +345,7 @@ export async function autoMatch(query, { channels, http, getResi, log }) {
     }
     const local = LOCAL_PARTNERS.filter(want);
     if (local.length) jobs.push((async () => {
-        if (!hub?.ok) { for (const ch of local) miss(ch, 'not_found', `${ch} is matched through Google: ${hubMsg}`); return; }
+        if (!hub?.ok) { for (const ch of local) miss(ch, 'no_name_search', `${ch} is matched through Google (hotels in Japan only): ${hubMsg}`); return; }
         if (!isJapan(hub.page.address)) {
             for (const ch of local) miss(ch, 'no_name_search', ch === 'traveloka' ? `Traveloka has no name search; Google lists it only for some hotels in Japan. Add the Traveloka hotel URL or traveloka:<id>` : `${ch} lists hotels in Japan only${hub.page.address ? ` ("${hub.name}" is in ${hub.page.address.split(',').pop().trim()})` : ''}`);
             return;
@@ -274,6 +358,6 @@ export async function autoMatch(query, { channels, http, getResi, log }) {
         }
     })());
     for (const ch of NO_NAME_SEARCH) if (want(ch)) miss(ch, 'no_name_search', `${ch} has no name search here; add its hotel URL or ${ch}:<id> to include it`);
-    await Promise.all(jobs);
+    await Promise.all([...learned, ...jobs]);
     return { targets, report, canonicalName: canon };
 }
