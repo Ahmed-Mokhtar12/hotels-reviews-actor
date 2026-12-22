@@ -38,6 +38,8 @@ const BRAND = new Set([...CHAIN, 'managed', 'collection', 'autograph', 'curio', 
     'wyndham', 'radisson', 'kempinski', 'sha', 'extra', 'plus', 'formerly', 'ex', 'only', 'adults', 'official', 'city', 'intl', 'international', 'of', 'in', 'at', 'on', 'from', 'to', 'de', 'la', 'le', 'du', 'des', 'el', 'al']);
 // A word that separates two sister hotels standing next to each other: never repaired by "same place on the map".
 const SIBLING = new Set(['budget', 'styles', 'express', 'annex', 'annexe', 'bay', 'garden', 'gardens', 'residence', 'residences', 'suites', 'villas', 'club', 'park', 'tower', 'towers', 'royal', 'east', 'west', 'north', 'south']);
+// Typed but missing in the hit = the sister hotel ("ibis budget Berlin X" is not "ibis Berlin X").
+const SUBBRAND = new Set(['budget', 'styles', 'express', 'annex', 'annexe', 'bay', 'garden', 'suites', 'villas', 'residences']);
 const TAIL = /\s+[-–—|]\s+.*$|\s*\([^)]*\)\s*$/;
 export const headName = (name) => String(name || '').replace(TAIL, '').trim();
 // "Al Dau" = "ALDAU": two neighbouring words on one side that are one word on the other side become that word.
@@ -80,6 +82,7 @@ export function matchScore(query, name, city = '', { strict = false, place = [] 
     // The user typed a word this hotel lacks AND the hotel's own city was not typed: same brand, other city
     // (Rixos Premium Alamein, El Alamein for "Rixos Premium Belek").
     if (missing.length && ca.length && !ca.some((t) => rq.has(t) || P.has(t)) && [...nn].some((t) => C.has(t))) s = Math.min(s, 0.65);
+    if (missing.some((t) => SUBBRAND.has(t) && !P.has(t))) s = Math.min(s, 0.65);
     // Only operator words added ("Hotel Indigo Edinburgh by IHG"): more literal than "<hotel> - Princes Street" (0.9).
     if (!missing.length && extras.length && Q.size && extras.every((t) => CHAIN.includes(t)) && [...Q].some((t) => !GENERIC.has(t)) && (here || Q.size >= 2)) s = Math.max(s, 0.93);
     if (strict && extras.some((t) => !BRAND.has(t) && !P.has(t))) s = Math.min(s, 0.65);

@@ -86,3 +86,11 @@ test('two sister hotels: the literal name wins over the one with a street in its
     const t = top(['Hotel Indigo Edinburgh'], [{ id: 'princes', name: 'Hotel Indigo Edinburgh - Princes Street by IHG', city: 'Edinburgh' }, { id: 'york', name: 'Hotel Indigo Edinburgh by IHG', city: 'Edinburgh' }]);
     assert.equal(t.id, 'york'); assert.ok(t.score >= 0.9);
 });
+
+test('a typed sub-brand word missing in the hit is the sister hotel', () => {
+    const b = top(['ibis budget Berlin Kurfürstendamm'], [{ id: 'x', name: 'ibis Berlin Kurfuerstendamm - newly renovated', city: 'Berlin' }]);
+    assert.ok(b.score < 0.7);
+    const g = top(['Hilton Garden Inn Frankfurt Airport'], [{ id: 'x', name: 'Hilton Frankfurt Airport', city: 'Frankfurt' }]);
+    assert.ok(g.score < 0.7);
+    assert.ok(top(['Holiday Inn Express Singapore Clarke Quay'], [{ id: 'ok', name: 'Holiday Inn Express Singapore Clarke Quay by IHG', city: 'Singapore' }]).score >= 0.9);
+});
