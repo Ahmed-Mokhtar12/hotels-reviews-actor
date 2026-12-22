@@ -15,11 +15,15 @@ import * as google from './channels/google.js';
 import * as jalan from './channels/jalan.js';
 import * as vrbo from './channels/vrbo.js';
 import * as traveloka from './channels/traveloka.js';
+import * as hrs from './channels/hrs.js';
+import * as tophotels from './channels/tophotels.js';
+import * as votpusk from './channels/votpusk.js';
+import { expediaBySlug } from './match.js';
 
 // TripAdvisor: owner OK 15 Dec 2026 (keep the cookies the first page view sets; nothing solved).
 export const TRIPADVISOR_ENABLED = true;
 
-export const CHANNELS = { agoda, tripcom, hostelworld, airbnb, booking: bookingdirect, holidaycheck, rakuten, naver, expedia, yanolja, ostrovok, google, jalan, vrbo, traveloka, ...(TRIPADVISOR_ENABLED ? { tripadvisor } : {}) };
+export const CHANNELS = { agoda, tripcom, hostelworld, airbnb, booking: bookingdirect, holidaycheck, rakuten, naver, expedia, yanolja, ostrovok, google, jalan, vrbo, traveloka, hrs, tophotels, votpusk, ...(TRIPADVISOR_ENABLED ? { tripadvisor } : {}) };
 const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\b(the|hotel|hotels|and|by|a|an|resort|apartments?)\b/g, ' ').replace(/\s+/g, ' ').trim();
 export function similarity(a, b) {
     const A = new Set(norm(a).split(' ').filter(Boolean)); const B = new Set(norm(b).split(' ').filter(Boolean));
@@ -50,10 +54,19 @@ async function byName(name, http, input, extra = {}) {
     return { channel: 'agoda', hotelId: best.hotelId, input, hotelName: best.name, matchedHotelName: best.name, matchConfidence: best.score, ...extra };
 }
 
-export async function resolveInput(raw, http) {
+export async function resolveInput(raw, http, { getResi = null, channels = null } = {}) {
     const input = String(raw || '').trim();
     if (!input) throw new InputError('EMPTY_INPUT', 'Empty hotel entry');
-    if (expedia.isLegacyHotelsCom(input)) throw new InputError('BAD_URL', 'Old Hotels.com links (/ho<id>) are not supported. Open the hotel on expedia.com and use that URL (…h<id>.Hotel-Information) or expedia:<id>.');
+    if (expedia.isLegacyHotelsCom(input) && !expedia.parseTarget(input)) {
+        // Hotels.com pages (/ho<id>/) are blocked and use their own id: find the Expedia id from the hotel name in the link.
+        const slug = expedia.hotelsComSlugName(input);
+        let hit = null;
+        if (slug && getResi && (!channels || channels.has('expedia'))) {
+            try { hit = await expediaBySlug(await getResi(), slug); } catch (e) { if (e?.name === 'BudgetError') throw e; }
+        }
+        if (!hit) throw new InputError(slug ? 'HOTEL_NOT_FOUND' : 'BAD_URL', `${slug ? `Could not match this Hotels.com hotel ("${slug}") to Expedia with enough confidence.` : 'This Hotels.com link has no hotel name.'} Use the hotel's expedia.com URL (…h<id>.Hotel-Information), expedia:<id>, the Hotels.com link with ?expediaPropertyId=<id>, or the hotel name.`);
+        return { channel: 'expedia', hotelId: hit.id, input, hotelUrl: input, hotelName: hit.name, matchedHotelName: hit.name, matchConfidence: hit.score, matchVia: 'hotelscom_slug', extra: { url: input, inputSite: 'hotels.com' } };
+    }
     for (const [re, name] of UNSUPPORTED) if (re.test(input)) throw new InputError('CHANNEL_NOT_SUPPORTED', `${name} is not supported yet`, false);
     for (const mod of Object.values(CHANNELS)) {
         const t = mod.parseTarget(input);
@@ -64,6 +77,16 @@ export async function resolveInput(raw, http) {
             const hid = await jalan.resolveHotelId(t.extra.pageUrl, http).catch(() => null);
             if (!hid) throw new InputError('HOTEL_ID_NOT_FOUND', 'Could not read the hotel id from this Jalan page. Use the Japanese page URL (jalan.net/yad<id>/) or jalan:<id>.');
             return { channel: 'jalan', hotelId: hid, input, hotelUrl: `https://www.jalan.net/yad${hid}/`, hotelName: null, extra: {} };
+        }
+        if (t && t.channel === 'booking' && !t.hotelId) {
+            // Normal Booking.com hotel URL: find the hotel id with Booking's own search; else the Agoda pool (older path).
+            let hit = null;
+            if (getResi && (!channels || channels.has('booking'))) {
+                try { hit = await bookingdirect.resolveSlug((await getResi()).client({ country: 'US' }), t.extra.pageName, t.extra.cc); }
+                catch (e) { if (e?.name === 'BudgetError') throw e; }
+            }
+            if (hit) return { channel: 'booking', hotelId: hit.id, input, hotelUrl: hit.url || t.extra.url, hotelName: hit.name, matchedHotelName: hit.name, matchConfidence: 1, matchVia: 'booking_url', extra: { url: hit.url || t.extra.url } };
+            return byName(t.extra.pageName.replace(/-/g, ' '), http, input, { bookingUrl: input });
         }
         if (t) return { ...t, input, hotelUrl: t.extra?.url || (/^https?:/i.test(input) ? input : null), hotelName: t.extra?.hotelName || null };
     }

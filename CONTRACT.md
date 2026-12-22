@@ -1,6 +1,7 @@
-# Channel module contract (v1, 13 Dec 2026; v1.1 15 Dec 2026)
+# Channel module contract (v1, 13 Dec 2026; v1.1 15 Dec 2026; v1.2 21 Dec 2026)
 Rules: HTTP only (src/http.js). No stealth, no TLS impersonation, no CAPTCHA, no residential proxy. Blocked (401/403/429/430/WAF challenge) = throw BlockedError, never loop. Datacenter proxy rotation only via http.js `rotate:true` and only for Agoda empty-200 pages (max 4 tries).
 v1.1: a module may export `transport = 'resi'` (allowed only for the channels in SHARED.md's exception). It then gets `ctx.resi` (src/httpResi.js: impit + RESIDENTIAL, `ctx.resi.client({country, warmup})`, max 3 tries each on a new session, never solves challenges) instead of using ctx.http. Shared paging helper: src/channels/_paging.js.
+v1.2: review rows get optional fields `recommend` (bool), `stayVerified` (bool), `tripMonth` ('YYYY-MM'), `reviewKind` (string), `inputSite` (string). All default to null; existing channels need no change. Shared date parsing for Russian/German text dates: src/dates.js (`parseRuDate`, `parseDeDate`, `parseRuMonthYear`). New plain-HTTP channels (HRS, TopHotels, votpusk) read slowly: 1 request at a time per hotel, stop on 403/429 (BlockedError), no residential proxy.
 
 Each channel file `src/channels/<name>.js` exports:
 ```js

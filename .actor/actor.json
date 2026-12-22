@@ -2,8 +2,8 @@
   "actorSpecification": 1,
   "name": "hotels-reviews-scraper",
   "title": "Hotel Reviews Scraper: Google, Booking, Expedia, TripAdvisor",
-  "description": "Hotel review aggregator: Google, Booking, Expedia, TripAdvisor, Agoda, Trip.com, Airbnb + 9 more in one dataset. Type a hotel name. From $1.50/1k reviews.",
-  "version": "0.9",
+  "description": "Hotel review aggregator: Google, Booking, Expedia, TripAdvisor, Agoda, Trip.com, Airbnb + 12 more in one dataset. Type a hotel name. From $1.50/1k reviews.",
+  "version": "0.10",
   "buildTag": "beta",
   "input": "./input_schema.json",
   "storages": {

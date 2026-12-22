@@ -16,7 +16,9 @@ const fakeResi = (handler) => { const calls = []; return { calls, client: (o) =>
 test('parseTarget for new channels', () => {
     assert.equal(booking.parseTarget('booking:263509').hotelId, '263509');
     assert.equal(booking.parseTarget('https://www.booking.com/hotel/ae/x.html?hotel_id=7830624&aid=1').hotelId, '7830624');
-    assert.equal(booking.parseTarget('https://www.booking.com/hotel/ae/x.html'), null);
+    const sl = booking.parseTarget('https://www.booking.com/hotel/ae/atlantis-the-palm.en-gb.html?aid=1');
+    assert.equal(sl.hotelId, null); assert.equal(sl.extra.pageName, 'atlantis-the-palm'); assert.equal(sl.extra.cc, 'ae');
+    assert.equal(booking.parseTarget('https://www.booking.com/searchresults.html?ss=x'), null);
     const h = hc.parseTarget('https://www.holidaycheck.de/hi/blue-lagoon-resort/595aa16f-6527-3ab6-ad38-47780a2bb341');
     assert.equal(h.hotelId, '595aa16f-6527-3ab6-ad38-47780a2bb341'); assert.equal(h.extra.hotelName, 'blue lagoon resort');
     assert.equal(hc.parseTarget('holidaycheck:595AA16F-6527-3AB6-AD38-47780A2BB341').hotelId, '595aa16f-6527-3ab6-ad38-47780a2bb341');
@@ -34,7 +36,10 @@ test('resolveInput routes new channels; bare Vrbo link needs expediaPropertyId',
     await assert.rejects(resolveInput('https://www.vrbo.com/1234567'), /expediaPropertyId/);
     assert.equal((await resolveInput('https://www.vrbo.com/1234567?expediaPropertyId=63066336')).channel, 'vrbo');
     assert.equal((await resolveInput('https://www.expedia.com/h2235336.Hotel-Information')).channel, 'expedia');
-    await assert.rejects(resolveInput('https://www.hotels.com/ho123456/'), /Old Hotels.com/);
+    await assert.rejects(resolveInput('https://www.hotels.com/ho123456/'), /no hotel name/);
+    await assert.rejects(resolveInput('https://de.hotels.com/ho123456/hotel-adlon-kempinski-berlin-berlin-deutschland/'), /Could not match/);
+    const hc = await resolveInput('https://de.hotels.com/ho123456/hotel-adlon/?expediaPropertyId=7777');
+    assert.equal(hc.channel, 'expedia'); assert.equal(hc.hotelId, '7777'); assert.equal(hc.extra.inputSite, 'hotels.com');
     assert.equal((await resolveInput('https://www.tripadvisor.com/Hotel_Review-g1-d2-Reviews.html')).channel, 'tripadvisor');
 });
 
@@ -45,15 +50,37 @@ test('booking direct maps and pages', async () => {
     assert.equal(r.source, 'booking'); assert.equal(r.via, 'booking'); assert.equal(r.ratingScale, 10);
     assert.equal(r.reviewId, cards[3].reviewUrl);
     assert.equal(r.reviewDate, new Date(cards[3].reviewedDate * 1000).toISOString());
-    const resi = fakeResi((url, o, n) => ({ data: n === 1 ? page : { data: { reviewListFrontend: { reviewCard: [], reviewsCount: 2934 } } } }));
+    const info = { data: { searchQueries: { search: { results: [{ displayName: { text: 'Test Hotel' }, basicPropertyData: { id: 263509, pageName: 'test-hotel', location: { countryCode: 'ae', city: 'Dubai' }, reviewScore: { score: 8.6, reviewsCount: 2934 } } }] } } } };
+    const withScores = { data: { reviewListFrontend: { ...page.data.reviewListFrontend, ratingScores: [{ name: 'hotel_clean', value: 9.123 }, { name: 'hotel_staff', value: null }] } } };
+    const resi = fakeResi((url, o, n) => ({ data: n === 1 ? info : n === 2 ? withScores : { data: { reviewListFrontend: { reviewCard: [], reviewsCount: 2934 } } } }));
     const ctx = { resi };
     const rows = await collect(booking.fetchReviews({ channel: 'booking', hotelId: '263509', extra: {} }, { maxReviews: 30 }, ctx));
     assert.equal(rows.length, cards.length);
     assert.equal(ctx.hotelMeta.totalReviews, 2934);
-    assert.equal(resi.calls[0].opts.json.variables.input.hotelId, 263509);
-    assert.equal(resi.calls[0].opts.json.variables.input.sorter, 'NEWEST_FIRST');
+    assert.equal(ctx.hotelMeta.hotelName, 'Test Hotel'); assert.equal(ctx.hotelMeta.avgRating10, 8.6);
+    assert.deepEqual(ctx.hotelMeta.subRatings, { cleanliness: 9.12 });
+    assert.equal(rows[0].hotelName, 'Test Hotel'); assert.equal(rows[0].hotelUrl, 'https://www.booking.com/hotel/ae/test-hotel.html');
+    assert.equal(resi.calls[0].opts.json.variables.input.location.destId, 263509);
+    assert.equal(resi.calls[1].opts.json.variables.input.hotelId, 263509);
+    assert.equal(resi.calls[1].opts.json.variables.input.sorter, 'NEWEST_FIRST');
     const few = await collect(booking.fetchReviews({ channel: 'booking', hotelId: '1', extra: {} }, { maxReviews: 3 }, { resi: fakeResi(() => ({ data: page })) }));
     assert.equal(few.length, 3);
+});
+
+test('booking: stay dates, nights, photos; slug resolve and name search', async () => {
+    const card = { reviewUrl: 'abc', reviewedDate: 1797582427, reviewScore: 9, textDetails: { lang: 'en', positiveText: 'Good' }, guestDetails: { username: 'A', countryName: 'Kuwait' },
+        bookingDetails: { customerType: 'FAMILIES', numNights: 2, checkinDate: '2026-12-16', checkoutDate: '2026-12-18', roomType: { name: 'Ocean Queen Room' } },
+        photos: [{ id: 1, urls: [{ size: 'small', url: 'https://x/s.jpg' }, { size: 'max1280', url: 'https://x/l.jpg' }] }] };
+    const r = booking.mapReview(card, { hotelId: '1' });
+    assert.equal(r.stayDate, '2026-12-16T00:00:00.000Z'); assert.equal(r.nights, 2); assert.deepEqual(r.photos, ['https://x/l.jpg']); assert.equal(r.travelerType, 'family');
+    const res = (id, pageName, name) => ({ displayName: { text: name }, basicPropertyData: { id, pageName, location: { countryCode: 'ae', city: 'Dubai' } } });
+    const searchAns = { data: { searchQueries: { search: { results: [res(17790031, 'palm-apartment', 'Palm Apt'), res(23227, 'atlantis-the-palm', 'Atlantis, The Palm')] } } } };
+    const http = { request: async (url, o) => ({ data: o.json.operationName === 'S' ? searchAns : { data: { autoCompleteSuggestions: { results: [{ destination: { destId: '23227', destType: 'HOTEL' }, displayInfo: { title: 'Atlantis, The Palm', subTitle: 'Dubai, United Arab Emirates' } }, { destination: { destId: '-782831', destType: 'CITY' }, displayInfo: { title: 'Dubai' } }] } } } }) };
+    const hit = await booking.resolveSlug(http, 'atlantis-the-palm', 'ae');
+    assert.equal(hit.id, '23227'); assert.equal(hit.url, 'https://www.booking.com/hotel/ae/atlantis-the-palm.html');
+    assert.equal(await booking.resolveSlug(http, 'atlantis-the-palm', 'fr'), null);
+    const hits = await booking.searchBooking(http, 'Atlantis The Palm');
+    assert.equal(hits[0].id, '23227'); assert.equal(hits[0].city, 'Dubai'); assert.equal(hits.length, 2);
 });
 
 test('holidaycheck maps 1-6 scale and texts', async () => {
@@ -221,4 +248,12 @@ test('ostrovok maps reviews and walks languages', async () => {
     assert.equal(rows.length, 98); // 97 own reviews (3 TripAdvisor snippets skipped) + 1 en
     assert.equal(rows[0].hotelName, 'Florinn Mini-Hotel 3*'); assert.equal(rows[97].language, 'en');
     assert.ok(calls.some((u) => u.includes('lang=ru&page=2')));
+});
+
+test('tripadvisor: photos from the review', async () => {
+    const ta = await import('../src/channels/tripadvisor.js');
+    const page = fx('tripadvisor_page.json'); const d = Array.isArray(page) ? page[0] : page;
+    const r0 = d.data.ReviewsProxy_getPublishedReviewsForLocation[0].result.reviews[0];
+    const row = ta.mapReview(r0, { hotelId: '302457' });
+    assert.equal(row.photos.length, 7); assert.match(row.photos[0], /w=1200&h=1200/);
 });

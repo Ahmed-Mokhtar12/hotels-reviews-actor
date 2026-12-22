@@ -1,4 +1,4 @@
-// Normalized row schema (frozen v1). Do not add required fields without updating CONTRACT.md.
+// Normalized row schema (frozen v1, + optional v1.2 fields). Do not add required fields without updating CONTRACT.md.
 export const ROW_TYPES = { REVIEW: 'review', SUMMARY: 'hotelSummary', ERROR: 'error' };
 
 const num = (v) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
@@ -12,6 +12,8 @@ const iso = (d) => {
     const t = new Date(typeof d === 'string' && /^\d{4}-\d{2}-\d{2} \d/.test(d) ? d.replace(' ', 'T') + 'Z' : d);
     return Number.isNaN(t.getTime()) ? null : t.toISOString();
 };
+const bool = (b) => (b === true || b === false ? b : null);
+const month = (m) => (typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m) ? m : null);
 const str = (s) => (s === null || s === undefined ? null : (String(s).trim() || null));
 
 export function makeReview(f, { includeReviewerNames = true } = {}) {
@@ -35,6 +37,7 @@ export function makeReview(f, { includeReviewerNames = true } = {}) {
         language: str(f.language),
         reviewDate: iso(f.reviewDate),
         stayDate: iso(f.stayDate),
+        nights: num(f.nights),
         travelerType: str(f.travelerType),
         roomType: str(f.roomType),
         reviewerName: includeReviewerNames ? str(f.reviewerName) : null,
@@ -43,6 +46,14 @@ export function makeReview(f, { includeReviewerNames = true } = {}) {
         hotelReplyDate: iso(f.hotelReplyDate),
         subRatings: f.subRatings || null,    // { cleanliness: 9.2, ... } on /10 where possible
         helpfulVotes: num(f.helpfulVotes),
+        tags: Array.isArray(f.tags) && f.tags.length ? f.tags : null,
+        photos: Array.isArray(f.photos) && f.photos.length ? f.photos : null,
+        // v1.2 optional fields (null when the site does not give them)
+        recommend: bool(f.recommend),        // reviewer recommends the hotel (HRS, TopHotels)
+        stayVerified: bool(f.stayVerified),  // site says the stay was confirmed (TopHotels)
+        tripMonth: month(f.tripMonth),       // 'YYYY-MM' when only the trip month is known
+        reviewKind: str(f.reviewKind),       // site's own review type (e.g. TopHotels 'claim')
+        inputSite: str(f.inputSite),         // site of the input link when read from a sister site (orbitz, wotif, hotels.com...)
         scrapedAt: new Date().toISOString(),
     };
 }
@@ -55,6 +66,7 @@ export function makeSummary(f) {
         totalReviewsOnChannel: num(f.totalReviews), avgRating10: num(f.avgRating10),
         reviewsReturned: f.reviewsReturned || 0, avgRating10Returned: num(f.avgRating10Returned), newestReviewDate: iso(f.newestReviewDate),
         partial: !!f.partial, partialReason: str(f.partialReason),
+        subRatings: f.subRatings && Object.keys(f.subRatings).length ? f.subRatings : null,
         matchVia: str(f.matchVia), scanned: f.scanned ?? null, filteredOut: f.filteredOut ?? null, scrapedAt: new Date().toISOString(),
     };
 }

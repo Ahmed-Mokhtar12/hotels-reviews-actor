@@ -172,7 +172,7 @@
           "object",
           "null"
         ],
-        "description": "Category scores on /10 where possible."
+        "description": "Category scores on /10 where possible (per review, or per hotel on summary rows)."
       },
       "helpfulVotes": {
         "type": [
@@ -326,6 +326,68 @@
       },
       "scrapedAt": {
         "type": "string"
+      },
+      "nights": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Nights stayed (Booking.com, where the channel shows it)."
+      },
+      "photos": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "description": "URLs of photos the guest added to the review."
+      },
+      "tags": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "description": "Short labels the guest or channel attached to the review (e.g. Google hotel highlights, TripAdvisor trip type)."
+      },
+      "recommend": {
+        "type": [
+          "boolean",
+          "null"
+        ],
+        "description": "Reviewer recommends the hotel (HRS, TopHotels)."
+      },
+      "stayVerified": {
+        "type": [
+          "boolean",
+          "null"
+        ],
+        "description": "The site says the stay was confirmed (TopHotels)."
+      },
+      "tripMonth": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Trip month YYYY-MM when only the month is known."
+      },
+      "reviewKind": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Site's own review type (TopHotels: review, claim, serviceRating)."
+      },
+      "inputSite": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Site of the input link when reviews were read from a sister site (e.g. orbitz.com via Expedia)."
       }
     },
     "required": [
