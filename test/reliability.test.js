@@ -94,3 +94,13 @@ test('a typed sub-brand word missing in the hit is the sister hotel', () => {
     assert.ok(g.score < 0.7);
     assert.ok(top(['Holiday Inn Express Singapore Clarke Quay'], [{ id: 'ok', name: 'Holiday Inn Express Singapore Clarke Quay by IHG', city: 'Singapore' }]).score >= 0.9);
 });
+
+test('Google page: list of cards and TripAdvisor price offer', async () => {
+    const { parseGoogleSearch } = await import('../src/match.js');
+    const card = (n, e) => `<a jscontroller="Nt9mXe" aria-label="${n}" data-suffix="" href="/travel/hotels/entity/${e}?q=x">`;
+    const p = parseGoogleSearch(card('Hotel Indigo Edinburgh by IHG', 'ChgIl5yrtauM7ufhARoL') + card('Hotel Indigo Edinburgh - Princes Street by IHG', 'ChcIipjMx8OMnM1tGgsv'));
+    assert.deepEqual(p.pairs, []); assert.equal(p.list.length, 2);
+    assert.equal(top(['Hotel Indigo Edinburgh'], p.list).name, 'Hotel Indigo Edinburgh by IHG');
+    const q = parseGoogleSearch('<a aria-label="Open Radisson Blu Hotel in a new tab." href="/travel/hotels/entity/Chg1?q=x"><a href="x?pcurl=https://www.tripadvisor.com/HotelHighlight?detail%3D4562615%26m%3D1">');
+    assert.equal(q.tripadvisor.id, '4562615');
+});

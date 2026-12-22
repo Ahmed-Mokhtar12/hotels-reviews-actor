@@ -145,9 +145,14 @@ export function parseGoogleSearch(html) {
     const ta = [];
     for (const m of html.matchAll(/aria-label="Tripadvisor [\d.]+ out of 5 from ([\d,]+) reviews\."[^>]*?href="[^"]*?Hotel_Review-g(\d+)-d(\d+)/g)) ta.push({ reviews: Number(m[1].replace(/,/g, '')), geoId: m[2], id: m[3] });
     ta.sort((a, b) => b.reviews - a.reviews);
+    // Several hotels fit: Google shows a list of cards instead of one hotel's panel.
+    const list = [];
+    for (const m of html.matchAll(/jscontroller="Nt9mXe" aria-label="([^"]+)"[^>]*?href="\/travel\/hotels\/entity\/([A-Za-z0-9_-]{10,})\?/g)) if (!list.some((x) => x.entity === m[2])) list.push({ name: decode(m[1]), entity: m[2] });
+    // TripAdvisor's price offer in the hotel's panel names the same listing when the review link is missing.
+    const offer = dominant(counts(/tripadvisor\.com\/HotelHighlight(?:\?|%3F)detail(?:=|%3D)(\d+)/gi, html));
     return {
-        detail, pairs,
-        tripadvisor: ta[0] || null,
+        detail, pairs, list,
+        tripadvisor: ta[0] || (offer && pairs.length ? { id: offer } : null),
         tripcomIds: counts(/trip\.com\/hotels\/(?:detail|redirect)\?[^"\s]*?hotelid=(\d+)/gi, u),
         expediaIds: counts(/(?:expedia|hotels)\.com\/Hotel-Search\?[^"\s]*?selected=(\d+)/gi, u),
         bookingIds: counts(/booking\.com\/[^"\s]*?dest_id=(\d+)[^"\s]*?dest_type=hotel/gi, u),
@@ -177,7 +182,9 @@ async function googleReviewsOf(http, entity, src) {
 
 export async function googleHub(name, resi) {
     const http = resi.client({ country: 'US' });
-    const get = async (q) => parseGoogleSearch((await http.request(`${G}/travel/search?q=${encodeURIComponent(q)}&hl=en&gl=us`, { headers: { accept: 'text/html,application/xhtml+xml', 'accept-language': 'en-US,en;q=0.9', cookie: CONSENT } })).text);
+    let list = [];
+    const page = async (path) => parseGoogleSearch((await http.request(`${G}${path}`, { headers: { accept: 'text/html,application/xhtml+xml', 'accept-language': 'en-US,en;q=0.9', cookie: CONSENT } })).text);
+    const get = async (q) => { const p = await page(`/travel/search?q=${encodeURIComponent(q)}&hl=en&gl=us`); if (!p.pairs.length && !list.length) list = p.list; return p; };
     let pg = await get(name);
     if (!pg.pairs.length && !/\bhotel\b/i.test(name)) pg = await get(`${name} hotel`); // Google sometimes shows places/rentals first
     // Booking/Expedia style names carry brand tails Google does not use ("... by IHG", "..., Vignette Collection", "... - Adults only").
@@ -187,6 +194,14 @@ export async function googleHub(name, resi) {
     if (!pg.pairs.length && en !== name) pg = await get(en); // "… Wien …" -> "… Vienna …"
     // Google answers "nothing found" when one word is too much ("Premier Inn Dubai Ibn Battuta Mall"): once more without the last word.
     if (!pg.pairs.length && tokens(name).length >= 4) pg = await get(name.trim().split(/\s+/).slice(0, -1).join(' '));
+    // Google listed several hotels ("Hotel Indigo Edinburgh" has two): open the one whose name fits, if one clearly does.
+    if (!pg.pairs.length && list.length) {
+        const [a, b] = rankHits([name], list);
+        if (a.score >= MATCH_MIN && (!b || a.score > b.score)) {
+            const p = await page(`/travel/hotels/entity/${a.entity}?hl=en&gl=us`);
+            pg = { ...p, detail: true, pairs: [{ name: a.name, entity: a.entity }], tripadvisor: p.tripadvisor };
+        }
+    }
     let pick = best(name, null, pg.pairs);
     if (pg.detail && pg.pairs[0]) {
         // Google opened one hotel's panel: its own entity resolution chose it. Trust it when all of its name words are in the query.
@@ -279,6 +294,16 @@ export async function autoMatch(query, { channels, http, getResi, log }) {
     let hub = null;
     if (needHub) {
         try { hub = await googleHub(query, resi); } catch (e) { if (e?.name === 'BudgetError') throw e; log?.warning?.(`auto-match google: ${e.message}`); hub = { ok: false, error: e.message }; }
+    }
+    // Google knows some hotels only by name + street. Booking.com gives the street; the panel must sit on Booking's coordinates.
+    if (hub && !hub.ok && !hub.error) {
+        try {
+            const b = best(query, null, await searchBooking(resi.client({ country: 'US' }), query));
+            if (b && b.score >= 0.9 && b.address && b.lat) {
+                const h2 = await googleHub(`${headName(b.name)}, ${b.address}, ${b.city || ''}`, resi);
+                if (h2.ok && h2.geo && km(h2.geo, b) <= 0.3) hub = { ...h2, score: Math.max(h2.score, b.score), query };
+            }
+        } catch (e) { if (e?.name === 'BudgetError') throw e; log?.warning?.(`auto-match google by address: ${e.message}`); }
     }
     const canon = hub?.ok ? hub.name : null;
     const hubMsg = hub?.error ? `Google search failed (${hub.error})` : hub?.candidate ? `Google's best match "${hub.candidate.name}" scored ${hub.candidate.score} < ${MATCH_MIN}` : 'Google found no hotel for this name';
