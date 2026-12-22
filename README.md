@@ -1,6 +1,6 @@
-# Hotel Reviews Scraper: every review site in one dataset
+# Hotel Reviews Aggregator: 19 review sites in one dataset
 
-**Scrape hotel reviews from Google, Booking.com, Expedia / Hotels.com, TripAdvisor, Agoda, Trip.com, Airbnb and 12 more sites in one run.** Type a hotel name and the Actor finds the same hotel on each site, then returns every review in one clean table: same columns for all sites, every rating on a /10 scale, hotel replies included. **$1.50 per 1,000 reviews**, and summary and error rows are free. Built by **DigitLab** (Dubai).
+**Hotel reviews aggregator: scrape hotel reviews from 19 sites in one run, including Google, Booking.com, Expedia / Hotels.com, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck, HRS, Jalan, Naver, Yanolja and Ostrovok.** Type a hotel name and the Actor finds the same hotel on each site, then returns every review in one clean table: same columns for all sites, every rating on a /10 scale, hotel replies included. **$1.50 per 1,000 reviews**, and summary and error rows are free. Built by **DigitLab** (Dubai).
 
 ![Hotel reviews from 7 sites in one table](https://api.apify.com/v2/key-value-stores/prUGrBeq3dOwoOMth/records/shot1.png)
 
@@ -15,14 +15,14 @@
 
 | | This Actor | One scraper per site |
 |---|---|---|
-| Sites in one run | **16** | 1 each |
+| Sites in one run | **19** | 1 each |
 | Input | Hotel name, URL or ID | A URL per site, found by hand |
 | Output columns | Same for every site | Different per site |
 | Ratings | All on /10, original kept | 1–5, 1–6, /10 mixed |
 | Only new reviews on schedules | ✔ per hotel and site | Rarely |
 | Slack / webhook digest + bad-review alerts | ✔ | ✖ |
 | AI summary per hotel | ✔ (optional, your key) | ✖ |
-| Price | $1.50 / 1,000 reviews | usually $2–5 / 1,000 per site |
+| Hotel matched across sites | ✔ strict check, wrong hotels rejected | ✖ you match by hand |
 
 ## What can this hotel reviews scraper do?
 
