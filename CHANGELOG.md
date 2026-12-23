@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15 – beta 0.10.25, not published
+- **Free offer for invited accounts.** Reviews are not charged for accounts on the owner's list, up to a number of reviews and an end date. Everyone else is charged as before.
+- The run that reaches the limit stops there and is not charged (free row `FREE_OFFER_USED_UP`). Later runs, and runs after the end date, are charged at the normal price and say so in the log.
+
 ## 0.14 – 2026-12-23
 - **City always checked.** A hotel whose name exists in several cities ("Gevora Hotel", "Hotel Bristol", "Central Hotel") is accepted only when the site lists it in the right city.
 - An airport hotel is no longer mixed up with the city hotel of the same brand. "High St." and "High Street" are the same.
