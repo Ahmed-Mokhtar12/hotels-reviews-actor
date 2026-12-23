@@ -1,7 +1,8 @@
 # STATUS — Hotels Reviews Scraper (DigitLab)
-Updated: 2026-12-22 10:55 (Dubai)
+Updated: 2026-12-23 06:35 (Dubai)
 
 - **v0.13 PUBLISHED 22 Dec 10:54 Dubai (Ahmed OK on card): latest = build 0.8.12 EUXp99UhTUpaKX3mP** (code pushed into version 0.8, ANTHROPIC key kept; roll back = tag latest to 0.8.11). Smoke NAsxCvF13wD2ATBYJ and default input HRMB2337ki1RUVeGJ OK. 3-day stability watch 23-25 Dec: daily canary 06:00 Dubai (now 15 links + 3 names) + 20 new hotels a day. Beta details (22 Dec, thread "Test actor reliability on 20 hotels"; Apify version 0.10 tag `beta`, build 0.10.19, same code as 0.10.17). Goal set by Ahmed 22 Dec: actor ready for the first 5 invited users. Gate: 1) all test runs finish, 2) no reviews from a wrong hotel, 3) a failing site is shown clearly and not charged, 4) fixes live + 3 stable days.
+  - **Stability day 1 (23 Dec) PASSED on latest 0.8.12:** canary wLaAiEbeXgaJ8kpN0 OK (16 sites, 42 s); 31 hotels by name (20 never used before; runs day1 + day1b, 175 s + 111 s), 228 hotel/site matches, 0 wrong, 0 duplicates, 5,842 reviews saved = charged. Found: "City Center" typed vs "City Centre" on the site scored 0.65 and was skipped (Hampton Liverpool: only 2 sites). Fixed in `src/match.js` (SPELL), beta 0.10.20 WAbJllgKqOYvt9ev2, run z8Je0okqn92GOP5yr OK (7 sites). NOT live: publish after the watch with Ahmed's OK.
   - Same 20 hotels, 8 sites with name search (160 hotel/site pairs): live 0.8.11 = 122 right, 7 WRONG hotels (charged); beta 0.10.15 = 152 right, 0 wrong. One 20-hotel run (100 reviews per site): live 685 s, beta 264-429 s. Deep run (10,000 reviews): live 930 s, beta 221 s.
   - Hotels not used while fixing: set 1 (20 hotels, 0.10.14) 1 wrong (Radisson Blu Royal Bergen for Copenhagen, HolidayCheck) -> fixed; set 2 (20 hotels, 0.10.15) 0 wrong of 137 matches; set 3 (12 hotels, 10 of them new, 0.10.17) 0 wrong of 91 matches.
   - 0 blocked responses, 0 duplicate rows, charged rows = saved rows in every run.

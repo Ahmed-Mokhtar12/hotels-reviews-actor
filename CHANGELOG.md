@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased (beta 0.10.20)
+- British and American spelling count as the same word in hotel names (Centre/Center, Harbour/Harbor, Theatre/Theater).
+
 ## 0.13 – 2026-12-22
 Reliability round, tested on more than 70 hotels in 30 countries.
 - **Wrong hotels rejected.** Matching now also uses coordinates (Google, Booking.com, Expedia), the hotel's address, sister-hotel words (budget, express, bay, garden) and the city, so "Rixos Premium Belek" no longer returns Rixos Premium Alamein and "ibis budget" no longer returns "ibis".

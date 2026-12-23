@@ -110,3 +110,9 @@ test('same brand name in another city, city only in the address', () => {
     assert.ok(strict('Radisson Blu Royal Hotel Copenhagen', 'Radisson Blu Royal Hotel', 'Kopenhagen Dänemark') >= 0.9);
     assert.ok(strict('Radisson Blu Royal Hotel Copenhagen', 'Radisson Blu Royal Hotel', '') < 0.7);
 });
+
+test('British and American spelling are the same word', () => {
+    assert.ok(strict('Hampton by Hilton Liverpool City Center', 'Hampton by Hilton Liverpool City Centre', 'Liverpool') >= 0.9);
+    assert.ok(strict('Hampton by Hilton Liverpool City Center', 'Hampton by Hilton Liverpool John Lennon Airport', 'Liverpool') < 0.7);
+    assert.ok(strict('Sofitel Sydney Darling Harbor', 'Sofitel Sydney Darling Harbour', 'Sydney') >= 0.9);
+});

@@ -24,7 +24,9 @@ const CITY_EN = { singapur: 'singapore', kioto: 'kyoto', tokio: 'tokyo', rom: 'r
     neapel: 'naples', napoli: 'naples', torino: 'turin', lissabon: 'lisbon', lisboa: 'lisbon', prag: 'prague', praha: 'prague', warschau: 'warsaw', warszawa: 'warsaw', krakau: 'krakow', kopenhagen: 'copenhagen', kobenhavn: 'copenhagen', brussel: 'brussels', bruxelles: 'brussels',
     athen: 'athens', moskau: 'moscow', moskva: 'moscow', kairo: 'cairo', genf: 'geneva', geneve: 'geneva', nizza: 'nice', peking: 'beijing', bukarest: 'bucharest', bucuresti: 'bucharest', havanna: 'havana', marrakesch: 'marrakech', marrakesh: 'marrakech', sevilla: 'seville', nurnberg: 'nuremberg', antwerpen: 'antwerp', beograd: 'belgrade' };
 // "ue/oe/ae" is another way to write ü/ö/ä; folding both sides the same way keeps every comparison fair.
-const fold = (t) => { const f = t.replace(/ue/g, 'u').replace(/oe/g, 'o').replace(/ae/g, 'a'); return CITY_EN[f] || CITY_EN[t] || f; };
+// British and American spelling are the same word ("City Centre" / "City Center").
+const SPELL = { centre: 'center', harbour: 'harbor', theatre: 'theater' };
+const fold = (t) => { if (SPELL[t]) return SPELL[t]; const f = t.replace(/ue/g, 'u').replace(/oe/g, 'o').replace(/ae/g, 'a'); return CITY_EN[f] || CITY_EN[t] || f; };
 // The typed name with its city in English ("Meininger Hotel Vienna Downtown Franz").
 export const englishName = (name) => String(name || '').split(/\s+/).map((w) => { const t = tokens(w); return t.length === 1 && Object.values(CITY_EN).includes(t[0]) ? t[0][0].toUpperCase() + t[0].slice(1) : w; }).join(' ');
 export const tokens = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[’']/g, '')
