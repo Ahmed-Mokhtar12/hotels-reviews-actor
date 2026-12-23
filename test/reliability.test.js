@@ -149,3 +149,9 @@ test('long exact name in a suburb, and "High St." = "High Street"', () => {
     assert.ok(k.score >= 0.9);
     assert.ok(strict('Holiday Inn London Kensington High Street', 'Holiday Inn London Kensington High St. by IHG', 'London') >= 0.9);
 });
+
+test('a hostel is not the hotel of the same name', () => {
+    assert.ok(strict('Central Hotel Dublin', 'Hostel The Dublin Central', 'Dublin Leinster Irland') < 0.7);
+    assert.ok(strict('Queens Hotel London', 'The Queens Hostel', 'London') < 0.7);
+    assert.ok(strict('Generator Rome', 'Hostel Generator Rome', 'Rom Latium Italien') >= 0.9);
+});

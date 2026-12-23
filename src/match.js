@@ -69,7 +69,8 @@ export function matchScore(query, name, city = '', { strict = false, place = [] 
     const same = (N) => N.size && [...N].every((t) => rq.has(t)) && [...rq].every((t) => N.has(t) || C.has(t) || (here && P.has(t))) && [...N].some((t) => !C.has(t));
     if (same(nn)) return 1; // same words, city included
     // "Hostel Generator Rome" is "Generator Rome": the type word alone is not another hotel.
-    if (nn.has('hostel') && !rq.has('hostel')) { const h = new Set(nn); h.delete('hostel'); if (same(h)) return 0.95; }
+    // Not when "hotel" was typed, or when only common words are left ("Hostel The Dublin Central" is not "Central Hotel Dublin").
+    if (nn.has('hostel') && !rq.has('hostel') && !/\bhotel\b/i.test(query) && [...nn].some((t) => t !== 'hostel' && !C.has(t) && !GENERIC.has(t))) { const h = new Set(nn); h.delete('hostel'); if (same(h)) return 0.95; }
     // "Jumeirah Burj Al Arab", "Danieli, Venezia, A Four Seasons Hotel": the operator's name added to the same hotel, in the same city.
     const bare = new Set([...nn].filter((t) => rq.has(t) || !CHAIN.includes(t)));
     if (bare.size < nn.size && here && same(bare) && [...bare].some((t) => !C.has(t) && !GENERIC.has(t))) return 0.93;

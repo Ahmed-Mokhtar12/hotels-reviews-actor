@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased (beta 0.10.23)
+## Unreleased (beta 0.10.24)
+- A hostel is no longer taken for a hotel with the same name ("Hostel The Dublin Central" for "Central Hotel Dublin").
+
+## 0.14 – 2026-12-23
 - **City always checked.** A hotel whose name exists in several cities ("Gevora Hotel", "Hotel Bristol", "Central Hotel") is accepted only when the site lists it in the right city.
 - An airport hotel is no longer mixed up with the city hotel of the same brand. "High St." and "High Street" are the same.
 - **Less memory.** Large runs use about a third of the memory they did; default memory is now 1 GB.
