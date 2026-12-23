@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased (beta 0.10.20)
+## Unreleased (beta 0.10.23)
+- **City always checked.** A hotel whose name exists in several cities ("Gevora Hotel", "Hotel Bristol", "Central Hotel") is accepted only when the site lists it in the right city.
+- An airport hotel is no longer mixed up with the city hotel of the same brand. "High St." and "High Street" are the same.
+- **Less memory.** Large runs use about a third of the memory they did; default memory is now 1 GB.
 - British and American spelling count as the same word in hotel names (Centre/Center, Harbour/Harbor, Theatre/Theater).
 
 ## 0.13 – 2026-12-22

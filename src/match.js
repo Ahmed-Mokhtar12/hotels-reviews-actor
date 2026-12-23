@@ -22,10 +22,11 @@ const TYPE = new Set(['apartment', 'apartments', 'serviced', 'residence', 'resid
 // One spelling per city, whatever language the hotel name or the site uses (Wien = Vienna, München = Muenchen = Munich).
 const CITY_EN = { singapur: 'singapore', kioto: 'kyoto', tokio: 'tokyo', rom: 'rome', roma: 'rome', wien: 'vienna', munchen: 'munich', koln: 'cologne', mailand: 'milan', milano: 'milan', venedig: 'venice', venezia: 'venice', florenz: 'florence', firenze: 'florence',
     neapel: 'naples', napoli: 'naples', torino: 'turin', lissabon: 'lisbon', lisboa: 'lisbon', prag: 'prague', praha: 'prague', warschau: 'warsaw', warszawa: 'warsaw', krakau: 'krakow', kopenhagen: 'copenhagen', kobenhavn: 'copenhagen', brussel: 'brussels', bruxelles: 'brussels',
-    athen: 'athens', moskau: 'moscow', moskva: 'moscow', kairo: 'cairo', genf: 'geneva', geneve: 'geneva', nizza: 'nice', peking: 'beijing', bukarest: 'bucharest', bucuresti: 'bucharest', havanna: 'havana', marrakesch: 'marrakech', marrakesh: 'marrakech', sevilla: 'seville', nurnberg: 'nuremberg', antwerpen: 'antwerp', beograd: 'belgrade' };
+    athen: 'athens', moskau: 'moscow', moskva: 'moscow', kairo: 'cairo', genf: 'geneva', geneve: 'geneva', nizza: 'nice', peking: 'beijing', bukarest: 'bucharest', bucuresti: 'bucharest', havanna: 'havana', marrakesch: 'marrakech', marrakesh: 'marrakech', sevilla: 'seville', nurnberg: 'nuremberg', antwerpen: 'antwerp', beograd: 'belgrade',
+    danzig: 'gdansk', breslau: 'wroclaw', luzern: 'lucerne', korfu: 'corfu', kreta: 'crete', haag: 'hague', kapstadt: 'cape', edinburg: 'edinburgh', strassburg: 'strasbourg', teneriffa: 'tenerife', mallorca: 'majorca', sizilien: 'sicily', algier: 'algiers', tiflis: 'tbilisi' };
 // "ue/oe/ae" is another way to write ü/ö/ä; folding both sides the same way keeps every comparison fair.
 // British and American spelling are the same word ("City Centre" / "City Center").
-const SPELL = { centre: 'center', harbour: 'harbor', theatre: 'theater' };
+const SPELL = { centre: 'center', harbour: 'harbor', theatre: 'theater', street: 'st', road: 'rd', avenue: 'ave' };
 const fold = (t) => { if (SPELL[t]) return SPELL[t]; const f = t.replace(/ue/g, 'u').replace(/oe/g, 'o').replace(/ae/g, 'a'); return CITY_EN[f] || CITY_EN[t] || f; };
 // The typed name with its city in English ("Meininger Hotel Vienna Downtown Franz").
 export const englishName = (name) => String(name || '').split(/\s+/).map((w) => { const t = tokens(w); return t.length === 1 && Object.values(CITY_EN).includes(t[0]) ? t[0][0].toUpperCase() + t[0].slice(1) : w; }).join(' ');
@@ -41,7 +42,7 @@ const BRAND = new Set([...CHAIN, 'managed', 'collection', 'autograph', 'curio', 
 // A word that separates two sister hotels standing next to each other: never repaired by "same place on the map".
 const SIBLING = new Set(['budget', 'styles', 'express', 'annex', 'annexe', 'bay', 'garden', 'gardens', 'residence', 'residences', 'suites', 'villas', 'club', 'park', 'tower', 'towers', 'royal', 'east', 'west', 'north', 'south']);
 // Typed but missing in the hit = the sister hotel ("ibis budget Berlin X" is not "ibis Berlin X").
-const SUBBRAND = new Set(['budget', 'styles', 'express', 'annex', 'annexe', 'bay', 'garden', 'suites', 'villas', 'residences']);
+const SUBBRAND = new Set(['budget', 'styles', 'express', 'annex', 'annexe', 'bay', 'garden', 'suites', 'villas', 'residences', 'airport']);
 const TAIL = /\s+[-–—|]\s+.*$|\s*\([^)]*\)\s*$/;
 export const headName = (name) => String(name || '').replace(TAIL, '').trim();
 // "Al Dau" = "ALDAU": two neighbouring words on one side that are one word on the other side become that word.
@@ -94,10 +95,34 @@ export function matchScore(query, name, city = '', { strict = false, place = [] 
     return Math.round(s * 100) / 100;
 }
 
+// City words of a Google address, without the street (first part) and the country (last part).
+// "Sheikh Zayed Rd - Trade Centre - Dubai - United Arab Emirates" -> trade, center, dubai.
+const COMMON = new Set(['new', 'san', 'santa', 'saint', 'st', 'city', 'north', 'south', 'east', 'west', 'port', 'al', 'el', 'la', 'le', 'los', 'las', 'de', 'del', 'di', 'da', 'united']);
+const CITY_STATE = /singapore|monaco|hong kong|maca[uo]|gibraltar|luxembourg/i;
+export function areaOf(address) {
+    const parts = String(address || '').split(/,|\s[-–]\s/).map((x) => x.trim()).filter(Boolean);
+    if (parts.length > 1) parts.shift();
+    if (parts.length > 1 && !CITY_STATE.test(parts[parts.length - 1])) parts.pop();
+    return tokens(parts.join(' ')).filter((t) => !/^\d+$/.test(t));
+}
+// Is the hit in the city the hotel is in? Google's name of a hotel often has no city ("Gevora Hotel"), so a perfect match on
+// that name says nothing about the city: "Hotel Gevora" in Thanesar, India was taken for "Gevora Hotel Dubai".
+// Proof = the hit's city is typed, or is in Google's address / the city Booking.com or Expedia give at the same coordinates.
+function cityProven(typed, hit, area) {
+    const T = new Set(tokens(typed)); const A = new Set(area); const C = tokens(hit.city);
+    const key = C.filter((t) => !COMMON.has(t)); const use = key.length ? key : C;
+    if (use.some((t) => T.has(t) || A.has(t))) return true;
+    // Same city in another language (Teneriffa / Tenerife): the first five letters are the same.
+    if (use.some((t) => t.length >= 5 && [...T, ...A].some((x) => x.length >= 5 && x.slice(0, 5) === t.slice(0, 5)))) return true;
+    // Suburb as city ("Hilton Garden Inn Frankfurt Airport", Kelsterbach): the whole typed name, city included (or four words and more), is in the hit's name.
+    const N = new Set(tokens(hit.name));
+    return [...T].every((t) => N.has(t)) && (!A.size || T.size >= 4 || [...T].some((t) => A.has(t)));
+}
+
 // Channel hits, best first. names = the typed name + names of the same hotel already proven elsewhere (Google, or a
 // Booking/Expedia hit at the same coordinates). geo = Google's coordinates of the hotel, used when the hit has its own:
 // > 3 km away is never the hotel; <= 200 m away with mostly the same words is.
-export function rankHits(names, hits, { geo = null, place = [] } = {}) {
+export function rankHits(names, hits, { geo = null, place = [], area = null } = {}) {
     const opt = { strict: true, place };
     const heads = hits.map((h) => { const hd = headName(h.name); return hd && hd !== h.name && tokens(hd).length >= 2 ? Math.max(...names.map((n) => matchScore(n, hd, h.city, opt))) : 0; });
     const scored = hits.map((h, i) => {
@@ -116,6 +141,8 @@ export function rankHits(names, hits, { geo = null, place = [] } = {}) {
                 if (near) score = 0.95;
             }
         }
+        // Only a hit with coordinates near Google's does not need its city checked.
+        if (area && distanceKm == null && !cityProven(names[0], h, area)) score = Math.min(score, 0.65);
         return { ...h, score, distanceKm };
     });
     return scored.sort((a, b) => b.score - a.score || (a.distanceKm ?? 99) - (b.distanceKm ?? 99));
@@ -155,7 +182,8 @@ export function parseGoogleSearch(html) {
     for (const m of html.matchAll(/jscontroller="Nt9mXe" aria-label="([^"]+)"[^>]*?href="\/travel\/hotels\/entity\/([A-Za-z0-9_-]{10,})\?/g)) if (!list.some((x) => x.entity === m[2])) list.push({ name: decode(m[1]), entity: m[2] });
     // TripAdvisor's price offer in the hotel's panel names the same listing when the review link is missing.
     const offer = dominant(counts(/tripadvisor\.com\/HotelHighlight(?:\?|%3F)detail(?:=|%3D)(\d+)/gi, html));
-    return {
+    // Copied through JSON: a piece cut out of a page keeps the whole page (2-3 MB) in memory as long as the piece lives.
+    return JSON.parse(JSON.stringify({
         detail, pairs, list,
         tripadvisor: ta[0] || (offer && pairs.length ? { id: offer } : null),
         tripcomIds: counts(/trip\.com\/hotels\/(?:detail|redirect)\?[^"\s]*?hotelid=(\d+)/gi, u),
@@ -167,7 +195,7 @@ export function parseGoogleSearch(html) {
         travelokaIds: counts(/traveloka\.com\/[^"\s]*?hotelId=(\d+)/gi, u),
         geo: panelGeo(html),
         address: (html.match(/address is ([^"<>]{5,250})"/) || [])[1] ? decode(html.match(/address is ([^"<>]{5,250})"/)[1]) : null,
-    };
+    }));
 }
 
 // Review ids of one partner source inside Google's own review list (exact for that hotel).
@@ -316,8 +344,9 @@ export async function autoMatch(query, { channels, http, getResi, log }) {
     // Names, coordinates and address words every channel hit is checked against. Booking and Expedia hits that sit on
     // Google's coordinates add their own spelling of the hotel name for the channels that give no coordinates.
     const names = hub?.ok ? [...hub.names] : [];
-    const ctx = { geo: hub?.ok && hub.score >= 0.8 ? hub.geo : null, place: hub?.ok ? hub.place : [] };
-    const learn = (b) => { if (b && b.score >= 0.9 && b.distanceKm != null && b.distanceKm <= 0.2) for (const n of [b.name, headName(b.name)]) if (tokens(n).length >= 2 && !names.includes(n)) names.push(n); };
+    const ctx = { geo: hub?.ok && hub.score >= 0.8 ? hub.geo : null, place: hub?.ok ? hub.place : [], area: hub?.ok ? areaOf(hub.page.detail ? hub.page.address : '') : [] };
+    const learn = (b) => { if (b && b.score >= 0.9 && b.distanceKm != null && b.distanceKm <= 0.2) ctx.area.push(...tokens(b.city).filter((t) => !COMMON.has(t)));
+        if (b && b.score >= 0.9 && b.distanceKm != null && b.distanceKm <= 0.2) for (const n of [b.name, headName(b.name)]) if (tokens(n).length >= 2 && !names.includes(n)) names.push(n); };
     const learned = [];
     const jobs = [];
     if (want('google')) jobs.push(safe('google', async () => {

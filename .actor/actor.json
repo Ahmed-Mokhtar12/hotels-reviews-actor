@@ -5,6 +5,8 @@
   "description": "Hotel reviews aggregator for 19 sites: Google, Booking, Expedia, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck, HRS, Jalan, Naver, Yanolja & more in one clean dataset.",
   "version": "0.10",
   "buildTag": "beta",
+  "minMemoryMbytes": 512,
+  "defaultMemoryMbytes": 1024,
   "input": "./input_schema.json",
   "storages": {
     "dataset": "./dataset_schema.json"

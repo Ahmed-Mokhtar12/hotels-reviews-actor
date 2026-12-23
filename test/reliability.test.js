@@ -1,7 +1,7 @@
 // Regressions from the 20-hotel reliability test (22 Dec 2026). Names, cities and coordinates are the live answers.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matchScore, rankHits, panelGeo, headName, englishName } from '../src/match.js';
+import { matchScore, rankHits, areaOf, panelGeo, headName, englishName } from '../src/match.js';
 import { pageLoop, isLast } from '../src/channels/_paging.js';
 
 const strict = (q, n, c, place) => matchScore(q, n, c, { strict: true, place });
@@ -115,4 +115,37 @@ test('British and American spelling are the same word', () => {
     assert.ok(strict('Hampton by Hilton Liverpool City Center', 'Hampton by Hilton Liverpool City Centre', 'Liverpool') >= 0.9);
     assert.ok(strict('Hampton by Hilton Liverpool City Center', 'Hampton by Hilton Liverpool John Lennon Airport', 'Liverpool') < 0.7);
     assert.ok(strict('Sofitel Sydney Darling Harbor', 'Sofitel Sydney Darling Harbour', 'Sydney') >= 0.9);
+});
+
+test('a match on the city-less Google name needs the right city', () => {
+    const area = areaOf('Sheikh Zayed Rd - Trade Centre - DIFC - Dubai - United Arab Emirates');
+    const f = (typed, hit, ctx = {}) => rankHits([typed, 'Gevora Hotel'], [hit], { area, ...ctx })[0].score;
+    assert.ok(f('Gevora Hotel Dubai', { name: 'Hotel Gevora', city: 'Thanesar' }) < 0.7);
+    assert.ok(f('Gevora Hotel', { name: 'Hotel Gevora', city: 'Thanesar' }) < 0.7);
+    assert.ok(f('Gevora Hotel Dubai', { name: 'Hotel Gevora', city: '' }) < 0.7);
+    assert.ok(f('Gevora Hotel Dubai', { name: 'Hotel Gevora', city: 'Thanesar' }, { area: [] }) < 0.7);
+    assert.equal(f('Gevora Hotel Dubai', { name: 'Gevora Hotel', city: 'Dubai' }), 1);
+    assert.equal(f('Gevora Hotel', { name: 'Gevora Hotel', city: 'Dubai' }), 1);
+});
+
+test('city check: suburbs, other languages, city states', () => {
+    const f = (names, name, city, address, more = []) => rankHits(names, [{ name, city }], { area: [...areaOf(address), ...more] })[0].score;
+    assert.ok(f(['Hilton Garden Inn Frankfurt Airport'], 'Hilton Garden Inn Frankfurt Airport', 'Kelsterbach', 'The Squaire, Am Flughafen, 60549 Frankfurt am Main, Germany') >= 0.9);
+    assert.ok(f(['La Mamounia'], 'La Mamounia', 'Marrakesch Marokko', 'Avenue Bab Jdid, Marrakesh 40040, Morocco') >= 0.9);
+    assert.ok(f(['The Fullerton Hotel'], 'The Fullerton Hotel', 'Singapore', '1 Fullerton Square, Singapore 049178') >= 0.9);
+    assert.ok(f(['The Fullerton Hotel'], 'The Fullerton Hotel', 'Sydney', '1 Fullerton Square, Singapore 049178') < 0.7);
+    assert.ok(f(['Hotel Metropole Geneva', 'Hotel Metropole'], 'Hotel Metropole', 'Interlaken', 'Quai du General-Guisan 34, 1204 Geneve, Switzerland') < 0.7);
+    // Booking.com says "Belek" at Google's coordinates; the address only says Serik.
+    assert.ok(f(['Rixos Premium', 'Rixos Premium Belek'], 'Rixos Premium Belek', 'Belek', 'Ileribasi Mevkii, 07525 Serik/Antalya, Turkey', ['belek']) >= 0.9);
+});
+
+test('the airport hotel is not the city hotel of the same brand', () => {
+    assert.ok(strict('Hilton Garden Inn Krakow Airport', 'Hilton Garden Inn Kraków', 'Krakau Kleinpolen Polen') < 0.7);
+    assert.ok(strict('Hilton Garden Inn Krakow Airport', 'Hilton Garden Inn Krakow Airport', 'Balice') >= 0.9);
+});
+
+test('long exact name in a suburb, and "High St." = "High Street"', () => {
+    const k = rankHits(['Hilton Garden Inn Krakow Airport'], [{ name: 'Hilton Garden Inn Krakow Airport', city: 'Morawica Kleinpolen Polen' }], { area: areaOf('Medweckiego 3, 32-083 Balice, Poland') })[0];
+    assert.ok(k.score >= 0.9);
+    assert.ok(strict('Holiday Inn London Kensington High Street', 'Holiday Inn London Kensington High St. by IHG', 'London') >= 0.9);
 });
