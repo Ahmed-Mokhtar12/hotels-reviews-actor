@@ -102,7 +102,7 @@ test('TopHotels: parseTarget, list page, full review page, fetch with full text'
     const urls = [];
     const http = { request: async (u) => { urls.push(u); return { text: /\/review\//.test(u) ? review : list }; } };
     const rows = []; for await (const x of th.fetchReviews({ channel: 'tophotels', hotelId: '36568' }, { maxReviews: 3, tophotelsFullText: true }, { http })) rows.push(x);
-    assert.equal(rows.length, 3); assert.match(urls[0], /reviews\/list\?sort=-date&per-page=100&page=1$/);
+    assert.equal(rows.length, 3); assert.match(urls[0], /reviews\/list\?sort=-date&per-page=50&page=1$/);
     assert.ok(rows[0].text.startsWith('Попали')); assert.equal(rows[0].positives, 'воздух');
     const plain = []; for await (const x of th.fetchReviews({ channel: 'tophotels', hotelId: '36568' }, { maxReviews: 50 }, { http })) plain.push(x);
     assert.equal(plain.length, 8); assert.ok(plain[0].text.endsWith('...'));

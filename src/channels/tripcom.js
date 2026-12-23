@@ -227,6 +227,9 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
         // Unsorted order (orderBy=1): stop once a whole page has nothing new/in-range.
         if (!pageHasFresh && (cutoff != null || knownIds.size)) break;
     }
+    // Trip.com often announces more reviews than its list hands out (score-only ones): say so instead of ending silently.
+    const total = ctx.hotelMeta.totalReviews;
+    if (total && cutoff == null && !knownIds.size && seen.size < total * 0.9) { ctx.partial = true; ctx.partialReason = `tripcom_gave_${seen.size}_of_${total}`; }
 }
 
 async function* ssrFallback(t, opts, ctx, apiErr) {

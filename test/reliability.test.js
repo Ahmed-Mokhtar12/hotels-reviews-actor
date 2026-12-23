@@ -1,0 +1,118 @@
+// Regressions from the 20-hotel reliability test (22 Dec 2026). Names, cities and coordinates are the live answers.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { matchScore, rankHits, panelGeo, headName, englishName } from '../src/match.js';
+import { pageLoop, isLast } from '../src/channels/_paging.js';
+
+const strict = (q, n, c, place) => matchScore(q, n, c, { strict: true, place });
+const top = (names, hits, ctx) => rankHits(names, hits, ctx)[0];
+
+test('wrong hotels are refused', () => {
+    // Agoda returned the Egyptian sister for the Turkish one.
+    assert.ok(strict('Rixos Premium Belek', 'Rixos Premium Alamein', 'El Alamein') < 0.7);
+    // HolidayCheck: Fullerton Bay is a different hotel, 300 m from The Fullerton.
+    assert.ok(strict('The Fullerton Hotel Singapore', 'The Fullerton Bay Hotel Singapore', 'Singapur Central District Singapur') < 0.7);
+    assert.ok(strict('ibis Paris Montmartre 18ème', 'ibis Paris Ornano Montmartre Nord 18ème', 'Paris') < 0.7);
+    assert.ok(strict('Riad Yasmine Marrakech', 'Riad Yasmine yassir', 'Marrakech') < 0.7);
+    assert.ok(strict('Lotte Hotel Seoul', 'Lotte Hotel World', 'Seoul (Seoul-si)') < 0.7);
+    assert.ok(strict('Lub d Bangkok Siam', 'Lub d Bangkok Chinatown', 'Bangkok') < 0.7);
+    assert.ok(strict('Hotel Granvia Kyoto', 'Hotel Vischio Kyoto by GRANVIA', 'Kioto/Kyoto Kansai Japan') < 0.7);
+    assert.ok(strict('The Plaza New York', 'Hotel Riu Plaza New York Times Square', 'New York - Manhattan') < 0.7);
+});
+
+test('right hotels are no longer missed', () => {
+    assert.equal(strict('citizenM Tower of London', 'citizenM Tower of London', 'London Borough of Tower Hamlets London England'), 1);
+    assert.equal(strict('The Savoy London', 'Hotel The Savoy', 'City of Westminster London England'), 1);
+    assert.equal(strict('Steigenberger Al Dau Beach Hotel Hurghada', 'Steigenberger ALDAU Beach Hotel', 'Hurghada'), 1);
+    assert.ok(strict('Generator Rome', 'Hostel Generator Rome', 'Rome') >= 0.9);
+});
+
+test('German place names and Google address words', () => {
+    assert.equal(strict('The Fullerton Hotel Singapore', 'Hotel The Fullerton', 'Singapur Central District Singapur'), 1);
+    assert.ok(strict('The Plaza New York', 'Hotel Plaza', 'Hannover Niedersachsen Deutschland', ['768', '5th', 'ave', 'new', 'york', 'ny']) < 0.7);
+});
+
+test('advertising tail after a dash is ignored, unless two hits share the head', () => {
+    assert.equal(headName('Rixos Premium Belek - The Land of Legends Access'), 'Rixos Premium Belek');
+    assert.equal(headName('Motel One Berlin-Alexanderplatz'), 'Motel One Berlin-Alexanderplatz');
+    assert.ok(top(['Rixos Premium Belek'], [{ id: '1', name: 'Rixos Premium Belek - The Land of Legends Access', city: 'Serik' }]).score >= 0.9);
+    assert.ok(top(['Lub d Bangkok Siam'], [{ id: '1', name: 'Lub d Bangkok Siam – New Look, Across from MBK & Skytrain Access', city: 'Bangkok' }, { id: '2', name: 'Lub d Bangkok Chinatown', city: 'Bangkok' }]).score >= 0.9);
+    assert.ok(top(['Hilton Garden Inn Dubai'], [{ id: '1', name: 'Hilton Garden Inn Dubai - Al Mina', city: 'Dubai' }, { id: '2', name: 'Hilton Garden Inn Dubai - Al Muraqabat', city: 'Dubai' }]).score < 0.7);
+    assert.ok(top(['Atlantis The Palm Dubai'], [{ id: '1', name: 'Atlantis The Palm - Private Apartment', city: 'Dubai' }]).score < 0.7);
+});
+
+test('coordinates confirm or refuse a hit', () => {
+    const geo = { lat: 40.76451, lng: -73.97443 };
+    const plaza = { id: '1', name: 'The Plaza, A Fairmont Managed Hotel', city: 'Manhattan', lat: 40.7646, lng: -73.9744 };
+    assert.ok(top(['The Plaza New York', 'The Plaza'], [plaza], { geo }).score >= 0.7);
+    assert.ok(top(['Rixos Premium Belek'], [{ id: '1', name: 'Rixos Premium Belek', city: '', lat: 30.8, lng: 28.9 }], { geo: { lat: 36.84, lng: 31.09 } }).score < 0.7);
+    // Two sister hotels in one building stay apart.
+    assert.ok(top(['ibis Paris Bercy Village'], [{ id: '1', name: 'ibis budget Paris Bercy Village', city: 'Paris', lat: 48.83, lng: 2.38 }], { geo: { lat: 48.8301, lng: 2.3801 } }).score < 0.7);
+});
+
+test('panelGeo reads the hotel box, not the city map', () => {
+    const html = '[[36.876,31.143],[36.75,30.80]] x [[36.84225792010728,31.095237220107272],[36.84495757989272,31.097936879892718]] y';
+    const g = panelGeo(html); assert.ok(Math.abs(g.lat - 36.84361) < 1e-4 && Math.abs(g.lng - 31.09659) < 1e-4);
+    assert.equal(panelGeo('none'), null);
+});
+
+test('a short page is not the end when the site says there is more; a real shortfall is reported', async () => {
+    const run = async (sizes, total) => {
+        const ctx = { listTotal: total }; let n = 0; const rows = [];
+        for await (const r of pageLoop({ name: 'x', opts: { maxReviews: 1000 }, ctx, fetchPage: async (p) => {
+            const items = Array.from({ length: sizes[p] || 0 }, () => ({ reviewId: String(n++) }));
+            return { items, done: isLast(items, 20, p, total) };
+        }, toRow: (r) => r })) rows.push(r);
+        return { n: rows.length, ctx };
+    };
+    const a = await run([20, 19, 20, 5], 65); assert.equal(a.n, 64); assert.equal(a.ctx.partial, undefined);
+    const b = await run([20, 20, 0], 462); assert.equal(b.n, 40); assert.equal(b.ctx.partialReason, 'x_gave_40_of_462');
+});
+
+test('operator names and local city spellings', () => {
+    assert.ok(strict('Burj Al Arab Dubai', 'Jumeirah Burj Al Arab Dubai', 'Dubai') >= 0.9);
+    assert.ok(matchScore('Burj Al Arab Dubai', 'Jumeirah Burj Al Arab', 'Dubai - United Arab Emirates') >= 0.9);
+    assert.ok(strict('Hotel Danieli Venice', 'Danieli, Venezia, A Four Seasons Hotel', 'Venice') >= 0.9);
+    assert.ok(strict('Hotel Danieli Venice', 'Hotel Danieli Bibione', 'Bibione Venetien Italien') < 0.7);
+    assert.equal(strict('Novotel München Messe', 'Novotel Muenchen Messe', 'Munich'), 1);
+    assert.equal(strict('Meininger Hotel Wien Downtown Franz', 'MEININGER Hotel Vienna Downtown Franz', 'Vienna'), 1);
+    assert.equal(englishName('Meininger Hotel Wien Downtown Franz'), 'Meininger Hotel Vienna Downtown Franz');
+    assert.ok(strict('The Plaza New York', 'Sheraton Plaza', 'New York') < 0.7);
+    assert.ok(strict('Burj Al Arab Jumeirah Dubai', 'Jumeirah Marsa Al Arab Dubai', 'Dubai') < 0.7);
+    assert.ok(strict('Atlantis The Palm Dubai', 'Atlantis The Royal', 'Dubai') < 0.7);
+});
+
+test('two sister hotels: the literal name wins over the one with a street in its tail', () => {
+    const t = top(['Hotel Indigo Edinburgh'], [{ id: 'princes', name: 'Hotel Indigo Edinburgh - Princes Street by IHG', city: 'Edinburgh' }, { id: 'york', name: 'Hotel Indigo Edinburgh by IHG', city: 'Edinburgh' }]);
+    assert.equal(t.id, 'york'); assert.ok(t.score >= 0.9);
+});
+
+test('a typed sub-brand word missing in the hit is the sister hotel', () => {
+    const b = top(['ibis budget Berlin Kurfürstendamm'], [{ id: 'x', name: 'ibis Berlin Kurfuerstendamm - newly renovated', city: 'Berlin' }]);
+    assert.ok(b.score < 0.7);
+    const g = top(['Hilton Garden Inn Frankfurt Airport'], [{ id: 'x', name: 'Hilton Frankfurt Airport', city: 'Frankfurt' }]);
+    assert.ok(g.score < 0.7);
+    assert.ok(top(['Holiday Inn Express Singapore Clarke Quay'], [{ id: 'ok', name: 'Holiday Inn Express Singapore Clarke Quay by IHG', city: 'Singapore' }]).score >= 0.9);
+});
+
+test('Google page: list of cards and TripAdvisor price offer', async () => {
+    const { parseGoogleSearch } = await import('../src/match.js');
+    const card = (n, e) => `<a jscontroller="Nt9mXe" aria-label="${n}" data-suffix="" href="/travel/hotels/entity/${e}?q=x">`;
+    const p = parseGoogleSearch(card('Hotel Indigo Edinburgh by IHG', 'ChgIl5yrtauM7ufhARoL') + card('Hotel Indigo Edinburgh - Princes Street by IHG', 'ChcIipjMx8OMnM1tGgsv'));
+    assert.deepEqual(p.pairs, []); assert.equal(p.list.length, 2);
+    assert.equal(top(['Hotel Indigo Edinburgh'], p.list).name, 'Hotel Indigo Edinburgh by IHG');
+    const q = parseGoogleSearch('<a aria-label="Open Radisson Blu Hotel in a new tab." href="/travel/hotels/entity/Chg1?q=x"><a href="x?pcurl=https://www.tripadvisor.com/HotelHighlight?detail%3D4562615%26m%3D1">');
+    assert.equal(q.tripadvisor.id, '4562615');
+});
+
+test('same brand name in another city, city only in the address', () => {
+    assert.ok(strict('Radisson Blu Royal Hotel Copenhagen', 'Radisson Blu Royal Hotel', 'Bergen Hordaland Norwegen') < 0.7);
+    assert.ok(strict('Radisson Blu Royal Hotel Copenhagen', 'Radisson Blu Royal Hotel', 'Kopenhagen Dänemark') >= 0.9);
+    assert.ok(strict('Radisson Blu Royal Hotel Copenhagen', 'Radisson Blu Royal Hotel', '') < 0.7);
+});
+
+test('British and American spelling are the same word', () => {
+    assert.ok(strict('Hampton by Hilton Liverpool City Center', 'Hampton by Hilton Liverpool City Centre', 'Liverpool') >= 0.9);
+    assert.ok(strict('Hampton by Hilton Liverpool City Center', 'Hampton by Hilton Liverpool John Lennon Airport', 'Liverpool') < 0.7);
+    assert.ok(strict('Sofitel Sydney Darling Harbor', 'Sofitel Sydney Darling Harbour', 'Sydney') >= 0.9);
+});

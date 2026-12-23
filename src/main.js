@@ -45,7 +45,7 @@ if (!hotels.length && !searchLocations.length) { log.error('Input "hotels" is em
 setStateKey(input.stateKey);
 if (input.resetState) await resetState();
 await openState();
-const http = await createHttp({ useDatacenterProxy: input.useDatacenterProxy !== false, minDelayMs: 350, hostDelays: { 'www.agoda.com': Number(input.agodaDelayMs) || 1500, 'www.hrs.de': 1500, 'tophotels.ru': 2000, 'www.votpusk.ru': 1500 } });
+const http = await createHttp({ useDatacenterProxy: input.useDatacenterProxy !== false, minDelayMs: 350, hostDelays: { 'www.agoda.com': Number(input.agodaDelayMs) || 800, 'www.hrs.de': 1500, 'tophotels.ru': 2000, 'www.votpusk.ru': 1500 } });
 
 let resi = null;
 const getResi = async () => (resi ||= await createResiHttp({ maxProxyMB: Number(input.maxProxyMB) > 0 ? Number(input.maxProxyMB) : 300 }));
@@ -55,12 +55,20 @@ const tripped = (ch) => { const b = breaker[ch]; return b && b.tried >= 3 && b.b
 const noteResult = (ch, blocked) => { const b = (breaker[ch] ||= { tried: 0, blocked: 0 }); b.tried++; if (blocked) b.blocked++; };
 let budgetHit = false;
 
-let stop = false; let charged = 0;
-async function pushReview(row) {
-    const res = await Actor.pushData(row, 'review');
-    charged++;
-    if (res?.eventChargeLimitReached) { stop = true; log.warning('Max charge reached, stopping cleanly.'); }
-    if (charged >= maxTotal && !stop) { stop = true; log.info(`maxReviewsTotal (${maxTotal}) reached, stopping cleanly.`); }
+// Reviews are saved in batches (one storage call per batch, not per review): a big hotel is read many times faster.
+const BATCH = 50; const BATCH_MS = 3000;
+let stop = false; let charged = 0; let reserved = 0;
+// Saves and charges the rows; returns the ones really saved (fewer when the customer's max charge is reached).
+async function pushReviews(rows) {
+    const batch = rows.slice(0, Math.max(0, maxTotal - reserved));
+    reserved += batch.length; // before the await, so parallel channels never pass maxReviewsTotal together
+    if (!batch.length) { stop = true; return []; }
+    const res = await Actor.pushData(batch, 'review');
+    const saved = res?.eventChargeLimitReached && res.chargedCount < batch.length ? batch.slice(0, res.chargedCount) : batch;
+    charged += saved.length;
+    if (res?.eventChargeLimitReached && !stop) { stop = true; log.warning('Max charge reached, stopping cleanly.'); }
+    if (reserved >= maxTotal && !stop) { stop = true; log.info(`maxReviewsTotal (${maxTotal}) reached, stopping cleanly.`); }
+    return saved;
 }
 
 async function runLimited(fns, limit) {
@@ -137,27 +145,39 @@ async function processTarget(target, raw) {
     const stopAtDate = newestVals.length ? new Date(Math.min(...newestVals) - GRACE_MS) : null;
     const opts = { maxReviews: filter.active ? maxReviews * filter.scanFactor : maxReviews, sinceDate, stopAtDate, includeReviewerNames, knownIds: state?.ids || new Set(), providers: providersFor, language: filter.languages[0] || null, agodaWarmup: input.agodaWarmup, tophotelsFullText: input.tophotelsFullText === true };
     const got = []; const perSource = {}; const scanned = {}; const filteredOut = {};
+    const taken = new Set(); const takenPer = {}; let pending = []; let pendingSince = 0;
+    const flush = async () => {
+        const rows = pending; pending = [];
+        if (!rows.length) return;
+        for (const row of await pushReviews(rows)) {
+            digest.add(row, raw);
+            if (summarize) { const a = forSummary.get(raw) || []; if (a.length < 200) a.push(row); forSummary.set(raw, a); }
+            got.push(row); perSource[row.source] = (perSource[row.source] || 0) + 1;
+        }
+    };
     try {
+        try {
         for await (const row of mod.fetchReviews(target, opts, ctx)) {
             if (stop) break;
             scanned[row.source] = (scanned[row.source] || 0) + 1;
             fillLanguage(row);
             if (filter.active) {
                 if (!filter.pass(row)) { filteredOut[row.source] = (filteredOut[row.source] || 0) + 1; continue; }
-                if ((perSource[row.source] || 0) >= maxReviews) continue;
+                if ((takenPer[row.source] || 0) >= maxReviews) continue;
             }
             if (state && state.ids.has(row.reviewId)) continue;
             // onlyNew = newer than the newest review returned last time for this source (3-day grace for late-published reviews)
             const last = state?.newest?.[row.source];
             if (last && row.reviewDate && Date.parse(row.reviewDate) < Date.parse(last) - GRACE_MS) continue;
-            if (got.some((r) => r.reviewId === row.reviewId)) continue;
+            if (taken.has(row.reviewId)) continue;
             if (target.bookingUrl && row.source === 'booking') row.hotelUrl = row.hotelUrl || target.bookingUrl;
             if (!row.hotelName) row.hotelName = ctx.hotelMeta?.hotelName || target.hotelName || target.matchedHotelName || null;
-            await pushReview(row);
-            digest.add(row, raw);
-            if (summarize) { const a = forSummary.get(raw) || []; if (a.length < 200) a.push(row); forSummary.set(raw, a); }
-            got.push(row); perSource[row.source] = (perSource[row.source] || 0) + 1;
+            taken.add(row.reviewId); takenPer[row.source] = (takenPer[row.source] || 0) + 1;
+            if (!pending.length) pendingSince = Date.now();
+            pending.push(row);
+            if (pending.length >= BATCH || Date.now() - pendingSince > BATCH_MS || reserved + pending.length >= maxTotal) await flush();
         }
+        } finally { await flush(); } // rows read before an error are kept
     } catch (e) {
         const blocked = e instanceof BlockedError;
         if (e instanceof BudgetError) budgetHit = true;

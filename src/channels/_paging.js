@@ -8,6 +8,9 @@ export const cutoffOf = (opts) => {
     return ds.length ? Math.max(...ds) : null;
 };
 
+// A short page is not always the last one (TripAdvisor drops hidden reviews from a page): stop only at the known total.
+export const isLast = (items, perPage, page, total) => (total ? (page + 1) * perPage >= total : items.length < perPage);
+
 export async function* pageLoop({ fetchPage, toRow, opts = {}, ctx = {}, maxPages = 2000, name = 'channel', sortedNewestFirst = true }) {
     const maxReviews = opts.maxReviews ?? Infinity;
     const knownIds = opts.knownIds || new Set();
@@ -27,7 +30,7 @@ export async function* pageLoop({ fetchPage, toRow, opts = {}, ctx = {}, maxPage
             return;
         }
         const items = page?.items || [];
-        if (!items.length) return;
+        if (!items.length) break;
         let fresh = 0;
         for (const it of items) {
             const row = toRow(it);
@@ -39,6 +42,11 @@ export async function* pageLoop({ fetchPage, toRow, opts = {}, ctx = {}, maxPage
             yield row;
             if (++yielded >= maxReviews) return;
         }
-        if (page.done || !fresh) return;
+        if (page.done || !fresh) break;
+    }
+    // The site says it has clearly more than it handed out: tell the customer instead of ending silently.
+    const total = ctx.listTotal;
+    if (total && cutoff == null && !knownIds.size && seen.size < total * 0.9 && seen.size < maxReviews) {
+        ctx.partial = true; ctx.partialReason = ctx.partialReason || `${name}_gave_${seen.size}_of_${total}`;
     }
 }

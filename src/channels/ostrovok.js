@@ -45,7 +45,7 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
     const t = { ...target, hotelUrl };
     ctx.hotelMeta = { hotelName: t.hotelName || null, totalReviews: 0, avgRating10: null, url: hotelUrl };
     const langs = opts.ostrovokLangs || LANGS;
-    let left = opts.maxReviews ?? Infinity;
+    let left = opts.maxReviews ?? Infinity; let own = 0; let open = false;
     const headers = { accept: 'application/json', referer: hotelUrl };
     if (!t.hotelName) {
         try {
@@ -56,7 +56,7 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
         } catch { /* name is optional */ }
     }
     for (const lang of langs) {
-        if (left <= 0) break;
+        if (left <= 0) { ctx.hotelMeta.totalReviews = null; break; } // other languages not read: total unknown
         let n = 0;
         try {
         for await (const row of pageLoop({
@@ -64,8 +64,12 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
             fetchPage: async (p) => {
                 const res = await ctx.http.request(pageUrl(t.hotelId, lang, p + 1), { headers });
                 const d = res.data ?? JSON.parse(res.text);
-                if (p === 0) ctx.hotelMeta.totalReviews += d.total || 0;
                 const items = (d.reviews || []).filter((r) => (r.review_type || 'ost') === 'ost');
+                // d.total also counts the TripAdvisor snippets we skip: count Ostrovok's own reviews; when a language has more
+                // pages than we read, the full total is unknown (null), never overstated.
+                const more = (p + 1) * PER_PAGE < (d.total || 0);
+                own += items.length; if (more) open = true; if (p > 0 && !more) open = false;
+                ctx.hotelMeta.totalReviews = open ? null : own;
                 return { items, done: (d.reviews || []).length < PER_PAGE };
             },
             toRow: (r) => mapReview(r, t, lang, opts),

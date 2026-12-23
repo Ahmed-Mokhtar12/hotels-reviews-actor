@@ -1,6 +1,6 @@
-# Hotel Reviews Scraper: every review site in one dataset
+# Hotel Reviews Aggregator: 19 review sites in one dataset
 
-**Scrape hotel reviews from Google, Booking.com, Expedia / Hotels.com, TripAdvisor, Agoda, Trip.com, Airbnb and 12 more sites in one run.** Type a hotel name and the Actor finds the same hotel on each site, then returns every review in one clean table: same columns for all sites, every rating on a /10 scale, hotel replies included. **$1.50 per 1,000 reviews**, and summary and error rows are free. Built by **DigitLab** (Dubai).
+**Hotel reviews aggregator: scrape hotel reviews from 19 sites in one run, including Google, Booking.com, Expedia / Hotels.com, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck, HRS, Jalan, Naver, Yanolja and Ostrovok.** Type a hotel name and the Actor finds the same hotel on each site, then returns every review in one clean table: same columns for all sites, every rating on a /10 scale, hotel replies included. **$1.50 per 1,000 reviews**, and summary and error rows are free. Built by **DigitLab** (Dubai).
 
 ![Hotel reviews from 7 sites in one table](https://api.apify.com/v2/key-value-stores/prUGrBeq3dOwoOMth/records/shot1.png)
 
@@ -15,14 +15,14 @@
 
 | | This Actor | One scraper per site |
 |---|---|---|
-| Sites in one run | **16** | 1 each |
+| Sites in one run | **19** | 1 each |
 | Input | Hotel name, URL or ID | A URL per site, found by hand |
 | Output columns | Same for every site | Different per site |
 | Ratings | All on /10, original kept | 1–5, 1–6, /10 mixed |
 | Only new reviews on schedules | ✔ per hotel and site | Rarely |
 | Slack / webhook digest + bad-review alerts | ✔ | ✖ |
 | AI summary per hotel | ✔ (optional, your key) | ✖ |
-| Price | $1.50 / 1,000 reviews | usually $2–5 / 1,000 per site |
+| Hotel matched across sites | ✔ strict check, wrong hotels rejected | ✖ you match by hand |
 
 ## What can this hotel reviews scraper do?
 
@@ -234,10 +234,10 @@ Set **Only new reviews** on, give the task its own **Memory name** (`stateKey`) 
 Google shows only "2 days ago", "a year ago". The Actor turns that into a date at run time. Use `reviewId` for de-duplication.
 
 **What does `partial: true` mean?**
-Some review pages for that hotel could not be read (Agoda sometimes returns an empty page). The reviews returned are correct; run again later with `onlyNew` to fill gaps.
+The site gave fewer reviews than it announces, or some pages could not be read (Agoda often answers with an empty page, so the Actor asks again for up to 2 minutes first). `partialReason` says which. The reviews returned are correct and you pay only for them; run again later with `onlyNew` to fill gaps.
 
 **Coming from another hotel review aggregator?**
-Paste the same hotel names or URLs. You get more sites per hotel, one schema and a lower price per review. If anything is missing, open an issue and we usually answer within a day.
+Paste the same hotel names or URLs. You get more sites per hotel, one schema and strict hotel matching. If anything is missing, open an issue and we usually answer within a day.
 
 **Which error codes can I get?** (error rows are free)
 
@@ -260,6 +260,7 @@ Paste the same hotel names or URLs. You get more sites per hotel, one schema and
 - Airbnb, Vrbo, Naver, Yanolja, HRS, TopHotels and Votpusk need a URL or `channel:id` (no name search).
 - HRS shows only its recent reviews (about 2 years) on the hotel page, so older HRS reviews are not available.
 - Rakuten Travel and Jalan are found by name for hotels in Japan (through Google's Japanese partner offers). Traveloka is found by name only when Google lists a Traveloka offer for the hotel (some hotels in Japan); otherwise add its URL or `traveloka:<id>`.
+- Trip.com often shows fewer written reviews than the total it announces (for example 594 of 711).
 - Google review dates are estimates from "x weeks ago" text (Google shows no exact date).
 - `searchLocation` lists hotels from Booking.com, so a hotel not on Booking.com is not found by place (add it to `hotels` by name).
 - MakeMyTrip / Goibibo is not supported (its bot protection blocks every request; this Actor never solves CAPTCHAs).
