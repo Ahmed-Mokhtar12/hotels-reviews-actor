@@ -1,6 +1,11 @@
 # STATUS — Hotels Reviews Scraper (DigitLab)
-Updated: 2026-12-23 16:35 (Dubai)
+Updated: 2026-12-24 06:50 (Dubai)
 
+- **24 Dec: STABILITY DAY 1 FAILED on live 0.8.14.** Canary PnbpinDKHTR9eAnOb OK. 20 new hotels (s1a 1TVtOU3WUZ0EkHrfJ, s1b Cwbnns11jXgWvB4ya), 129 matches, 3 wrong, all for "Palace Hotel Tokyo": Agoda 288521, HolidayCheck and Hostelworld 59844 gave "Hotel Tokyo Palace" in Jaisalmer, India (40 reviews charged). Cause: a hit whose name held every typed word passed the city check.
+  - Fixed on **beta 0.10.30 llG16DrO20WwxiLqO** (`src/match.js`), with 32 misleading names tried on purpose (runs x1, x2, x3); these showed more wrong matches of the same kind (Palace Hotel London -> Montevideo / Tbilisi, Hotel Milano Rome -> Hotel Roma in Milan, City Hotel Vienna -> NH Wien City, Hotel Bristol Paris -> Le Touquet-Paris-Plage, ibis Styles London Kensington -> Gloucester Road), all fixed.
+  - Checked: older lists re-run on 0.10.29 (about 150 hotels), one right hotel lost (Hilton Garden Inn Dubai Al Mina, now Jumeirah) and brought back in 0.10.30. Tests 120/120.
+  - Known limits: a real hotel with a very common name that Google does not open ("City Hotel Vienna", "Hotel Berlin Berlin") is now skipped rather than guessed. With 13 runs at once Booking.com blocked about one hotel per run (free error row).
+  - Next: publish 0.10.30 (with the free offer) after Ahmed's OK; 3 new stable days start the morning after.
 - **v0.15 BETA (23 Dec, build 0.10.25 vEW1E2GgudpZSb7Al; NOT live, latest stays 0.8.14 during the stable days 24-26 Dec):** free offer for invited hotels, `src/offer.js`. Ahmed agreed to the offer on 23 Dec: 1 month, 20,000 reviews per hotel.
   - Add a hotel, no new build: `python3 tools/offer.py add <apify username>` (default 30 days, 20,000 reviews); `list`, `remove`; `id:<user id>` if the profile is hidden. The list is record `offers` in store `hotel-reviews-offers` (p5ka53Zyo0aaVXceq), keys are hashes of user ids. The month starts when the hotel is added.
   - Used reviews are counted in the hotel's own account (store `hotels-reviews-free-offer`). If the hotel deletes that store the count starts again; the end date still holds. Runs started at the same time can together pass the cap a little.

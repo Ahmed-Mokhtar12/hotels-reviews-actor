@@ -56,6 +56,11 @@ export function joinSplit(arr, other) {
 }
 const align = (a, b) => { const x = joinSplit(a, b); return [x, joinSplit(b, x)]; };
 
+// Well-known cities whose name is one word. Used to see which typed word is the city: "Hotel Milano Rome" is a hotel in Rome.
+const PLACES = new Set([...Object.values(CITY_EN).filter((t) => !['cape', 'nice', 'hague', 'crete'].includes(t)), ...['london', 'paris', 'berlin', 'madrid', 'barcelona', 'amsterdam', 'rotterdam', 'dublin', 'edinburgh', 'glasgow', 'manchester', 'liverpool', 'birmingham', 'leeds', 'bristol', 'cardiff', 'belfast', 'hamburg', 'frankfurt', 'dresden', 'leipzig', 'stuttgart', 'salzburg', 'innsbruck', 'zurich', 'basel', 'bern', 'lyon', 'marseille', 'bordeaux', 'porto', 'valencia', 'malaga', 'granada', 'budapest', 'oslo', 'stockholm', 'helsinki', 'tallinn', 'riga', 'vilnius', 'sofia', 'istanbul', 'ankara', 'antalya', 'izmir', 'dubai', 'sharjah', 'doha', 'riyadh', 'jeddah', 'muscat', 'manama', 'amman', 'beirut', 'jerusalem', 'alexandria', 'luxor', 'hurghada', 'casablanca', 'tunis', 'nairobi', 'johannesburg', 'mumbai', 'delhi', 'jaipur', 'bangalore', 'chennai', 'kolkata', 'colombo', 'kathmandu', 'bangkok', 'phuket', 'pattaya', 'hanoi', 'saigon', 'jakarta', 'manila', 'seoul', 'busan', 'osaka', 'nagoya', 'sapporo', 'fukuoka', 'shanghai', 'guangzhou', 'shenzhen', 'taipei', 'sydney', 'melbourne', 'brisbane', 'perth', 'auckland', 'chicago', 'boston', 'miami', 'toronto', 'vancouver', 'montreal', 'havana', 'lima', 'bogota', 'santiago', 'montevideo'].map(fold)]);
+// Cities in the typed name that are part of the hotel's name, not its place: all but the last one.
+const namedCities = (typed) => { const c = [...new Set(tokens(typed).filter((t) => PLACES.has(t)))]; const last = tokens(typed).filter((t) => PLACES.has(t)).pop(); return c.filter((t) => t !== last); };
+
 // Score of a candidate hotel against what the user typed. The candidate's city is often part of the query
 // ("Atlantis The Palm Dubai"), so city words are removed from both sides first: a shared city alone never makes a match
 // (Atlantis The Royal, Dubai scores 0.5 against "Atlantis The Palm Dubai"). "contained": all >= 2 name words in the query.
@@ -91,14 +96,18 @@ export function matchScore(query, name, city = '', { strict = false, place = [] 
     if (strict && !here && missing.some((t) => !P.has(t))) s = Math.min(s, 0.65);
     if (missing.some((t) => SUBBRAND.has(t) && !P.has(t))) s = Math.min(s, 0.65);
     // Only operator words added ("Hotel Indigo Edinburgh by IHG"): more literal than "<hotel> - Princes Street" (0.9).
-    if (!missing.length && extras.length && Q.size && extras.every((t) => CHAIN.includes(t)) && [...Q].some((t) => !GENERIC.has(t)) && (here || Q.size >= 2)) s = Math.max(s, 0.93);
+    if (!missing.length && extras.length && Q.size && extras.every((t) => CHAIN.includes(t)) && [...Q].some((t) => !GENERIC.has(t) && !PLACES.has(t)) && (here || Q.size >= 2)) s = Math.max(s, 0.93);
     if (strict && extras.some((t) => !BRAND.has(t) && !P.has(t))) s = Math.min(s, 0.65);
+    // A brand in front of common words is a hotel of its own: "City Hotel Vienna" is not the "NH Wien City".
+    if (!rq.has(na[0]) && CHAIN.includes(na[0]) && [...Q].every((t) => GENERIC.has(t) || PLACES.has(t) || P.has(t))) s = Math.min(s, 0.65);
     return Math.round(s * 100) / 100;
 }
 
 // City words of a Google address, without the street (first part) and the country (last part).
 // "Sheikh Zayed Rd - Trade Centre - Dubai - United Arab Emirates" -> trade, center, dubai.
 const COMMON = new Set(['new', 'san', 'santa', 'saint', 'st', 'city', 'north', 'south', 'east', 'west', 'port', 'al', 'el', 'la', 'le', 'los', 'las', 'de', 'del', 'di', 'da', 'united']);
+// Names that unrelated hotels use all over the world.
+const SHARED_NAMES = new Set(['ambassador', 'astoria', 'atlantic', 'bellevue', 'bristol', 'carlton', 'continental', 'crown', 'europa', 'europe', 'excelsior', 'golden', 'heritage', 'imperial', 'international', 'kings', 'lotus', 'majestic', 'metropol', 'metropole', 'metropolitan', 'national', 'orchid', 'oriental', 'panorama', 'paradise', 'premier', 'princess', 'queens', 'regent', 'savoy', 'splendid', 'star', 'sun', 'sunrise', 'victoria', 'windsor'].map(fold));
 const CITY_STATE = /singapore|monaco|hong kong|maca[uo]|gibraltar|luxembourg/i;
 export function areaOf(address) {
     const parts = String(address || '').split(/,|\s[-–]\s/).map((x) => x.trim()).filter(Boolean);
@@ -109,15 +118,35 @@ export function areaOf(address) {
 // Is the hit in the city the hotel is in? Google's name of a hotel often has no city ("Gevora Hotel"), so a perfect match on
 // that name says nothing about the city: "Hotel Gevora" in Thanesar, India was taken for "Gevora Hotel Dubai".
 // Proof = the hit's city is typed, or is in Google's address / the city Booking.com or Expedia give at the same coordinates.
+// A joined town name counts by its first word: "Berlin-Mitte" is Berlin, "Le Touquet-Paris-Plage" is not Paris.
+const cityWords = (city) => String(city || '').split(/[\s,/]+/).flatMap((w) => { const t = tokens(w); return t.length > 1 && w.includes('-') && t.slice(1).some((x) => PLACES.has(x)) ? t.slice(0, 1) : t; });
 function cityProven(typed, hit, area) {
-    const T = new Set(tokens(typed)); const A = new Set(area); const C = tokens(hit.city);
+    const T = new Set(tokens(typed)); const A = new Set(area); const C = cityWords(hit.city);
     const key = C.filter((t) => !COMMON.has(t)); const use = key.length ? key : C;
-    if (use.some((t) => T.has(t) || A.has(t))) return true;
+    const notHere = new Set(namedCities(typed)); // "Hotel London Rome" is not the "Hotel Rome" in London
+    if (use.some((t) => (T.has(t) && !notHere.has(t)) || A.has(t))) return true;
     // Same city in another language (Teneriffa / Tenerife): the first five letters are the same.
-    if (use.some((t) => t.length >= 5 && [...T, ...A].some((x) => x.length >= 5 && x.slice(0, 5) === t.slice(0, 5)))) return true;
+    if (use.some((t) => t.length >= 5 && [...T, ...A].some((x) => !notHere.has(x) && x.length >= 5 && x.slice(0, 5) === t.slice(0, 5)))) return true;
     // Suburb as city ("Hilton Garden Inn Frankfurt Airport", Kelsterbach): the whole typed name, city included (or four words and more), is in the hit's name.
+    // It needs a word that is this hotel's own: "Hotel Tokyo Palace" stands in Jaisalmer, India, and is not the Palace Hotel Tokyo.
     const N = new Set(tokens(hit.name));
-    return [...T].every((t) => N.has(t)) && (!A.size || T.size >= 4 || [...T].some((t) => A.has(t)));
+    // The last typed word does not count: it is usually the city ("Palace Hotel London" is not the "Hotel London Palace" in Montevideo).
+    const own = tokens(typed).slice(0, -1).some((t) => !A.has(t) && !GENERIC.has(t) && !COMMON.has(t) && !SHARED_NAMES.has(t) && !PLACES.has(t));
+    return own && [...T].every((t) => N.has(t)) && (!A.size || T.size >= 4 || [...T].some((t) => A.has(t)));
+}
+
+// Two cities typed, and the address has only the one that belongs to the hotel's name.
+export function swappedCity(typed, address) {
+    const others = namedCities(typed); const last = tokens(typed).filter((t) => PLACES.has(t)).pop(); const A = new Set(areaOf(address));
+    return others.length > 0 && !A.has(last) && others.some((t) => A.has(t));
+}
+
+// Typed by its street, listed by its area: "Hilton Garden Inn Dubai Al Mina" (Al Mina Rd) is "Hilton Garden Inn Dubai Jumeirah".
+// Never the other way round: a street in the listed name is that hotel's own name.
+export function namedByStreet(typed, name, address) {
+    const T = tokens(typed); const N = tokens(name); const all = new Set(tokens(address)); const area = new Set(areaOf(address));
+    const extras = N.filter((t) => !T.includes(t)); const missing = T.filter((t) => !N.includes(t));
+    return N.length - extras.length >= 3 && missing.length > 0 && missing.every((t) => all.has(t)) && extras.every((t) => area.has(t));
 }
 
 // Channel hits, best first. names = the typed name + names of the same hotel already proven elsewhere (Google, or a
@@ -239,10 +268,13 @@ export async function googleHub(name, resi) {
     let pick = best(name, null, pg.pairs);
     if (pg.detail && pg.pairs[0]) {
         // Google opened one hotel's panel: its own entity resolution chose it. Trust it when all of its name words are in the query.
-        const p0 = pg.pairs[0]; const hd = headName(p0.name); const sc = Math.max(matchScore(name, p0.name), matchScore(name, p0.name, pg.address || ''), hd !== p0.name && matchScore(name, hd) >= 0.9 ? 0.95 : 0); const Q = new Set(tokens(name));
+        // Only the area of the address counts as the city, not the street: "ibis Styles London Gloucester Road" stands in Kensington, but is not the "ibis Styles London Kensington".
+        const p0 = pg.pairs[0]; const hd = headName(p0.name); const sc = Math.max(matchScore(name, p0.name), matchScore(name, p0.name, areaOf(pg.address).join(' ')), namedByStreet(name, p0.name, pg.address) ? 0.8 : 0, hd !== p0.name && matchScore(name, hd) >= 0.9 ? 0.95 : 0); const Q = new Set(tokens(name));
         pick = { ...p0, score: tokens(p0.name).length && tokens(p0.name).every((t) => Q.has(t)) ? Math.max(sc, 0.8) : sc };
     }
-    if (!pick || pick.score < MATCH_MIN) return { ok: false, candidate: pick, http, page: pg };
+    // "Hotel Milano Rome" opened "Hotel Roma in Milan": Google's hotel stands in the city that is only part of the typed name.
+    const wrongCity = pick && pg.detail && pg.address && swappedCity(name, pg.address);
+    if (!pick || wrongCity || pick.score < MATCH_MIN) return { ok: false, candidate: pick && wrongCity ? { ...pick, score: Math.min(pick.score, 0.65) } : pick, http, page: pg };
     return { ok: true, geo: pg.detail ? pg.geo : null, place: tokens(pg.detail ? pg.address : ''), names: [...new Set([pick.name, matchScore(name, headName(pick.name)) >= 0.9 ? headName(pick.name) : null].filter(Boolean))], name: pick.name, entity: pick.entity, cid: cidFromEntity(pick.entity), score: pick.score, page: pg, http, query: name };
 }
 
