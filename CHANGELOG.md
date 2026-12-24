@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.15 – beta 0.10.31, not published
+## 0.15 – 2026-12-24
 - **Hotels abroad with your city in their name.** "Palace Hotel Tokyo" no longer brings the "Hotel Tokyo Palace" in Jaisalmer, India, and "Palace Hotel London" no longer brings the "Hotel London Palace" in Montevideo.
 - With two cities in the name ("Hotel Milano Rome"), the last one is the place. "Le Touquet-Paris-Plage" is not Paris.
 - A hotel is not taken for another one of its brand because of the street it stands in ("ibis Styles London Gloucester Road" for "ibis Styles London Kensington").
