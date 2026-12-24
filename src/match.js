@@ -146,7 +146,7 @@ export function swappedCity(typed, address) {
 export function namedByStreet(typed, name, address) {
     const T = tokens(typed); const N = tokens(name); const all = new Set(tokens(address)); const area = new Set(areaOf(address));
     const extras = N.filter((t) => !T.includes(t)); const missing = T.filter((t) => !N.includes(t));
-    return N.length - extras.length >= 3 && missing.length > 0 && missing.every((t) => all.has(t)) && extras.every((t) => area.has(t));
+    return N.length - extras.length >= 3 && missing.length > 0 && missing.every((t) => all.has(t)) && extras.every((t) => area.has(t) || CHAIN.includes(t));
 }
 
 // Channel hits, best first. names = the typed name + names of the same hotel already proven elsewhere (Google, or a

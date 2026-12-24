@@ -203,6 +203,7 @@ test('the street of a hotel does not make it the hotel of that area', () => {
 test('typed by its street, listed by its area', () => {
     const mina = 'Al Mina Rd - Jumeirah - Dubai - United Arab Emirates';
     assert.equal(namedByStreet('Hilton Garden Inn Dubai Al Mina', 'Hilton Garden Inn Dubai Jumeirah', mina), true);
+    assert.equal(namedByStreet('Hilton Garden Inn Dubai Al Mina', 'Hilton Garden Inn Dubai Jumeirah', 'Al Mina Rd - Dubai - United Arab Emirates'), true);
     assert.equal(namedByStreet('Hilton Garden Inn Dubai Deira', 'Hilton Garden Inn Dubai Jumeirah', mina), false);
     assert.equal(namedByStreet('ibis Styles London Kensington', 'ibis Styles London Gloucester Road', '110 Gloucester Rd, South Kensington, London SW7 4ES, United Kingdom'), false);
 });
