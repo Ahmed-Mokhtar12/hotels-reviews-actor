@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.15 – 2026-12-24
+- **Hotels abroad with your city in their name.** "Palace Hotel Tokyo" no longer brings the "Hotel Tokyo Palace" in Jaisalmer, India, and "Palace Hotel London" no longer brings the "Hotel London Palace" in Montevideo.
+- With two cities in the name ("Hotel Milano Rome"), the last one is the place. "Le Touquet-Paris-Plage" is not Paris.
+- A hotel is not taken for another one of its brand because of the street it stands in ("ibis Styles London Gloucester Road" for "ibis Styles London Kensington").
+- **Free offer for invited accounts.** Reviews are not charged for accounts on the owner's list, up to a number of reviews and an end date. Everyone else is charged as before.
+- The run that reaches the limit stops there and is not charged (free row `FREE_OFFER_USED_UP`). Later runs, and runs after the end date, are charged at the normal price and say so in the log.
+
 ## 0.14 – 2026-12-23
 - **City always checked.** A hotel whose name exists in several cities ("Gevora Hotel", "Hotel Bristol", "Central Hotel") is accepted only when the site lists it in the right city.
 - An airport hotel is no longer mixed up with the city hotel of the same brand. "High St." and "High Street" are the same.

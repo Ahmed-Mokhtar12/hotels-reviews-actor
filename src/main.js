@@ -13,6 +13,7 @@ import { fillLanguage } from './langdetect.js';
 import { createDigest, sendDigest } from './digest.js';
 import { createSummarizer } from './aisummary.js';
 import { discoverHotels } from './channels/bookingdirect.js';
+import { loadOffer } from './offer.js';
 
 await Actor.init();
 const input = (await Actor.getInput()) || {};
@@ -45,6 +46,12 @@ if (!hotels.length && !searchLocations.length) { log.error('Input "hotels" is em
 setStateKey(input.stateKey);
 if (input.resetState) await resetState();
 await openState();
+// Invited accounts (free offer): active = reviews are not charged; ended or used up = charged like everyone else.
+const offer = await loadOffer({ userId: process.env.APIFY_USER_ID, runId: process.env.ACTOR_RUN_ID || process.env.APIFY_ACTOR_RUN_ID, openStore: (n) => Actor.openKeyValueStore(n), log });
+const free = offer?.status === 'active' ? offer : null;
+if (free) log.info(`Free offer: reviews in this run are not charged (${free.used} of ${free.maxReviews} used, until ${free.until}).`);
+else if (offer) log.warning(`Your free offer has ${offer.status === 'ended' ? `ended (${offer.until})` : `been used up (${offer.maxReviews} reviews)`}. Reviews in this run are charged at the normal price.`);
+let offerFull = false;
 const http = await createHttp({ useDatacenterProxy: input.useDatacenterProxy !== false, minDelayMs: 350, hostDelays: { 'www.agoda.com': Number(input.agodaDelayMs) || 800, 'www.hrs.de': 1500, 'tophotels.ru': 2000, 'www.votpusk.ru': 1500 } });
 
 let resi = null;
@@ -60,10 +67,15 @@ const BATCH = 50; const BATCH_MS = 3000;
 let stop = false; let charged = 0; let reserved = 0;
 // Saves and charges the rows; returns the ones really saved (fewer when the customer's max charge is reached).
 async function pushReviews(rows) {
-    const batch = rows.slice(0, Math.max(0, maxTotal - reserved));
+    let batch = rows.slice(0, Math.max(0, maxTotal - reserved));
+    if (free) {
+        batch = batch.slice(0, free.take(batch.length));
+        if (free.full && !offerFull) { offerFull = true; stop = true; log.warning(`Free offer used up (${free.maxReviews} reviews). Stopping here; nothing in this run is charged.`); }
+    }
     reserved += batch.length; // before the await, so parallel channels never pass maxReviewsTotal together
     if (!batch.length) { stop = true; return []; }
-    const res = await Actor.pushData(batch, 'review');
+    const res = free ? await Actor.pushData(batch) : await Actor.pushData(batch, 'review');
+    if (free) await free.commit(batch.length);
     const saved = res?.eventChargeLimitReached && res.chargedCount < batch.length ? batch.slice(0, res.chargedCount) : batch;
     charged += saved.length;
     if (res?.eventChargeLimitReached && !stop) { stop = true; log.warning('Max charge reached, stopping cleanly.'); }
@@ -234,8 +246,9 @@ const queue = [...hotels];
 await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
     while (queue.length && !stop) await processHotel(queue.shift());
 }));
+if (offerFull) await Actor.pushData(makeError({ input: hotels.join(', ').slice(0, 300), code: 'FREE_OFFER_USED_UP', message: `The free offer of ${free.maxReviews} reviews is used up, so this run stopped early. Nothing in this run was charged. The next runs are charged at the normal price.` }));
 const dg = digest.build();
 await Actor.setValue('DIGEST', dg);
 if (input.slackWebhookUrl || input.webhookUrl) await sendDigest(dg, { slackWebhookUrl: input.slackWebhookUrl, webhookUrl: input.webhookUrl, log, onlyIfNew: input.notifyOnlyIfNew !== false });
 log.info(`Done. Review rows pushed: ${charged}.${resi ? ` Residential: ${resi.stats.requests} requests, ~${(resi.stats.bytes / 1048576).toFixed(1)} MB, ${resi.stats.sessions} sessions, ${resi.stats.blocked} blocked responses.` : ''}`);
-await Actor.exit();
+await Actor.exit(free ? `Free offer: ${charged} reviews, not charged. ${free.used} of ${free.maxReviews} used, until ${free.until.slice(0, 10)}.` : undefined);

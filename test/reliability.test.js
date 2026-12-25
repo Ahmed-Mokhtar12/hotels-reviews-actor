@@ -1,7 +1,7 @@
 // Regressions from the 20-hotel reliability test (22 Dec 2026). Names, cities and coordinates are the live answers.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matchScore, rankHits, areaOf, panelGeo, headName, englishName } from '../src/match.js';
+import { matchScore, rankHits, areaOf, panelGeo, headName, swappedCity, namedByStreet, englishName } from '../src/match.js';
 import { pageLoop, isLast } from '../src/channels/_paging.js';
 
 const strict = (q, n, c, place) => matchScore(q, n, c, { strict: true, place });
@@ -154,4 +154,56 @@ test('a hostel is not the hotel of the same name', () => {
     assert.ok(strict('Central Hotel Dublin', 'Hostel The Dublin Central', 'Dublin Leinster Irland') < 0.7);
     assert.ok(strict('Queens Hotel London', 'The Queens Hostel', 'London') < 0.7);
     assert.ok(strict('Generator Rome', 'Hostel Generator Rome', 'Rom Latium Italien') >= 0.9);
+});
+
+test('city: a hotel abroad that carries the typed city in its name is another hotel', () => {
+    const area = areaOf('1-chome-1-1 Marunouchi, Chiyoda City, Tokyo 100-0005, Japan');
+    const s = (q, name, city) => rankHits([q, q], [{ id: '1', name, city }], { area, place: area })[0].score;
+    assert.ok(s('Palace Hotel Tokyo', 'Hotel Tokyo Palace', 'Jaisalmer') < 0.7);
+    assert.ok(s('Palace Hotel Tokyo', 'Hotel Tokyo Palace', 'Indien Rajasthan Jaisalmer') < 0.7);
+    assert.ok(s('Imperial Hotel Tokyo', 'Hotel Imperial Tokyo', 'Jaipur') < 0.7);
+    assert.equal(s('Palace Hotel Tokyo', 'Palace Hotel Tokyo', 'Tokyo'), 1);
+    assert.ok(s('Hilton Tokyo Bay', 'Hilton Tokyo Bay', 'Urayasu') >= 0.9);
+});
+
+test('city: "Palace Hotel London" is not the "Hotel London Palace" somewhere else, also when Google finds nothing', () => {
+    const s = (q, name, city) => rankHits([q], [{ id: '1', name, city }], { area: [] })[0].score;
+    assert.ok(s('Palace Hotel London', 'Hotel London Palace', 'Montevideo') < 0.7);
+    assert.ok(s('Palace Hotel London', 'London Palace Hotel', 'Tbilisi') < 0.7);
+    assert.ok(s('Palace Hotel London', 'Palace Hotel', 'London') >= 0.9);
+    assert.ok(s('Hilton Garden Inn Frankfurt Airport', 'Hilton Garden Inn Frankfurt Airport', 'Kelsterbach') >= 0.9);
+    assert.ok(s('Rixos Premium Belek', 'Rixos Premium Belek', 'Serik') >= 0.9);
+});
+test('city: with two cities typed, the last one is the place', () => {
+    const s = (q, name, city) => rankHits([q], [{ id: '1', name, city }], { area: [] })[0].score;
+    assert.ok(s('Hotel Milano Rome', 'Hotel Roma', 'Milan') < 0.7);
+    assert.ok(s('Hotel London Rome', 'Hotel Rome', 'London') < 0.7);
+    assert.ok(s('Hotel Paris Prague', 'Hotel Paris Prague', 'Prague') >= 0.9);
+    assert.equal(swappedCity('Hotel Milano Rome', 'Via Roma 1, 20100 Milano MI, Italy'), true);
+    assert.equal(swappedCity('Hotel Paris Prague', 'U Obecniho domu 1, 110 00 Praha 1, Czechia'), false);
+    assert.equal(swappedCity('Marriott Mena House Cairo', '6 Pyramids Road, Giza, Egypt'), false);
+    assert.equal(swappedCity('Hotel Berlin Berlin', 'Lutzowplatz 17, 10785 Berlin, Germany'), false);
+});
+test('"City Hotel Vienna" is not the "NH Wien City"', () => {
+    assert.ok(matchScore('City Hotel Vienna', 'Hotel NH Wien City') < 0.7);
+    assert.ok(matchScore('Hotel Indigo Edinburgh', 'Hotel Indigo Edinburgh by IHG') >= 0.9);
+});
+test('city: "Le Touquet-Paris-Plage" is not Paris', () => {
+    const s = (q, name, city) => rankHits([q], [{ id: '1', name, city }], { area: [] })[0].score;
+    assert.ok(s('Hotel Bristol Paris', 'Hôtel Bristol', 'Le Touquet-Paris-Plage') < 0.7);
+    assert.ok(s('Hotel Bristol Paris', 'Hotel Bristol', 'Paris') >= 0.9);
+    assert.ok(s('Hotel Bristol Berlin', 'Hotel Bristol', 'Berlin-Mitte') >= 0.9);
+});
+test('the street of a hotel does not make it the hotel of that area', () => {
+    const area = areaOf('110 Cromwell Rd, Gloucester Rd, South Kensington, London SW7 4ES, United Kingdom');
+    const street = areaOf('Gloucester Rd, South Kensington, London SW7 4ES, United Kingdom').join(' ');
+    assert.ok(matchScore('ibis Styles London Kensington', 'ibis Styles London Gloucester Road', street) < 0.7);
+    assert.ok(area.includes('kensington'));
+});
+test('typed by its street, listed by its area', () => {
+    const mina = 'Al Mina Rd - Jumeirah - Dubai - United Arab Emirates';
+    assert.equal(namedByStreet('Hilton Garden Inn Dubai Al Mina', 'Hilton Garden Inn Dubai Jumeirah', mina), true);
+    assert.equal(namedByStreet('Hilton Garden Inn Dubai Al Mina', 'Hilton Garden Inn Dubai Jumeirah', 'Al Mina Rd - Dubai - United Arab Emirates'), true);
+    assert.equal(namedByStreet('Hilton Garden Inn Dubai Deira', 'Hilton Garden Inn Dubai Jumeirah', mina), false);
+    assert.equal(namedByStreet('ibis Styles London Kensington', 'ibis Styles London Gloucester Road', '110 Gloucester Rd, South Kensington, London SW7 4ES, United Kingdom'), false);
 });
