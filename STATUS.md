@@ -1,6 +1,7 @@
 # STATUS — Hotels Reviews Scraper (DigitLab)
-Updated: 2026-12-25 06:35 (Dubai)
+Updated: 2026-12-26 06:35 (Dubai)
 
+- **Stability day 2 of 3 (26 Dec) PASSED on live 0.8.15.** Canary A9RuzLlNPGId5jbg9 OK. Runs d26a aYNBiLfyxVeIWiwIa, d26b mRP3JZdJFhKbckpX4: 15 of 20 new names found, 118 matches, 3,077 reviews saved = charged, 0 wrong hotels, no blocked rows. 5 inexact names were skipped with the closest hotel shown (e.g. "Victoria Hotel Oslo" -> Scandic Victoria). PR 17 merged 25 Dec.
 - **Stability day 1 of 3 (25 Dec) PASSED on live 0.8.15.** Canary Yg7Y4mfCHmYVMgexW OK (all 16 sites). Runs d25a gvID6dEC1OeFF8gMc, d25b WeefPGHMaXJtlzElE, d25c (in `direct.txt`) finished; 20 of 30 new names found, 0 wrong hotels. 10 names not found: most were made-up city names; "Hilton Prague" is listed as Hilton Prague Atrium (skipped, candidate shown). Small gap: Booking.com and Agoda write "Hotel Milano & SPA***S", which is skipped because of the stars.
 - **v0.15 PUBLISHED 24 Dec 11:00 Dubai (Ahmed OK on card): latest = 0.8.15 bFUMcszdbMhRS6aw6** (same code as beta 0.10.31; roll back = 0.8.14). City fix + free offer. Runs OK: default input TgoXhJa64iLEfiZZc, canary gdNxdR09xa0v6Q2IF, names QjnLouaXyvSsAlejV (Atana, Gevora, Palace Hotel Tokyo right), free offer KXWktZHZI0DEoDAmr (20 rows, 0 charged). Stable days: 25, 26, 27 Dec. No hotel is on the free list yet.
 - **24 Dec: STABILITY DAY 1 FAILED on live 0.8.14.** Canary PnbpinDKHTR9eAnOb OK. 20 new hotels (s1a 1TVtOU3WUZ0EkHrfJ, s1b Cwbnns11jXgWvB4ya), 129 matches, 3 wrong, all for "Palace Hotel Tokyo": Agoda 288521, HolidayCheck and Hostelworld 59844 gave "Hotel Tokyo Palace" in Jaisalmer, India (40 reviews charged). Cause: a hit whose name held every typed word passed the city check.
