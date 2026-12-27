@@ -1,7 +1,7 @@
 // Finding more hotels by name (0.16) without taking another one.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { plainNames, headName, couldBe, provenByAddress, listedAs, rankHits, tokens, matchScore } from '../src/match.js';
+import { linkedElsewhere, swappedCity, plainNames, headName, couldBe, provenByAddress, listedAs, rankHits, tokens, matchScore } from '../src/match.js';
 
 const on = (...sites) => (name, city) => Object.fromEntries(sites.map((s) => [s, [{ id: '1', name, city }]]));
 const three = on('agoda', 'expedia', 'ostrovok');
@@ -64,4 +64,42 @@ test('the residences next to the hotel are another listing', () => {
     assert.ok(rankHits(names, [{ id: 1, name: 'The Gardens Residences Kuala Lumpur', city: 'Kuala Lumpur' }], ctx)[0].score < 0.7);
     assert.ok(rankHits(names, [{ id: 1, name: 'The Gardens Residences - St Giles Gardens Residences Kuala Lumpur', city: 'Kuala Lumpur' }], ctx)[0].score < 0.7);
     assert.ok(rankHits(['L7 West Lake Hanoi'], [{ id: 1, name: 'L7 WEST LAKE HANOI by LOTTE HOTELS', city: 'Hanoi' }, { id: 2, name: 'L7 West Lake Hanoi By Lotte - L7 Residences', city: 'Hanoi' }], { area: [] })[0].id === 1);
+});
+test('two cities typed: the last one is the place', () => {
+    const ctx = { area: [], place: [] };
+    assert.ok(rankHits(['Hotel Venezia Trieste'], [{ id: 1, name: 'Hotel Trieste', city: 'Venice' }], ctx)[0].score < 0.7);
+    assert.ok(rankHits(['Hotel Venezia Smallville'], [{ id: 1, name: 'Hotel Smallville', city: 'Venice' }], ctx)[0].score < 0.7);
+    assert.ok(rankHits(['Hotel Rome Cavalieri'], [{ id: 1, name: 'Rome Cavalieri', city: 'Rome' }], ctx)[0].score >= 0.7);
+    assert.ok(rankHits(['Hotel Milano Verona'], [{ id: 1, name: 'Hotel Milano & SPA***S', city: 'Verona' }], ctx)[0].score >= 0.7);
+    assert.equal(swappedCity('Hotel Milano Rome', 'Via Manzoni 5, 20090 Assago MI, Italy'), true);
+    assert.equal(swappedCity('Hotel Milano Rome', ''), false);
+    assert.equal(swappedCity('Hotel Paris Prague', 'U Obecniho domu 1, 110 00 Stare Mesto, Czechia', 'Hotel Paris Prague'), false);
+    assert.equal(swappedCity('Hotel Milano Rome', 'Via Manzoni 5, 20090 Assago MI, Italy', 'Hotel Roma in Milan'), true);
+});
+test('a bare common name beside a hotel with that name is not taken', () => {
+    const ctx = { area: [], place: [] }; const loft = { id: 1, name: 'Astoria', city: 'Budapest' };
+    const r = rankHits(['Hotel Astoria Budapest'], [loft, { id: 2, name: 'Danubius Hotel Astoria', city: 'Budapest' }], ctx);
+    assert.ok(r.find((x) => x.id === 1).score < 0.7);
+    assert.ok(rankHits(['Savoy Hotel Berlin'], [{ id: 1, name: 'Savoy Berlin', city: 'Berlin' }, { id: 2, name: 'Hotel-Pension Savoy', city: 'Berlin' }], ctx)[0].score >= 0.7);
+    assert.ok(rankHits(['Windsor Hotel Cairo'], [{ id: 1, name: 'Windsor', city: 'Cairo' }], ctx)[0].score >= 0.7);
+});
+test('a link to the hotel next door is not used', () => {
+    assert.equal(linkedElsewhere('Meininger Hotel Edinburgh Haymarket', { name: 'Haymarket Hotel' }), true);
+    assert.equal(linkedElsewhere('Meininger Hotel Edinburgh Haymarket', { name: 'MEININGER Hotel Edinburgh Haymarket' }), false);
+    assert.equal(linkedElsewhere('Hotel Savoy Florence', { name: 'Savoy', lat: 43.77, lng: 11.25 }, { lat: 43.78, lng: 11.25 }), true);
+    assert.equal(linkedElsewhere('Hotel Savoy Florence', undefined), false);
+});
+test('a word all names of the hotel share must be in the hit', () => {
+    const area = ['buenos', 'aires']; const ctx = { area, place: ['av', 'de', 'mayo', 'buenos', 'aires'] };
+    const names = ['Tango de Mayo Hotel Buenos Aires', 'Tango de Mayo Hotel'];
+    assert.ok(rankHits(names, [{ id: 1, name: 'NH Buenos Aires Tango', city: 'Buenos Aires' }], ctx)[0].score < 0.7);
+    assert.ok(rankHits(names, [{ id: 1, name: 'Tango de Mayo Hotel', city: 'Buenos Aires' }], ctx)[0].score >= 0.9);
+    // Typed with the area, but no site has it in the name.
+    assert.ok(rankHits(['The Royal Orchid Hotel Chembur Mumbai', 'The Royal Orchid'], [{ id: 1, name: 'The Royal Orchid', city: 'Mumbai' }], { area: ['chembur', 'mumbai'], place: ['chembur', 'mumbai'] })[0].score >= 0.7);
+});
+test('the hotel next door without the typed brand is not taken for its coordinates', () => {
+    const geo = { lat: 55.946, lng: -3.218 }; const near = { lat: 55.9465, lng: -3.2185 };
+    const ctx = { geo, area: ['edinburgh'], place: ['edinburgh'] }; const names = ['Meininger Hotel Edinburgh Haymarket'];
+    assert.ok(rankHits(names, [{ id: 1, name: 'Haymarket Hotel', city: 'Edinburgh', ...near }], ctx)[0].score < 0.7);
+    assert.ok(rankHits(names, [{ id: 1, name: 'MEININGER Hotel Edinburgh', city: 'Edinburgh', ...near }], ctx)[0].score >= 0.9);
 });
