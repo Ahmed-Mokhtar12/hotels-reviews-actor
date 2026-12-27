@@ -202,8 +202,8 @@ export function rankHits(names, hits, { geo = null, place = [], area = null } = 
         // A word that is in the typed name AND in the name other sites give the hotel belongs to it, also when its street has the same word:
         // "NH Buenos Aires Tango" is not the "Tango de Mayo Hotel" (Avenida de Mayo).
         if (distanceKm == null && names.length > 1 && score < 1) {
-            const HC = new Set([...cityWords(h.city), ...(area || [])]); const all = names.map((n) => align(tokens(n), tokens(h.name)));
-            if (all[0][0].some((t) => !all[0][1].includes(t) && all.every(([a]) => a.includes(t)) && !GENERIC.has(t) && !CHAIN.includes(t) && !BRAND.has(t) && !COMMON.has(t) && !PLACES.has(t) && !HC.has(t))) score = Math.min(score, 0.65);
+            const HC = new Set([...cityWords(h.city), ...(area || [])]); const all = names.slice(0, 2).map((n) => align(tokens(n), tokens(h.name))); // later names can be shortened ones
+            if (all[0][0].some((t) => !all[0][1].includes(t) && all.every(([a]) => a.includes(t)) && !CHAIN.includes(t) && !BRAND.has(t) && !PLACES.has(t) && !HC.has(t) && (SIBLING.has(t) || (!GENERIC.has(t) && !COMMON.has(t))))) score = Math.min(score, 0.65);
         }
         // "Astoria" in Budapest is a block of apartments beside the "Danubius Hotel Astoria": "hotel" typed, a name used all over the
         // world, no "hotel" and no city in this hit's name, and another hit in the same city that is a hotel with the same word. Nobody can tell.
@@ -341,8 +341,8 @@ export async function googleHub(name, resi, { near = null, brief = false } = {})
     const page = async (path) => parseGoogleSearch((await http.request(`${G}${path}`, { headers: { accept: 'text/html,application/xhtml+xml', 'accept-language': 'en-US,en;q=0.9', cookie: CONSENT } })).text);
     const get = async (q) => { const p = await page(`/travel/search?q=${encodeURIComponent(q)}&hl=en&gl=us`); if (!p.pairs.length) { if (!list.length) list = p.list; for (const x of p.list) if (!cards.some((c) => c.entity === x.entity)) cards.push(x); } if (process.env.HUB_DEBUG) console.log('HUB', JSON.stringify({ q, detail: p.detail, pairs: p.pairs.slice(0, 3), list: p.list.length, l3: p.list.slice(0, 4).map((x) => x.name), address: p.address, geo: p.geo, dbg: p.dbg })); return p; };
     let pg = await get(name);
-    // Some sessions get an empty page for hotels Google knows well ("Hilton Vienna Park"): ask once more on a new one.
-    if (!pg.pairs.length && !cards.length) { http = resi.client({ country: 'US' }); pg = await get(name); }
+    // Some sessions get an empty page for hotels Google knows well ("Hilton Vienna Park"): ask again on a new one, then from another country.
+    for (const country of ['US', 'GB']) if (!pg.pairs.length && !cards.length && !(brief && country === 'GB')) { http = resi.client({ country }); pg = await get(name); }
     if (!brief && !pg.pairs.length && !/\bhotel\b/i.test(name)) pg = await get(`${name} hotel`); // Google sometimes shows places/rentals first
     // Booking/Expedia style names carry brand tails Google does not use ("... by IHG", "..., Vignette Collection", "... - Adults only").
     const short = name.replace(/\s+by\s+[^,]+/i, '').replace(/\s+[-–|]\s+[^,]+/, '').replace(/,\s*(a\s+)?[^,]*\b(collection|portfolio|autograph|curio|tapestry)\b[^,]*/i, '').trim();

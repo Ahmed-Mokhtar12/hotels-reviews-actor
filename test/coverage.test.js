@@ -103,3 +103,7 @@ test('the hotel next door without the typed brand is not taken for its coordinat
     assert.ok(rankHits(names, [{ id: 1, name: 'Haymarket Hotel', city: 'Edinburgh', ...near }], ctx)[0].score < 0.7);
     assert.ok(rankHits(names, [{ id: 1, name: 'MEININGER Hotel Edinburgh', city: 'Edinburgh', ...near }], ctx)[0].score >= 0.9);
 });
+test('a shortened name learned later does not switch the shared-word rule off', () => {
+    const names = ['Embassy Suites Chicago Downtown River North', 'Embassy Suites by Hilton Chicago Downtown River North', 'Embassy Suites Chicago'];
+    assert.ok(rankHits(names, [{ id: 1, name: 'Embassy Suites Chicago - Downtown', city: 'Chicago' }], { area: ['chicago'], place: ['chicago'] })[0].score < 0.7);
+});
