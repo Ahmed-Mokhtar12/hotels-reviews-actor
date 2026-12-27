@@ -197,7 +197,7 @@ async function processTarget(target, raw) {
         log.warning(`${raw}: ${e.message}`);
         const inactive = /not active|HTTP 404/i.test(e.message || '');
         await Actor.pushData(makeError({ input: raw, source: target.channel, hotelId: target.hotelId, code: blocked ? 'BLOCKED' : inactive ? 'HOTEL_NOT_FOUND_OR_INACTIVE' : 'FETCH_FAILED',
-            message: e instanceof BudgetError ? e.message : blocked ? `${target.channel} blocked this request (${e.status ?? 'challenge'})${isResi ? ' on 3 residential sessions' : ''}. Not charged; try again later.` : e.message }));
+            message: e instanceof BudgetError ? e.message : blocked ? `${target.channel} blocked this request (${e.status ?? 'challenge'})${isResi ? ` on ${target.channel === 'booking' ? 5 : 3} residential sessions` : ''}. Not charged; try again later.` : e.message }));
         if (got.length) { ctx.partial = true; ctx.partialReason = ctx.partialReason || 'fetch_failed_midway'; } else return;
     }
     if (target.bookingUrl && !got.length && !ctx.partial) {
