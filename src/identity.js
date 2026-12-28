@@ -145,7 +145,10 @@ export function oneHotel(typed, { targets, hub = null, twins = [], known = () =>
     }
     // The same name in another state or country, and no state typed: "Hampton Inn Springfield". A well-known city needs no state.
     if (!tp?.state && !known(typed, anchor)) {
-        const places = [...own, ...twins.filter((x) => !againstTyped(tp, x.place, x.name)), ...(anchor ? [{ name: hub.name, place: anchor }] : [])].filter((x) => x.place?.country || x.place?.state);
+        // Google's hotel stands in the typed town; a listing in a town nobody typed is no rival ("Holiday Inn Cambridge" in Glenwood Springs).
+        const inTown = (p) => !!(p?.city || p?.address) && words(p.city || p.address).some((w) => words(typed).includes(w));
+        const rival = (x) => !againstTyped(tp, x.place, x.name) && !(anchor && inTown(anchor) && x.place?.city && !inTown(x.place));
+        const places = [...own.filter((t) => !anchor || !inTown(anchor) || !t.place?.city || inTown(t.place)), ...twins.filter(rival), ...(anchor ? [{ name: hub.name, place: anchor }] : [])].filter((x) => x.place?.country || x.place?.state);
         const far = places.find((x, i) => places.slice(0, i).some((y) => (x.place.state && y.place.state && x.place.state !== y.place.state) || (x.place.country && y.place.country && !sameCountry(x.place.country, y.place.country))));
         if (far && (anchor ? places.some((x) => x.exact && other(x.place, anchor)) : true)) return { keep: [], drop: targets, ask: lines(places) };
     }

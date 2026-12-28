@@ -184,15 +184,18 @@ export function maxReviewsOf({ lines, places = 0, maxHotels = 20, channels, perH
 const plain = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const near = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && distance(a, b) <= (Math.max(a.length, b.length) >= 7 ? 2 : 1))
     || (a.length >= 4 && a.length === b.length && [...a].sort().join('') === [...b].sort().join('')); // two letters swapped
+const COMMON_WORDS = new Set('hilton garden inn hampton courtyard marriott suites express holiday residence hyatt regency place sheraton best western plus comfort quality super 8 6 motel days la quinta fairfield towneplace springhill embassy doubletree ramada radisson blu ibis novotel mercure sofitel premier crowne plaza grand royal palace park resort spa'.split(' '));
 /** Hotels the sites offered for a name that matched nothing, the closest first. Only a suggestion: never read by itself. */
 export function suggest(typed, hits, max = 3) {
-    const T = plain(typed).split(' ').filter(Boolean);
+    const word = (s) => plain(s).split(' ').filter((w) => w && !/^(the|hotels?|hostel|by|and)$/.test(w));
+    const T = word(typed); const special = T.filter((t) => !COMMON_WORDS.has(t)); // what tells this hotel from the others of its brand
     if (T.length < 2) return []; // "Hilton": any hotel of the brand would fit
     const list = new Map();
     for (const h of hits) {
         if (!h?.name) continue;
-        const name = plain(h.name).split(' ').filter(Boolean); const town = h.town || h.city; const city = plain(town).split(' ').filter(Boolean);
+        const name = word(h.name); if (!name.length) continue; const town = h.town || h.city; const city = plain(town).split(' ').filter(Boolean);
         const used = T.filter((t) => [...name, ...city].some((w) => near(t, w))).length;
+        if (special.length && !special.some((t) => [...name, ...city].some((w) => near(t, w)))) continue;
         const back = name.filter((w) => T.some((t) => near(t, w))).length;
         const score = (used / T.length + back / name.length) / 2;
         const at = placeOf({ ...h, city: town }); // with its state: the line must be clear when it is pasted back

@@ -558,6 +558,8 @@ export function inTypedPlace(query, seen) {
         if (said.state ? place.state !== said.state : place.country !== said.country) continue;
         if (!want.every((t) => name.includes(t) || town.includes(t)) || !want.some((t) => town.includes(t) || name.includes(t) && !BRAND.has(t) && !CHAIN.includes(t))) continue;
         if (!want.some((t) => town.includes(t))) continue;
+        // Something of the hotel's own must be there besides the town. Only a brand: then the name starts with it ("Hilton Reno" is not the "Whitney Peak Hotel, Tapestry Collection by Hilton").
+        const own = want.filter((t) => !town.includes(t)); if (!own.length || (own.every((t) => CHAIN.includes(t)) && name[0] !== own[0])) continue;
         const more = name.filter((t) => !want.includes(t) && !town.includes(t));
         // "Drury Inn" and "Drury Inn & Suites" are one brand; "Holiday Inn Express" is not "Holiday Inn".
         if (more.some((t) => TYPE.has(t) || (SUBBRAND.has(t) && !(t === 'suites' && /\binn\b/i.test(line)) && t !== 'airport' && t !== 'bay'))) continue;
