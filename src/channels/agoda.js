@@ -126,7 +126,6 @@ const totalFor = (data, providerId) => {
     return p ? Number(p.totalIndex) || 0 : 0;
 };
 
-const toDate = (d) => { if (!d) return null; const t = new Date(d); return Number.isNaN(t.getTime()) ? null : t; };
 
 export function mapComment(c, { hotelId, hotelUrl, hotelName, includeReviewerNames }) {
     const prov = PROVIDER_BY_ID[Number(c.providerId)] || PROVIDERS.agoda;

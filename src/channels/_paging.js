@@ -19,7 +19,7 @@ export const isLast = (items, perPage, page, total) => (total ? (page + 1) * per
 export function stopRule(opts = {}, { oldPages = 1 } = {}) {
     const cutoff = cutoffOf(opts);
     const known = opts.knownIds instanceof Set ? opts.knownIds : new Set(opts.knownIds || []);
-    let sawKnown = false; let old = 0; let current = 0; let streak = 0;
+    let sawKnown = false; let current = 0; let streak = 0;
     const active = cutoff != null || known.size > 0;
     return {
         active,
@@ -31,13 +31,13 @@ export function stopRule(opts = {}, { oldPages = 1 } = {}) {
             const tooOld = cutoff != null && ts < cutoff;
             // No date to judge by: below a delivered review it is an older one the customer did not ask for.
             const undatedOld = Number.isNaN(ts) && sawKnown && !opts.resume;
-            if (tooOld || undatedOld || (isKnown && !opts.resume)) old++; else current++;
+            if (!tooOld && !undatedOld && (!isKnown || opts.resume)) current++;
             return !(tooOld || undatedOld || isKnown);
         },
         /** call after each page; true = stop reading */
         pageEnd() {
             streak = active && current === 0 ? streak + 1 : 0; // a page that only repeats earlier ones has nothing new either
-            old = 0; current = 0;
+            current = 0;
             return streak >= oldPages;
         },
     };

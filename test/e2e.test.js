@@ -22,6 +22,7 @@ function account() {
             env: { ...process.env, CRAWLEE_STORAGE_DIR: dir, APIFY_LOCAL_STORAGE_DIR: dir, CRAWLEE_PURGE_ON_START: '0', ACTOR_TEST_PAY_PER_EVENT: '1', ACTOR_RUN_ID: `run${n}`, FAKE: JSON.stringify(fake), ...env } });
         let out = ''; child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { out += d; });
         const code = await new Promise((ok) => { child.on('close', (c, sig) => ok(sig || c)); });
+        if (!fake.killAfterMs) { assert.equal(code, 0, out); assert.doesNotMatch(out, /Unexpected error|ReferenceError|TypeError/); }
         const reviews = readDir(path.join(dir, 'datasets/default')); const info = readDir(path.join(dir, 'datasets/summaries'));
         const digest = path.join(dir, 'key_value_stores/default/DIGEST.json');
         return { code, out, reviews, info, ids: reviews.map((r) => r.reviewId), errors: info.filter((r) => r.rowType === 'error'), summaries: info.filter((r) => r.rowType === 'hotelSummary'),

@@ -137,7 +137,12 @@ async function processHotel(raw) {
         await pushInfo(makeError({ input: raw, code: e instanceof BudgetError ? 'PROXY_BUDGET_REACHED' : blocked ? 'BLOCKED' : e.code || 'RESOLVE_FAILED', message: e.message, supported: blocked ? true : e.supported }));
         return;
     }
-    await runLimited(targets.map((t) => () => processTarget(t, raw)), channelConcurrency);
+    await runLimited(targets.map((t) => async () => {
+        try { await processTarget(t, raw); } catch (e) { // one site must not end the whole run
+            log.exception(e, `${raw}: ${t.channel} stopped`);
+            await pushInfo(makeError({ input: raw, source: t.channel, hotelId: t.hotelId, code: 'FETCH_FAILED', message: `Unexpected error: ${e.message}` }));
+        }
+    }), channelConcurrency);
     if (summarize && forSummary.get(raw)?.length && !ledger.hasInfo({ rowType: 'aiSummary', input: raw })) {
         const rows = forSummary.get(raw);
         try {
@@ -191,7 +196,8 @@ async function processTarget(target, raw) {
     const got = [...earlier]; const perSource = {}; const scanned = {}; const filteredOut = {};
     const takenPer = {}; let taken = earlier.length; let pending = []; let pendingSince = 0;
     for (const row of earlier) { takenPer[row.source] = (takenPer[row.source] || 0) + 1; perSource[row.source] = (perSource[row.source] || 0) + 1; }
-    let yielded = 0; let cut = false; let stopped = false; // stopped = the run's own limit ended this hotel early const cutSources = new Set();
+    // cut = not read to the end; stopped = because the run's own limit came first
+    let yielded = 0; let cut = false; let stopped = false; const cutSources = new Set();
     // With filters each site gets its own maxReviews (Agoda also carries Booking.com reviews); without, the hotel page does.
     const satisfied = () => (filter.active ? sources.every((src) => (takenPer[src] || 0) >= maxReviews) : taken >= maxReviews);
     // Until the end is reached the state says "unfinished", so a run that dies here loses nothing and repeats nothing.
