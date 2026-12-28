@@ -4,7 +4,7 @@
 import { Actor, log } from 'apify';
 import { createHttp, BlockedError } from './http.js';
 import { createResiHttp, BudgetError } from './httpResi.js';
-import { makeSummary, makeError } from './schema.js';
+import { makeSummary, makeError, makeMatch } from './schema.js';
 import { resolveInput, CHANNELS, InputError, TRIPADVISOR_ENABLED, isNameInput } from './resolve.js';
 import { autoMatch } from './match.js';
 import { makeFilter } from './filters.js';
@@ -15,9 +15,10 @@ import { createDigest, sendDigest } from './digest.js';
 import { createSummarizer } from './aisummary.js';
 import { discoverHotels } from './channels/bookingdirect.js';
 import { loadOffer } from './offer.js';
-import { checkLine, checkSettings, hotelLines, maxReviewsOf, readDate, suggest } from './inputcheck.js';
+import { checkLine, checkSettings, hotelLines, maxReviewsOf, readDate, splitCode, suggest } from './inputcheck.js';
 import { createStatus } from './status.js';
 import { createHealth } from './health.js';
+import { createTape } from './tape.js';
 
 await Actor.init();
 const input = (await Actor.getInput()) || {};
@@ -34,6 +35,9 @@ const includeReviewerNames = input.includeReviewerNames !== false;
 const concurrency = Math.min(Math.max(Number(input.maxConcurrency) || 3, 1), 5);
 const channelConcurrency = Math.min(Math.max(Number(input.channelConcurrency) || 4, 1), 8);
 const autoMatchOn = input.autoMatch !== false;
+const matchOnly = input.matchOnly === true; // which hotel each site has for every line, free, no reviews
+const MATCH_ONLY_MAX = input.recordAnswers ? 250 : 25; // we pay for the searches
+const tape = input.recordAnswers ? createTape() : null;
 const filter = makeFilter({ ...input, languages: settings.languages, language: undefined });
 const alertBelow = input.alertBelowRating != null && input.alertBelowRating !== '' ? Number(input.alertBelowRating) : null;
 const digest = createDigest({ alertBelowRating: alertBelow });
@@ -129,12 +133,13 @@ async function processHotel(raw) {
     try {
         if (hint && !autoMatchOn) targets = bookingHint ? [bookingHint] : [];
         else if (autoMatchOn && isNameInput(wanted)) {
-            const m = await autoMatch(wanted, { channels: bookingHint ? new Set([...channels].filter((c) => c !== 'booking')) : channels, http, getResi, log });
+            const m = await autoMatch(wanted, { channels: bookingHint ? new Set([...channels].filter((c) => c !== 'booking')) : channels, http, getResi, log, tape: tape?.of(wanted) });
             if (bookingHint) { m.targets.push(bookingHint); m.report.push({ channel: 'booking', status: 'matched' }); }
             if (!m.targets.length) { // one clear answer instead of one note per site
                 const failed = m.report.filter((r) => r.status === 'error').map((r) => r.channel);
                 const like = suggest(wanted, m.offered || []);
-                if (m.hubError && failed.length) await pushInfo(makeError({ input: raw, code: 'MATCH_FAILED', message: `The search for "${raw}" did not answer on ${failed.join(', ')}. Not charged. Run this hotel again in a few minutes, or paste its link.` }));
+                if (m.ask) await pushInfo({ ...makeError({ input: raw, code: 'SEVERAL_HOTELS_FIT', message: `More than one hotel fits "${wanted}", so none was read. ${m.ask.length ? `Put the right one in the list: ${m.ask.slice(0, 5).map((x) => `"${x}"`).join(' or ')}.` : 'Add the city, and the state or country, or paste the hotel link.'}` }), suggestions: m.ask.length ? m.ask.slice(0, 5) : null });
+                else if (m.hubError && failed.length) await pushInfo(makeError({ input: raw, code: 'MATCH_FAILED', message: `The search for "${raw}" did not answer on ${failed.join(', ')}. Not charged. Run this hotel again in a few minutes, or paste its link.` }));
                 else {
                     const hint = like.length ? `Did you mean ${like.map((x) => `"${x}"`).join(' or ')}? If so, put that name in the list.`
                         : /\s/.test(wanted) ? 'Check the spelling, add the city, or paste the hotel link.' : 'Add the city to the name (e.g. "Hilton Dubai Creek"), or paste the hotel link.';
@@ -157,6 +162,10 @@ async function processHotel(raw) {
         const blocked = e instanceof BlockedError;
         if (e instanceof BudgetError) budgetHit = true;
         await pushInfo(makeError({ input: raw, code: e instanceof BudgetError ? 'PROXY_BUDGET_REACHED' : blocked ? 'BLOCKED' : e.code || 'RESOLVE_FAILED', message: e.message, supported: blocked ? true : e.supported }));
+        return;
+    }
+    if (matchOnly) {
+        await pushInfo(targets.filter((t) => channels.has(t.channel)).map((t) => makeMatch({ ...t, source: t.channel, hotelId: t.hotelId ?? t.extra?.pageUrl, hotelUrl: t.hotelUrl || t.extra?.url, matchEvidence: t.proof, yourCode: splitCode(raw).code })));
         return;
     }
     await runLimited(targets.map((t) => async () => {
@@ -290,6 +299,7 @@ async function processTarget(target, raw) {
         summaries.push(makeSummary({ source: src, via: rows[0]?.via || (src === 'booking' && target.channel === 'agoda' ? 'agoda' : src === 'tripcom' ? 'ctrip' : src), hotelId: hid,
             hotelName: m.hotelName || target.hotelName || rows[0]?.hotelName, hotelUrl: m.url || target.hotelUrl, input: raw,
             matchedHotelName: target.matchedHotelName, matchConfidence: target.matchConfidence, matchVia: target.matchVia,
+            place: target.place, matchEvidence: target.proof, distanceKm: target.distanceKm, yourCode: splitCode(raw).code,
             scanned: scanned[src] || 0, filteredOut: filter.active ? filteredOut[src] || 0 : null,
             totalReviews: m.totals?.[{ agoda: 332, booking: 3038 }[src]] ?? (sources.length === 1 ? m.totalReviews : null), avgRating10: m.avgRating10,
             subRatings: sources.length === 1 ? m.subRatings : null,
@@ -304,6 +314,7 @@ async function processTarget(target, raw) {
 const pricing = Actor.getChargingManager().getPricingInfo();
 const price = free ? 0 : pricing.perEventPrices?.review ?? 0.0015;
 const costOf = (lines, places) => {
+    if (matchOnly) return { maxReviews: 0, maxUsd: 0 };
     const reviews = maxReviewsOf({ lines, places, maxHotels: Math.min(Math.max(Number(input.maxHotels) || 20, 1), 1000), channels, perHotel: maxReviews, total: maxTotal, filtered: filter.active, autoMatch: autoMatchOn });
     return { maxReviews: reviews, maxUsd: Math.min(reviews * price, pricing.maxTotalChargeUsd ?? Infinity) };
 };
@@ -329,11 +340,13 @@ for (const place of searchLocations) {
 }
 if (searchLocations.length) { log.info(`Hotels to read: ${hotels.length}.`); await status.begin({ hotels: hotels.length, ...costOf(hotels, 0) }); }
 
+if (matchOnly && hotels.length > MATCH_ONLY_MAX) for (const h of hotels.splice(MATCH_ONLY_MAX)) await pushInfo(makeError({ input: h, code: 'NOT_CHECKED', message: `Only the first ${MATCH_ONLY_MAX} hotels are looked up in one free "matchOnly" run. Put this one in the next run.` }));
 const queue = [...hotels];
 await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
     while (queue.length) { const h = queue.shift(); await processHotel(h); status.done(h); }
 }));
 if (offerFull) await pushInfo(makeError({ input: hotels.join(', ').slice(0, 300), code: 'FREE_OFFER_USED_UP', message: `The free offer of ${free.maxReviews} reviews is used up, so this run stopped early. Nothing in this run was charged. The next runs are charged at the normal price.` }));
+if (tape) await Actor.setValue('SITE_ANSWERS', tape.names);
 const dg = digest.build();
 await Actor.setValue('DIGEST', dg);
 if ((input.slackWebhookUrl || input.webhookUrl) && !runState.digestSent) {
@@ -341,7 +354,7 @@ if ((input.slackWebhookUrl || input.webhookUrl) && !runState.digestSent) {
     await markRun('digestSent');
 }
 log.info(`Done. Review rows pushed: ${charged}.${resi ? ` Residential: ${resi.stats.requests} requests, ~${(resi.stats.bytes / 1048576).toFixed(1)} MB, ${resi.stats.sessions} sessions, ${resi.stats.blocked} blocked responses.` : ''}`);
-let outcome = status.end({ reviews: charged, hotels: hotels.length });
+let outcome = matchOnly ? status.endMatch({ hotels: hotels.length }) : status.end({ reviews: charged, hotels: hotels.length });
 if (health) {
     const h = health.result();
     await Actor.setValue('HEALTH', h);

@@ -1,5 +1,6 @@
 // Normalized row schema (frozen v1, + optional v1.2 fields). Do not add required fields without updating CONTRACT.md.
-export const ROW_TYPES = { REVIEW: 'review', SUMMARY: 'hotelSummary', ERROR: 'error' };
+export const ROW_TYPES = { REVIEW: 'review', SUMMARY: 'hotelSummary', ERROR: 'error', MATCH: 'hotelMatch' };
+import { stateName } from './identity.js';
 
 const num = (v) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
 export function toTen(value, scaleMax) {
@@ -91,11 +92,22 @@ export function makeReview(f, { includeReviewerNames = true } = {}) {
     };
 }
 
+// Where the matched hotel is and what shows that it is the same one: coordinates (near the hotel found on Google or another site),
+// address (same street and number), city, google (Google's own link for that hotel), name_only (nothing but the name).
+const matchedPlace = ({ place, matchEvidence, distanceKm }) => ({ matchedCity: str(place?.city), matchedState: place?.state ? stateName(place.state) : null, matchedCountry: str(place?.country), matchedAddress: str(place?.address),
+    distanceKm: typeof distanceKm === 'number' ? Math.round(distanceKm * 100) / 100 : null, matchEvidence: str(matchEvidence) });
+
+/** Input matchOnly: which hotel each site has for a line, without its reviews. */
+export function makeMatch(f) {
+    return { rowType: ROW_TYPES.MATCH, source: f.source, hotelId: String(f.hotelId), hotelUrl: str(f.hotelUrl), input: f.input, yourCode: str(f.yourCode), pasteLine: `${f.source}:${f.hotelId}`,
+        matchedHotelName: str(f.matchedHotelName), matchConfidence: num(f.matchConfidence), ...matchedPlace(f), matchVia: str(f.matchVia), scrapedAt: new Date().toISOString() };
+}
+
 export function makeSummary(f) {
     return {
         rowType: ROW_TYPES.SUMMARY, source: f.source, via: f.via || f.source, hotelId: String(f.hotelId),
         hotelName: str(f.hotelName), hotelUrl: str(f.hotelUrl), input: f.input,
-        matchedHotelName: str(f.matchedHotelName), matchConfidence: num(f.matchConfidence),
+        matchedHotelName: str(f.matchedHotelName), matchConfidence: num(f.matchConfidence), ...matchedPlace(f), yourCode: str(f.yourCode),
         totalReviewsOnChannel: num(f.totalReviews), avgRating10: num(f.avgRating10),
         reviewsReturned: f.reviewsReturned || 0, avgRating10Returned: num(f.avgRating10Returned), newestReviewDate: iso(f.newestReviewDate),
         partial: !!f.partial, partialReason: str(f.partialReason),

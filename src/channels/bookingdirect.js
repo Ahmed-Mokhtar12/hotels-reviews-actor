@@ -57,6 +57,8 @@ export async function discoverHotels(http, place, { maxHotels = 20, onlyHotels =
     return out;
 }
 
+// "Springfield, Ohio, United States"
+const subTitle = (s) => { const p = String(s || '').split(',').map((x) => x.trim()).filter(Boolean); return { city: p[0] || '', ...(p.length > 1 ? { country: p[p.length - 1] } : {}), ...(p.length > 2 ? { state: p[p.length - 2] } : {}) }; };
 // Name search, as Booking's search box does it: hotel suggestions + the result list of the free text.
 export async function searchBooking(http, text) {
     const out = new Map();
@@ -64,11 +66,11 @@ export async function searchBooking(http, text) {
     for (const x of ac?.autoCompleteSuggestions?.results || []) {
         if (x.destination?.destType !== 'HOTEL') continue;
         const id = String(x.destination.destId);
-        out.set(id, { id, name: x.displayInfo?.title || '', city: (x.displayInfo?.subTitle || '').split(',')[0].trim(), via: 'autocomplete' });
+        out.set(id, { id, name: x.displayInfo?.title || '', ...subTitle(x.displayInfo?.subTitle), via: 'autocomplete' });
     }
     for (const h of await search(http, { searchString: text }, 25).catch(() => [])) {
         const ac0 = out.get(h.id); // the suggestion has no coordinates or address: take them from the list
-        out.set(h.id, ac0 ? { ...h, name: ac0.name || h.name, city: ac0.city || h.city, via: 'autocomplete' } : { ...h, via: 'search' });
+        out.set(h.id, ac0 ? { ...h, ...ac0, name: ac0.name || h.name, city: ac0.city || h.city, via: 'autocomplete' } : { ...h, via: 'search' });
     }
     return [...out.values()];
 }

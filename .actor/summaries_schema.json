@@ -8,10 +8,11 @@
         "type": "string",
         "enum": [
           "hotelSummary",
+          "hotelMatch",
           "aiSummary",
           "error"
         ],
-        "description": "hotelSummary (one per hotel and site), aiSummary (one per hotel, when asked) or error. All free."
+        "description": "hotelSummary (one per hotel and site), hotelMatch (one per hotel and site when \"matchOnly\" is on), aiSummary (one per hotel, when asked) or error. All free."
       },
       "source": {
         "type": [
@@ -220,6 +221,69 @@
           "null"
         ],
         "description": "How a hotel name was matched on this site."
+      },
+      "matchedCity": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "City of the hotel on this site."
+      },
+      "matchedState": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "State (USA, Canada, Australia) where the site gives it."
+      },
+      "matchedCountry": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Country, 2-letter code."
+      },
+      "matchedAddress": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Street address where the site gives it."
+      },
+      "distanceKm": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Distance from the hotel found on Google or another site."
+      },
+      "matchEvidence": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "What shows that it is the same hotel: coordinates, address, city, google (Google links to this page from that hotel) or name_only (nothing but the name: check it)."
+      },
+      "yourCode": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Your own code, when you put one in front of the hotel (\"HOTEL-17 | Atlantis The Palm Dubai\")."
+      },
+      "pasteLine": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Put this in \"hotels\" to read exactly this page."
+      },
+      "suggestions": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "description": "For a hotel that was not found, or when several fit: lines you can put in \"hotels\"."
       }
     },
     "required": [
@@ -238,6 +302,9 @@
           "hotelName",
           "input",
           "matchConfidence",
+          "matchedCity",
+          "matchedCountry",
+          "matchEvidence",
           "totalReviewsOnChannel",
           "avgRating10",
           "avgRating10Returned",
@@ -302,6 +369,18 @@
           "avgRating10Returned": {
             "label": "Avg /10 (returned)",
             "format": "number"
+          },
+          "matchedCity": {
+            "label": "City",
+            "format": "text"
+          },
+          "matchedCountry": {
+            "label": "Country",
+            "format": "text"
+          },
+          "matchEvidence": {
+            "label": "Same hotel because of",
+            "format": "text"
           }
         }
       }

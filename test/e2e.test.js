@@ -9,6 +9,9 @@ import path from 'node:path';
 const root = path.join(import.meta.dirname, '..');
 const readDir = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => /^\d+\.json$/.test(f)).sort().map((f) => JSON.parse(readFileSync(path.join(dir, f), 'utf8'))) : []);
 
+// A local file can be cut in half by the kill; Apify's storage saves a row or it does not.
+const dropTorn = (dir) => { for (const e of existsSync(dir) ? readdirSync(dir, { withFileTypes: true, recursive: true }) : []) if (e.isFile() && e.name.endsWith('.json')) { const f = path.join(e.parentPath || e.path, e.name); try { JSON.parse(readFileSync(f, 'utf8')); } catch { rmSync(f); } } };
+
 function account() {
     const dir = mkdtempSync(path.join(tmpdir(), 'reviews-e2e-'));
     let n = 0;
@@ -22,6 +25,7 @@ function account() {
             env: { ...process.env, CRAWLEE_STORAGE_DIR: dir, APIFY_LOCAL_STORAGE_DIR: dir, CRAWLEE_PURGE_ON_START: '0', ACTOR_TEST_PAY_PER_EVENT: '1', ACTOR_RUN_ID: `run${n}`, FAKE: JSON.stringify(fake), ...env } });
         let out = ''; child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { out += d; });
         const code = await new Promise((ok) => { child.on('close', (c, sig) => ok(sig || c)); });
+        if (code === 'SIGKILL') dropTorn(dir);
         if (!fake.killAfterMs) { assert.equal(code, exit, out); assert.doesNotMatch(out, /Unexpected error|ReferenceError|TypeError/); }
         const reviews = readDir(path.join(dir, 'datasets/default')); const info = readDir(path.join(dir, 'datasets/summaries'));
         const digest = path.join(dir, 'key_value_stores/default/DIGEST.json');
@@ -41,6 +45,13 @@ it('reviews in one table, summaries and errors in the other', async (run) => {
     assert.deepEqual(r.summaries.map((x) => [x.hotelId, x.reviewsReturned, x.partial]), [['1', 60, false]]);
     assert.deepEqual(r.errors.map((x) => [x.hotelId, x.errorCode]), [['2', 'BLOCKED']]);
     assert.deepEqual(r.digest.notRead.map((x) => x.input), ['hostelworld:2']);
+});
+
+it('matchOnly: shows the hotels, reads and charges nothing', async (run) => {
+    const r = await run({ hotels: ['HOTEL-17 | hostelworld:1', 'hostelworld:2'], matchOnly: true });
+    assert.equal(r.reviews.length, 0); assert.equal(r.errors.length, 0);
+    assert.deepEqual(r.info.map((x) => [x.rowType, x.source, x.hotelId, x.yourCode, x.pasteLine]).sort(), [['hotelMatch', 'hostelworld', '1', 'HOTEL-17', 'hostelworld:1'], ['hotelMatch', 'hostelworld', '2', null, 'hostelworld:2']]);
+    assert.match(r.out, /Found 2 of 2 hotels \(2 pages on the sites\)/);
 });
 
 it('the same hotel given twice is read and charged once', async (run) => {

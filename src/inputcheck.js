@@ -4,10 +4,10 @@ import { CHANNELS, isNameInput } from './resolve.js';
 import { NAME_SEARCH, LOCAL_PARTNERS } from './match.js';
 
 // Fields of .actor/input_schema.json (a test keeps the two lists equal) and the ones only support uses.
-export const FIELDS = ['hotels', 'searchLocation', 'maxHotels', 'onlyHotels', 'minHotelReviews', 'autoMatch', 'channels', 'maxReviewsPerHotel', 'sinceDate', 'untilDate', 'maxReviewsTotal',
+export const FIELDS = ['hotels', 'searchLocation', 'maxHotels', 'onlyHotels', 'minHotelReviews', 'autoMatch', 'channels', 'matchOnly', 'maxReviewsPerHotel', 'sinceDate', 'untilDate', 'maxReviewsTotal',
     'includeReviewerNames', 'tophotelsFullText', 'minRating', 'maxRating', 'languages', 'keywords', 'excludeKeywords', 'travelerTypes', 'onlyWithText', 'onlyWithHotelReply', 'onlyNew', 'stateKey',
     'alertBelowRating', 'slackWebhookUrl', 'webhookUrl', 'notifyOnlyIfNew', 'aiSummary', 'anthropicApiKey', 'resetState', 'filterScanFactor', 'maxConcurrency', 'channelConcurrency', 'useDatacenterProxy', 'maxProxyMB'];
-const HIDDEN = ['searchLocations', 'language', 'agodaDelayMs', 'agodaWarmup', 'healthCheck'];
+const HIDDEN = ['searchLocations', 'language', 'agodaDelayMs', 'agodaWarmup', 'healthCheck', 'recordAnswers'];
 // Names other scrapers use for the same thing. A wrong name would run with our default instead, and could cost more than meant.
 const ALIAS = {
     hotels: ['hotel', 'hotelname', 'hotelnames', 'hotelurl', 'hotelurls', 'url', 'urls', 'starturl', 'starturls', 'query', 'queries', 'search', 'searchterms', 'searchstrings', 'searchqueries', 'names', 'name', 'links', 'propertyurls', 'placeurls', 'hotelids', 'hotelid'],
@@ -92,9 +92,15 @@ function otherPage(site, u) {
     return null;
 }
 
+/** "HOTEL-17 | Atlantis The Palm Dubai": the customer's own code in front of the hotel; it comes back as `yourCode`. */
+export function splitCode(line) {
+    const m = /^\s*([^|]{1,60}?)\s*\|\s*(\S[^|]*)$/.exec(String(line)); // more than one bar: part of a name or link
+    return m ? { code: m[1], rest: m[2] } : { code: null, rest: String(line) };
+}
+
 /** One typed line -> { value } to read (repaired when the meaning is clear) or { error: { code, message } }. */
 export function checkLine(line) {
-    let s = String(line).trim().replace(/^[<"'“”‘’\s]+|[>"'“”‘’\s,;]+$/g, '').replace(/\s+/g, ' ');
+    let s = splitCode(line).rest.trim().replace(/^[<"'“”‘’\s]+|[>"'“”‘’\s,;]+$/g, '').replace(/\s+/g, ' ');
     if (!s) return { error: bad('EMPTY_INPUT', 'This line is empty.') };
     if (s === '[object Object]') return { error: bad('BAD_INPUT', 'Each hotel must be plain text: a name, a link or channel:id.') };
     if (/^\S+@\S+\.\S+$/.test(s)) return { error: bad('BAD_INPUT', `"${s}" is an e-mail address. Type the hotel name with its city, or paste its link.`) };

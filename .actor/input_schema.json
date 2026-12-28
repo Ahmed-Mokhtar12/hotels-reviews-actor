@@ -117,6 +117,12 @@
         "votpusk"
       ]
     },
+    "matchOnly": {
+      "title": "Only find the hotels (no reviews)",
+      "type": "boolean",
+      "description": "A free check before a big run: shows which hotel each site has for your lines (name, city, address, id, link) and reads no reviews. Up to 25 hotels per run; the rows are in the table \"summaries\". You can put your own code in front of a hotel, e.g. HOTEL-17 | Atlantis The Palm Dubai; it comes back as yourCode.",
+      "default": false
+    },
     "maxReviewsPerHotel": {
       "title": "Max reviews per hotel, per site",
       "type": "integer",
