@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.19 – 28 December 2026
+- **One result, one hotel.** Country, state, city, street and coordinates that the sites give are compared before anything is read. A site that has another hotel of the same name is left out. "Gulf Hotel Bahrain" no longer brings the "Jumeirah Gulf of Bahrain".
+- **It asks instead of guessing.** When a name fits several hotels ("Hampton Inn Springfield", two branches of a chain in one town), nothing is read or charged. The free row `SEVERAL_HOTELS_FIT` lists the choices as lines to paste. Some short names that were read before now get this question: add the state or the district once.
+- **States and countries are understood**: "Hampton Inn Springfield, Ohio", "... Springfield OH", "Novotel Newcastle, Australia".
+- **Free check:** `matchOnly` shows the hotels found on each site and reads no reviews (up to 25 lines per run).
+- **Your own code** in front of a line (`HOTEL-17 | name`) comes back as `yourCode`.
+- New summary fields: `matchedCity`, `matchedState`, `matchedCountry`, `matchedAddress`, `distanceKm`, `matchEvidence`.
+
 ## 0.18 – 28 December 2026
 - **Mistakes are caught before they cost.** Links without `https://`, quotes and `Booking.com: 263509` are understood. Restaurant, search and share links get a free row that says what to paste (a TripAdvisor restaurant link used to return paid reviews). Unknown field names (`maxReviews`, `hotel`), unreadable dates and impossible ranges stop the run at once with the fix. `languages` takes names ("English") as well as codes.
 - **One clear answer for a hotel that is not found**, with the closest names (`suggestions`), instead of up to 20 notes. A suggestion is never read by itself.

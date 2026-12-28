@@ -19,7 +19,7 @@ const TA_SRC = 100532569; const TRIP_SRC = 84;
 
 const STOP = /\b(the|hotel|hotels|and|by|a|an|resort|resorts|spa|&)\b/g;
 // A listing type the user did not ask for (apartments next to the hotel, a villa with a view of it) is never the hotel.
-const TYPE = new Set(['apartment', 'apartments', 'serviced', 'residence', 'residences', 'villa', 'villas', 'condo', 'studio', 'flat', 'hostel', 'bedroom', 'room', 'rooms', 'home', 'homes', 'house', 'view', '1br', '2br', '3br', 'br']);
+const TYPE = new Set(['apartment', 'apartments', 'serviced', 'residence', 'residences', 'villa', 'villas', 'condo', 'studio', 'flat', 'hostel', 'bedroom', 'room', 'rooms', 'home', 'homes', 'house', 'view', 'apt', 'apts', '1br', '2br', '3br', '4br', '5br', '6br', 'br']);
 // One spelling per city, whatever language the hotel name or the site uses (Wien = Vienna, München = Muenchen = Munich).
 const CITY_EN = { singapur: 'singapore', kioto: 'kyoto', tokio: 'tokyo', rom: 'rome', roma: 'rome', wien: 'vienna', munchen: 'munich', koln: 'cologne', mailand: 'milan', milano: 'milan', venedig: 'venice', venezia: 'venice', florenz: 'florence', firenze: 'florence',
     neapel: 'naples', napoli: 'naples', torino: 'turin', lissabon: 'lisbon', lisboa: 'lisbon', prag: 'prague', praha: 'prague', warschau: 'warsaw', warszawa: 'warsaw', krakau: 'krakow', kopenhagen: 'copenhagen', kobenhavn: 'copenhagen', brussel: 'brussels', bruxelles: 'brussels',
@@ -230,6 +230,8 @@ export function rankHits(names, hits, { geo = null, place = [], area = null, typ
             && hits.some((o) => o !== h && o.id !== h.id && /hotel/i.test(o.name) && tokens(o.city).join() === tokens(h.city).join() && own.every((t) => tokens(o.name).includes(t)))) score = Math.min(score, 0.65);
         // A chain, a town and its state: every typed word that is not the brand must be found at the hotel. "Days Inn Marion, Ohio" is not the one in Batavia, Ohio.
         if (townWords.length) { const there = tokens(`${h.name} ${h.town || h.city || ''} ${h.address || ''}`); if (townWords.some((t) => !there.some((x) => x === t || (t.length > 4 && x.slice(0, 5) === t.slice(0, 5))))) score = Math.min(score, 0.65); }
+        // "Hotel Central Ghent": a listing called only "Central" says neither that it is a hotel nor which one, unless its place is Google's.
+        if (distanceKm == null && !(names.length > 1) && /\bhotel\b/i.test(names[0]) && !/hotel|h[oô]tel|inn|resort/i.test(h.name)) { const w = tokens(h.name).filter((t) => !tokens(h.city).includes(t)); if (w.length && w.every((t) => GENERIC.has(t))) score = Math.min(score, 0.65); }
         // "B&B Hotel Lyon" is the chain; "B&B Adelaide" in Trieste is a guest house.
         if (/^b\s*(?:&|and)\s*b\s+hotels?\b/i.test(names[0]) && !/hotel/i.test(h.name)) score = Math.min(score, 0.65);
         if (againstTyped(said, where, h.name) || (at && distanceKm == null && compare(where, at, km, tokens).proof === 'other')) score = Math.min(score, 0.5);

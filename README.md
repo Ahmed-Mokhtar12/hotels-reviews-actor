@@ -27,7 +27,8 @@
 ## What can this hotel reviews scraper do?
 
 - **Scrape Google hotel reviews** (Google Maps / Google Travel), **Booking.com reviews**, **Expedia and Hotels.com reviews**, **TripAdvisor hotel reviews**, **Agoda reviews**, **Trip.com / Ctrip reviews** and **Airbnb reviews** in one dataset.
-- **Find a hotel by name on every site.** Auto-match uses Google Travel as the hub and checks name, city, address and coordinates (confidence 0.7 or more). The summary shows which hotel was read on each site (`matchedHotelName`, `matchConfidence`), so you can check it. Hotels of one chain in towns with the same name ("Hampton Inn Springfield") can still be mixed up: add the state or street, or paste the hotel's link.
+- **Find a hotel by name on every site.** Auto-match uses Google Travel as the hub and checks name, city, address and coordinates (confidence 0.7 or more). The summary shows which hotel was read on each site (`matchedHotelName`, `matchConfidence`), so you can check it. When a name fits several hotels ("Hampton Inn Springfield" is in Ohio, Illinois, Missouri and more), nothing is guessed: you get a free row with the choices, ready to paste back. No matching is perfect, so check a big list first with `matchOnly`.
+- **Free check before a big run:** `matchOnly` shows which hotel each site has for your lines (name, city, address, id, link) and reads no reviews. Your own code can stand in front of a line (`HOTEL-17 | Atlantis The Palm Dubai`) and comes back as `yourCode` in the table `summaries`.
 - **Also covers** HolidayCheck (Germany), Hostelworld, Vrbo (via Expedia), Rakuten Travel and Jalan (Japan), Naver Place and Yanolja (Korea), Traveloka (Southeast Asia), Ostrovok, TopHotels and Votpusk (Russia), HRS (Germany). Orbitz, Wotif, Travelocity, ebookers and CheapTickets links work too (they share Expedia's reviews).
 - **All hotels in a place:** type "Dubai Marina" or "Paris" in `searchLocation` and get the reviews of its hotels on every site (most popular first, rentals skipped by default).
 - **Full Booking.com feed from a normal Booking.com link or a hotel name** (all reviews, e.g. 18,000+ for a big resort), with stay dates, nights, room, guest photos and the hotel's category scores.
@@ -107,6 +108,14 @@
 }
 ```
 
+**7. Which hotels will be read? (free, no reviews)**
+```json
+{
+  "hotels": ["HOTEL-1 | Hampton Inn Springfield, Ohio", "HOTEL-2 | Atlantis The Palm Dubai"],
+  "matchOnly": true
+}
+```
+
 ## Monitor hotel reviews in Slack
 
 Save preset 4 as a task, add a schedule (daily or weekly), and each run returns and charges only the new reviews. The free digest goes to Slack or any webhook (Make, Zapier, n8n):
@@ -170,7 +179,7 @@ The digest is the record `DIGEST` in the run's key-value store. By API, both tab
 ```
 </details>
 
-In the second table, each hotel and site gets a free **summary row** (`rowType: "hotelSummary"`: matched hotel, match confidence, reviews returned, average /10) and, when something could not be read, a free **error row** that explains why.
+In the second table, each hotel and site gets a free **summary row** (`rowType: "hotelSummary"`: matched hotel with its city, state, country and address where the site gives them, what the match rests on (`matchEvidence`: same place on the map, street, city or only the name), reviews returned, average /10; with `matchOnly` it is a `hotelMatch` row) and, when something could not be read, a free **error row** that explains why.
 
 ## Pricing
 
@@ -254,7 +263,7 @@ The Actor collects only publicly visible reviews. It never logs in and never get
 Reviewer names and countries can be personal data under GDPR and similar laws. You are responsible for having a lawful basis to process them. If you don't need names, turn off **Include reviewer names**.
 
 **How do I get the best match from a hotel name?**
-Add the city ("Marina Bay Sands Singapore"). If no site lists the name clearly enough, you get one free row that says so, with the closest names when there are any (`suggestions`). A suggested hotel is never read by itself: put its name in the list and run again.
+Add the city ("Marina Bay Sands Singapore"), and for chains in the USA and Canada the state or province too ("Hampton Inn Springfield, Ohio"). When several hotels fit, none is read and none is charged: the free row `SEVERAL_HOTELS_FIT` lists them as lines you can paste. If no site lists the name clearly enough, you get one free row that says so, with the closest names when there are any (`suggestions`). A suggested hotel is never read by itself: put its name in the list and run again.
 
 **What happens when I type something wrong?**
 A link without `https://`, extra quotes or `Booking.com: 263509` are understood. A link that is not a hotel page (a restaurant, a search page) gets a free row that says what to paste. A setting that would give a wrong or a dearer run (a field name we do not know such as `maxReviews`, a date such as "last week") stops the run at once, before anything is read or charged, and the run's status says how to fix it.
@@ -283,6 +292,7 @@ Paste the same hotel names or URLs. You get more sites per hotel, one schema and
 | `PROXY_BUDGET_REACHED` | `maxProxyMB` was used up (free) |
 | `NOT_FOUND_ON_CHANNEL` | The hotel name was not found on that site |
 | `HOTEL_NOT_FOUND` | No site lists the name clearly enough; `suggestions` holds the closest names |
+| `SEVERAL_HOTELS_FIT` | More than one hotel fits the name; `suggestions` holds them as lines to paste |
 | `NOT_A_HOTEL_PAGE`, `BAD_URL`, `BAD_ID`, `BAD_INPUT` | The line is not a hotel link, id or name we can read; the message says what to put instead |
 | `INVALID_INPUT` | A setting is wrong, so the run stopped before reading anything |
 | `MATCH_FAILED` | The search for the name did not answer; run the hotel again |

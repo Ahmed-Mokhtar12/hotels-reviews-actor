@@ -174,3 +174,8 @@ test('chains: branches without Google, "LA" that is Indiana, B&B Hotels, an airp
     const air = (name) => settle('Radisson Blu Cardiff Airport', { hub: null, report: [], targets: [t('booking', name, { city: 'Cardiff', country: 'GB' })] }).targets.length;
     assert.deepEqual([air('Radisson Blu Hotel, Cardiff'), air('Radisson Blu Hotel Cardiff Airport')], [0, 1]);
 });
+
+test('"Central" and an apartment are not the "Hotel Central"', () => {
+    for (const name of ['Central', 'Central Ghent | Modern 6BR Apt. w/ WIFI']) assert.ok(rankHits(['Hotel Central Ghent'], [{ id: 1, name, city: 'Ghent', country: 'BE' }])[0].score < 0.7, name);
+    assert.ok(rankHits(['Hotel Central Ghent'], [{ id: 1, name: 'Hotel Central', city: 'Ghent', country: 'BE' }])[0].score >= 0.7);
+});

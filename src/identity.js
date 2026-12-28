@@ -75,7 +75,7 @@ export function typedPlace(typed) {
     // "LA" is Los Angeles for most people; two capitals say nothing in a line written in capitals.
     if (code && raw !== raw.toUpperCase() && words.length > 2) for (const cc of ['US', 'CA']) if (STATES[cc][code] && (code !== 'LA' || /,\s*LA$/.test(raw))) return { state: `${cc}-${code}`, country: cc, rest: raw.replace(/[\s,]+[A-Z]{2}$/, '') };
     // "... Lafayette LA" may be either, but it is not in Indiana.
-    if (code === 'LA' && words.length > 2) return { country: 'US', states: ['US-LA', 'US-CA'] };
+    if (code === 'LA' && raw !== raw.toUpperCase() && words.length > 2) return { country: 'US', states: ['US-LA', 'US-CA'] };
     for (const n of [4, 3, 2, 1]) {
         if (words.length < n + 2) continue;
         const tail = plain(words.slice(-n).join(' ')); const rest = () => raw.replace(new RegExp(`(?:[\\s,]+[^\\s,]+){${n}}[\\s,]*$`), '');
