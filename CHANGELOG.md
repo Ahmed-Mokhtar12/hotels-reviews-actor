@@ -7,7 +7,7 @@
 - **Limits are shown.** A hotel cut by the run's limit is `partial` (`run_limit_reached`); hotels and sites not reached get a free `NOT_READ_LIMIT_REACHED` row. The digest names the sites that were not fully read.
 - With filters, reading stops as soon as enough reviews match. When Agoda has few Booking.com reviews, its own fill the limit.
 - Google short links and English Jalan links in one `onlyNew` task no longer share one memory.
-- Built from the lock file on Node 22; tests run the whole Actor against a fake site.
+- Built from the lock file; tests run the whole Actor against a fake site.
 
 ## 0.16 – 2026-12-28
 - **More hotels found by name.** Google's list of hotels is now opened hotel by hotel and checked against the typed address words; a hotel listed under a longer name of the same owner ("Scandic Victoria" for "Victoria Hotel Oslo") is found when at least three sites agree (shown with lower `matchConfidence` and `..._listed_as` in `matchVia`). City names are tried in English and in the local language.
