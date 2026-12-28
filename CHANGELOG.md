@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.16 – not published yet (beta)
+## 0.16 – 2026-12-28
 - **More hotels found by name.** Google's list of hotels is now opened hotel by hotel and checked against the typed address words; a hotel listed under a longer name of the same owner ("Scandic Victoria" for "Victoria Hotel Oslo") is found when at least three sites agree (shown with lower `matchConfidence` and `..._listed_as` in `matchVia`). City names are tried in English and in the local language.
 - Name tails are understood: stars ("SPA***S"), owners ("by LOTTE HOTELS"), "Hotel & Apartments", "All Inclusive".
 - **Fewer wrong hotels.** Fixed: the other city of a two-city name ("Hotel Milano Rome", "Hotel Venezia Trieste"), an apartment block with a bare common name ("Astoria" in Budapest), a hotel that shares only the street word ("NH Buenos Aires Tango" for "Tango de Mayo Hotel"), the hotel next door that Google links to ("Haymarket Hotel" for "Meininger Hotel Edinburgh Haymarket"), the residences beside a hotel.
