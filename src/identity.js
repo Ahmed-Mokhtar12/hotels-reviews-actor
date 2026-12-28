@@ -84,7 +84,7 @@ export function typedPlace(typed) {
         const state = tail === 'washington' ? null : STATE_BY_NAME.get(tail);
         if (state && country) return { state, country: state.slice(0, 2), orCountry: country, words: tail }; // Georgia
         if (state) return { state, country: state.slice(0, 2), words: tail, ...(['new york', 'quebec', 'washington dc', 'washington d c', 'district of columbia'].includes(tail) ? {} : { rest: rest() }) };
-        if (country) return { country, words: tail };
+        if (country) return { country, words: tail, inCountry: rest() };
     }
     return null;
 }
@@ -100,16 +100,16 @@ export function againstTyped(tp, p, name = '') {
 const FAR = 3; // km: the same limit as in match.js
 const street = (a) => { const t = plain(String(a || '').split(/,|\s[-–]\s/).slice(0, 2).join(' ')).split(' '); return { no: t.filter((x) => /^\d+[a-z]?$/.test(x)), words: t.filter((x) => x.length > 3 && !/^\d/.test(x) && !/^(street|road|avenue|strasse|calle|boulevard|drive|north|south|east|west|hotel|highway|ulitsa)$/.test(x)) }; };
 const sameStreet = (a, b) => { const x = street(a); const y = street(b); return x.no.some((n) => y.no.includes(n)) && x.words.some((w) => y.words.includes(w)); };
-const cityOf = (p) => plain(p.city).split(' ').filter((w) => w.length > 2);
+const cityWords = (s) => plain(s).split(' ');
 /** What two places say about each other: 'other' = two hotels; else the strongest proof that they are one. */
-export function compare(a, b, km) {
+export function compare(a, b, km, words = cityWords) { // words: match.js gives its own, which know that Athen is Athens
     if (!a || !b) return { proof: 'name_only', distanceKm: null };
     if (a.lat && b.lat) { const d = km(a, b); return d > FAR ? { proof: 'other', distanceKm: d } : { proof: 'coordinates', distanceKm: d }; }
     if (a.country && b.country && !sameCountry(a.country, b.country)) return { proof: 'other', distanceKm: null };
     if (a.state && b.state && a.state !== b.state) return { proof: 'other', distanceKm: null };
     if (a.address && b.address && sameStreet(a.address, b.address)) return { proof: 'address', distanceKm: null };
-    const A = cityOf(a); const inAddress = ` ${plain(b.address)} `; const inOther = ` ${plain(a.address)} `;
-    if (A.some((w) => cityOf(b).includes(w) || inAddress.includes(` ${w} `)) || cityOf(b).some((w) => inOther.includes(` ${w} `))) return { proof: 'city', distanceKm: null };
+    const [ca, cb, aa, ab] = [a.city, b.city, a.address, b.address].map((x) => words(x || '').filter((w) => w.length > 2 && !/^\d/.test(w)));
+    if (ca.some((w) => cb.includes(w) || ab.includes(w)) || cb.some((w) => aa.includes(w))) return { proof: 'city', distanceKm: null };
     return { proof: 'name_only', distanceKm: null };
 }
 const add = (a, b) => ({ city: a.city || b.city, state: a.state || b.state, country: a.country || b.country, address: a.address || b.address, lat: a.lat || b.lat, lng: a.lat ? a.lng : b.lng });
@@ -127,15 +127,17 @@ export function lineFor(name, p) {
  * hub: { place, score } of Google's hotel, or null. twins: other hits of the same name [{ name, place }] the sites offered.
  * -> { keep, drop: [target], ask: [line] | null }
  */
-export function oneHotel(typed, { targets, hub = null, twins = [], known = () => false, km }) {
+export function oneHotel(typed, { targets, hub = null, twins = [], known = () => false, km, words }) {
     const tp = typedPlace(typed);
     const drop = []; let left = [];
     const hubAgainst = hub && againstTyped(tp, hub.place, hub.name);
     for (const t of targets) ((t.linked ? hubAgainst : againstTyped(tp, t.place, t.matchedHotelName)) ? drop : left).push(t);
     let anchor = hub && !hubAgainst ? hub.place : null;
     const own = left.filter((t) => !t.linked);
-    const lines = (list) => [...new Map(list.filter((x) => x.place?.state || x.place?.country || x.place?.city).map((x) => { const l = lineFor(x.name || x.matchedHotelName, x.place); return [plain(l), l]; })).values()];
-    const other = (a, b) => compare(a, b, km).proof === 'other';
+    // In the USA a line without its state would be asked about again, so it is offered only when nothing better is there.
+    const lines = (all) => { const list = all.some((x) => x.place?.state) ? all.filter((x) => x.place?.state || x.place?.country !== 'US') : all; return linesOf(list); };
+    const linesOf = (list) => [...new Map(list.filter((x) => x.place?.state || x.place?.country || x.place?.city).map((x) => { const l = lineFor(x.name || x.matchedHotelName, x.place); return [plain(l), l]; })).values()];
+    const other = (a, b) => compare(a, b, km, words).proof === 'other';
     // Google was not sure (below 0.8) and a site has exactly the typed name in another place: nobody can tell.
     if (anchor && hub.score < 0.8) {
         const exact = own.filter((t) => t.matchConfidence >= 0.95 && other(t.place, anchor));
@@ -158,7 +160,7 @@ export function oneHotel(typed, { targets, hub = null, twins = [], known = () =>
     const keep = [];
     for (const t of left) {
         if (t.linked) { keep.push({ ...t, place: anchor, proof: 'google', distanceKm: null }); continue; }
-        const c = compare(t.place, anchor, km);
+        const c = compare(t.place, anchor, km, words);
         if (c.proof === 'other') { drop.push(t); continue; }
         // In the USA every chain has a dozen towns of the same name: a state that no one can compare is no proof.
         if (c.proof === 'name_only' && t.place?.country === 'US' && !t.place.state && anchor?.state) { drop.push(t); continue; }

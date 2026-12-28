@@ -87,6 +87,7 @@ export async function searchAgoda(name, http) {
     const out = [];
     for (const it of Array.isArray(list) ? list : []) {
         if (!isPropertyItem(it)) continue;
+        if (!out.length) Object.defineProperty(out, 'raw', { value: it, configurable: true }); // for our own tests (tape.js)
         const hid = pick(it, 'HotelId', 'hotelId', 'PropertyId', 'propertyId', 'ObjectId', 'ObjectID', 'objectId', 'Id', 'id');
         if (hid === undefined || !/^\d+$/.test(String(hid))) continue;
         out.push({

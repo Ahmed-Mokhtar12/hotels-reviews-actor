@@ -190,11 +190,11 @@ export function suggest(typed, hits, max = 3) {
     const list = new Map();
     for (const h of hits) {
         if (!h?.name) continue;
-        const name = plain(h.name).split(' ').filter(Boolean); const city = plain(h.city).split(' ').filter(Boolean);
+        const name = plain(h.name).split(' ').filter(Boolean); const town = h.town || h.city; const city = plain(town).split(' ').filter(Boolean);
         const used = T.filter((t) => [...name, ...city].some((w) => near(t, w))).length;
         const back = name.filter((w) => T.some((t) => near(t, w))).length;
         const score = (used / T.length + back / name.length) / 2;
-        const label = h.city && !city.every((c) => name.includes(c)) ? `${h.name}, ${h.city}` : h.name;
+        const label = town && !city.every((c) => name.includes(c)) ? `${h.name}, ${town}` : h.name;
         const key = plain(label);
         if (score >= 0.6 && used / T.length >= 0.6 && score > (list.get(key)?.score || 0)) list.set(key, { label, score });
     }

@@ -69,6 +69,7 @@ test('ranking: the state decides between two hits of one name', () => {
 test('compare', () => {
     assert.equal(compare({ address: 'Kleistpark 5, Berlin' }, { address: 'Kleistpark 5' }, km).proof, 'address');
     assert.equal(compare({ country: 'HK' }, { country: 'CN' }, km).proof, 'name_only');
+    assert.equal(compare({ city: 'Athen' }, { address: 'Petraki 6, Athina 105 63, Greece', city: 'Athens' }, km, tokens).proof, 'city');
     assert.equal(compare({ country: 'FR' }, { country: 'DE' }, km).proof, 'other');
     assert.equal(lineFor('Gulf Hotel Bahrain', { city: 'Manama', country: 'BH' }), 'Gulf Hotel Bahrain, Manama');
 });
@@ -92,4 +93,20 @@ test('own code in front of a line', () => {
     assert.deepEqual(splitCode('HOTEL-17 | Atlantis The Palm Dubai'), { code: 'HOTEL-17', rest: 'Atlantis The Palm Dubai' });
     assert.equal(checkLine('17 | booking:123456').value, 'booking:123456');
     assert.equal(splitCode('Atlantis The Palm Dubai').code, null);
+});
+
+test('hotels the sites list a little differently', () => {
+    const hershey = { ...readAddress('100 Hotel Rd, Hershey, PA 17033') };
+    const hit = (h, names, at = null, typed = typedPlace(names[0])) => rankHits(names, [h], { at, typed, area: at ? tokens(at.city) : [], place: at ? tokens(at.address) : [] })[0].score;
+    assert.ok(hit({ id: '1', name: 'The Hotel Hershey', city: 'Hershey' }, ['The Hotel Hershey'], hershey) >= 0.9);
+    assert.ok(hit({ id: '1', name: 'Hershey Lodge', city: 'Hershey' }, ['The Hotel Hershey'], hershey) < 0.7);
+    const betsy = readAddress('1440 Ocean Dr, Miami Beach, FL 33139'); const typed = ['The Betsy Hotel Miami Beach', 'The Betsy Hotel'];
+    assert.ok(hit({ id: '1', name: 'The Betsy Hotel, South Beach', city: 'Miami Beach', cc: 'us', address: '1440 Ocean Drive' }, typed, betsy) >= 0.9);
+    assert.ok(hit({ id: '1', name: 'The Betsy Suites', city: 'Miami Beach', cc: 'us', address: '1440 Ocean Drive' }, typed, betsy) < 0.7);
+    assert.ok(hit({ id: '1', name: 'The Betsy Hotel, South Beach', city: 'Miami Beach', cc: 'us', address: '900 Ocean Drive' }, typed, betsy) < 0.7);
+    assert.ok(hit({ id: '1', name: 'Relais & Châteaux Hotel Orfila', city: 'Madrid', cc: 'es' }, ['Hotel Orfila Madrid']) >= 0.9);
+    assert.ok(hit({ id: '1', name: 'The Merchant House', city: 'Manama', cc: 'bh' }, ['The Merchant House Bahrain']) >= 0.8);
+    assert.ok(hit({ id: '1', name: 'The Merchant House', city: 'Exeter', cc: 'gb' }, ['The Merchant House Bahrain']) < 0.7);
+    const two = [{ id: '1', name: 'Hotel Santa Maria', city: 'Iquique', country: 'CL' }, { id: '2', name: 'Hotel Santa Maria', city: 'Arica', country: 'CL' }];
+    assert.ok(rankHits(['Hotel Santa Maria Chile'], two, { typed: typedPlace('Hotel Santa Maria Chile'), area: [] })[0].score < 0.7);
 });
