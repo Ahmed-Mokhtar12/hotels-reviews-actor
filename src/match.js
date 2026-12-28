@@ -55,7 +55,7 @@ const SIBLING = new Set(['budget', 'styles', 'express', 'annex', 'annexe', 'bay'
 const SUBBRAND = new Set(['budget', 'styles', 'express', 'annex', 'annexe', 'bay', 'garden', 'suites', 'villas', 'residences', 'airport']);
 const TAIL = /\s+[-–—|]\s+.*$|\s*\([^)]*\)\s*$|,\s+an?\s+.*$|,\s+[^,]*\b(?:collection|portfolio)\b.*$/i;
 // "Rufi's Hotel & Apartments" is Rufi's Hotel: the apartments are an addition, not another house.
-const ANNEX = /(\bhotel\b.*?)\s*(?:&|\+|\band\b|\bund\b)\s*(?:serviced\s+)?(?:apartments?|suites?|residences?|villas?|rooms|spa|conference cent(?:er|re))\s*$/i;
+const ANNEX = /(\bhotel\b.*?)\s*(?:&|\+|\band\b|\bund\b)\s*(?:serviced\s+)?(?:casino|apartments?|suites?|residences?|villas?|rooms|spa|conference cent(?:er|re))\s*$/i;
 // "L7 WEST LAKE HANOI by LOTTE HOTELS": who runs it, at the end of the name.
 const BY = /\s+by\s+((?:[^\s,]+\s*){1,3})$/i;
 const noOwner = (name) => { const m = BY.exec(name); return m && !tokens(m[1]).some((t) => PLACES.has(t)) ? name.slice(0, m.index) : name; };
@@ -88,7 +88,9 @@ export function matchScore(query, name, city = '', { strict = false, place = [] 
     const rn = new Set([...na, ...ca]);
     const here = ca.some((t) => rq.has(t) || P.has(t)); // the candidate's city is the typed / Google city
     const same = (N) => N.size && [...N].every((t) => rq.has(t)) && [...rq].every((t) => N.has(t) || C.has(t) || (here && P.has(t))) && [...N].some((t) => !C.has(t));
-    if (same(nn)) return 1; // same words, city included
+    // "Newcastle under Lyme" is another town than "Newcastle".
+    const otherTown = tokens(/\sunder\s+(\p{L}{3,})/iu.exec(String(name).replace(/-/g, ' '))?.[1]).some((t) => !rq.has(t));
+    if (same(nn) && !otherTown) return 1; // same words, city included
     // "Hostel Generator Rome" is "Generator Rome": the type word alone is not another hotel.
     // Not when "hotel" was typed, or when only common words are left ("Hostel The Dublin Central" is not "Central Hotel Dublin").
     if (nn.has('hostel') && !rq.has('hostel') && !/\bhotel\b/i.test(query) && [...nn].some((t) => t !== 'hostel' && !C.has(t) && !GENERIC.has(t))) { const h = new Set(nn); h.delete('hostel'); if (same(h)) return 0.95; }
@@ -115,6 +117,7 @@ export function matchScore(query, name, city = '', { strict = false, place = [] 
     if (missing.some((t) => SUBBRAND.has(t) && !P.has(t))) s = Math.min(s, 0.65);
     // Only operator words added ("Hotel Indigo Edinburgh by IHG"): more literal than "<hotel> - Princes Street" (0.9).
     if (!missing.length && extras.length && Q.size && extras.every((t) => CHAIN.includes(t)) && [...Q].some((t) => !GENERIC.has(t) && !PLACES.has(t)) && (here || Q.size >= 2)) s = Math.max(s, 0.93);
+    if (otherTown) s = Math.min(s, 0.65);
     if (ofName || (strict && extras.some((t) => !BRAND.has(t) && !P.has(t)))) s = Math.min(s, 0.65);
     // A brand in front of common words is a hotel of its own: "City Hotel Vienna" is not the "NH Wien City".
     if (!rq.has(na[0]) && CHAIN.includes(na[0]) && [...Q].every((t) => GENERIC.has(t) || PLACES.has(t) || P.has(t))) s = Math.min(s, 0.65);
@@ -516,18 +519,50 @@ export async function autoMatch(query, opts) {
 function twinsOf(query, seen, said) {
     return Object.values(seen).flatMap((hits) => rankHits([query], hits || [], { area: [], typed: said }).filter((h) => h.score >= 0.9)).map((h) => ({ name: h.name, place: hitPlace(h), exact: true }));
 }
+// Brands with hotels in dozens of American towns of the same name.
+const US_CHAIN = /\b(?:inn|suites|courtyard|motel|super 8|hyatt|hilton|marriott|sheraton|doubletree|best western|la quinta|ramada|radisson|wyndham|westin|aloft|travelodge|howard johnson)\b/i;
+// "Hotel Giraffe Manor, Nairobi, Kenya", "Giraffe Manor, Nairobi, Kenya" and "Giraffe Manor, Kenya" are one choice: the fullest line stays.
+const distinct = (lines) => {
+    const list = lines.map((l) => ({ l, t: new Set(tokens(l).filter((t) => !CHAIN.includes(t))) }));
+    return list.filter((x, i) => !list.some((y, j) => i !== j && [...x.t].every((t) => y.t.has(t)) && (y.t.size > x.t.size || j < i))).map((x) => x.l);
+};
 const hitPlace = (h) => placeOf({ ...h, city: h.town || h.city }); // HolidayCheck: city = town, region and country in one
 /** All sites together must have found one hotel (identity.js). A site with another hotel is left out; when nobody can tell which one is meant, nothing is read. */
 export function settle(query, m, seen = {}) {
+    if (m.choose) return { ...m, targets: [], canonicalName: null, ask: distinct(m.choose),
+        report: m.report.map((x) => (x.status === 'matched' ? { channel: x.channel, status: 'low_confidence', name: x.name, score: x.score, message: `Several hotels fit "${query}"` } : x)) };
     if (!m.targets.length) return m;
     const said = typedPlace(query); const hub = m.hub?.ok ? { name: m.hub.name, score: m.hub.score, place: { ...readAddress(m.hub.page?.detail ? m.hub.page.address : ''), ...(m.hub.geo || {}) } } : null;
     const area = hub ? areaOf(hub.place.address) : null;
     const known = () => { const c = tokens(query).filter((t) => PLACES.has(t)).pop(); return !!c && (!area || area.includes(c)); };
-    const r = oneHotel(query, { targets: m.targets, hub, twins: m.renamed ? [] : twinsOf(query, seen, said), known, km, words: tokens });
+    const r = oneHotel(query, { targets: m.targets, hub, twins: m.renamed ? [] : twinsOf(query, seen, said), known, km, words: tokens, chain: US_CHAIN.test(query) });
+    if (r.ask) r.ask = distinct(r.ask);
     const gone = new Map((r.ask ? m.targets : r.drop).map((t) => [t.channel, t])); const target = new Map(r.keep.map((t) => [t.channel, t]));
     const report = m.report.map((x) => { const t = gone.get(x.channel); return t && x.status === 'matched' ? { channel: x.channel, status: 'low_confidence', name: t.matchedHotelName, score: t.matchConfidence,
         message: r.ask ? `Several hotels fit "${query}"` : `${x.channel} has "${lineFor(t.matchedHotelName, t.place || {})}", another hotel than the one found on the other sites` } : x; });
     return { ...m, targets: m.targets.filter((t) => target.has(t.channel)).map((t) => target.get(t.channel)), report, canonicalName: r.ask ? null : m.canonicalName, ask: r.ask, offered: m.offered || [m.candidate, ...Object.values(seen).flat()].filter(Boolean) };
+}
+
+// The state or country was typed, and in that town the brand has one hotel only, which carries one more word:
+// "Novotel Newcastle, Australia" is the "Novotel Newcastle Beach". Two or more of them: the customer chooses.
+export function inTypedPlace(query, seen) {
+    const said = typedPlace(query); const line = said?.rest || said?.inCountry; if (!line) return null;
+    const want = tokens(line); const groups = [];
+    for (const [ch, hits] of Object.entries(seen)) for (const h of hits || []) {
+        const place = hitPlace(h); const name = tokens(h.name); const town = tokens(h.town || place.city);
+        if (said.state ? place.state !== said.state : place.country !== said.country) continue;
+        if (!want.every((t) => name.includes(t) || town.includes(t)) || !want.some((t) => town.includes(t) || name.includes(t) && !BRAND.has(t) && !CHAIN.includes(t))) continue;
+        if (!want.some((t) => town.includes(t))) continue;
+        const more = name.filter((t) => !want.includes(t) && !town.includes(t));
+        // "Drury Inn" and "Drury Inn & Suites" are one brand; "Holiday Inn Express" is not "Holiday Inn".
+        if (more.some((t) => TYPE.has(t) || (SUBBRAND.has(t) && !(t === 'suites' && /\binn\b/i.test(line)) && t !== 'airport' && t !== 'bay'))) continue;
+        const key = name.filter((t) => !CHAIN.includes(t) && !town.includes(t)).sort().join(' ');
+        const near = (g) => g.key === key || (place.lat && g.places.some((p) => p.lat && km(p, place) <= 0.5));
+        const mine = groups.filter(near); const g = mine[0] || { key, places: [], names: [], sites: new Set() };
+        for (const o of mine.slice(1)) { g.places.push(...o.places); g.names.push(...o.names); o.sites.forEach((s) => g.sites.add(s)); groups.splice(groups.indexOf(o), 1); }
+        g.places.push(place); g.names.push(h.name); g.sites.add(ch); if (!mine.length) groups.push(g);
+    }
+    return groups.map((g) => ({ name: g.names[0], city: g.places[0].city || '', place: g.places[0], sites: g.sites.size }));
 }
 
 async function findAll(query, opts, seen) {
@@ -551,7 +586,9 @@ async function findAll(query, opts, seen) {
         }
     }
     // Google does not know the typed name. Sites may list the hotel under a longer one ("Victoria Hotel Oslo" = "Scandic Victoria").
-    const other = listedAs(query, seen);
+    const here = listedAs(query, seen) ? null : inTypedPlace(query, seen);
+    if (here?.length > 1 && !first.targets.some((t) => tokens(t.hit?.town || t.hit?.city || t.place?.city).some((w) => tokens(query).includes(w)))) return { ...first, choose: here.map((x) => lineFor(x.name, x.place)) };
+    const other = listedAs(query, seen) || (here?.length === 1 && here[0].sites > 1 ? here[0] : null);
     if (!other) return first;
     opts.log?.info?.(`${query}: not listed under this name; ${other.sites} sites list "${other.name}" in ${other.city}`);
     const second = await matchOnce(`${other.name}${tokens(other.name).some((t) => tokens(other.city).includes(t)) ? '' : ` ${other.city}`}`, opts);

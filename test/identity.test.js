@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { againstTyped, compare, countryCode, lineFor, oneHotel, placeOf, readAddress, typedPlace } from '../src/identity.js';
-import { holidaycheckPlace, km, matchScore, ostrovokPlace, rankHits, settle, tokens } from '../src/match.js';
+import { holidaycheckPlace, inTypedPlace, km, matchScore, ostrovokPlace, rankHits, settle, tokens } from '../src/match.js';
 import { splitCode, checkLine } from '../src/inputcheck.js';
 
 test('places: every site writes them another way', () => {
@@ -85,8 +85,26 @@ test('letters that are not a letter with a mark', () => {
 
 test('settle: nothing to check when nothing was found; one site alone is kept', () => {
     const none = { targets: [], report: [] }; assert.equal(settle('x', none), none);
-    const m = settle(hampton, { targets: [T('agoda', hampton, tn)], report: [{ channel: 'agoda', status: 'matched' }] }, { agoda: [{ id: '1', name: hampton, city: 'Springfield (TN)' }] });
-    assert.equal(m.targets[0].proof, 'name_only'); assert.equal(m.ask, null);
+    const one = (typed) => settle(typed, { targets: [T('agoda', hampton, tn)], report: [{ channel: 'agoda', status: 'matched' }] }, { agoda: [{ id: '1', name: hampton, city: 'Springfield (TN)' }] });
+    const m = one(`${hampton}, Tennessee`); assert.equal(m.targets[0].proof, 'name_only'); assert.equal(m.ask, null);
+    assert.deepEqual(one(hampton).ask, ['Hampton Inn Springfield, Tennessee']); // Google shows nothing: other states have one too
+});
+
+test('the state was typed: the only hotel of the brand in that town, or a choice', () => {
+    const h = (name, city, state = 'NH') => ({ id: name, name, city, state, country: 'US' });
+    const garden = 'Hilton Garden Inn Manchester, New Hampshire';
+    assert.equal(inTypedPlace(garden, { booking: [h('Hilton Garden Inn Manchester Downtown', 'Manchester'), h('Hilton Garden Inn Manchester', 'Manchester', 'CT')], expedia: [h('Hilton Garden Inn Manchester Downtown', 'Manchester')] })[0].sites, 2);
+    assert.equal(inTypedPlace('Hampton Inn Oxford, Mississippi', { booking: [h('Hampton Inn Oxford-West', 'Oxford', 'MS'), h('Hampton Inn Oxford/Conference Center', 'Oxford', 'MS')] }).length, 2);
+    assert.equal(inTypedPlace('Holiday Inn Oxford, Mississippi', { booking: [h('Holiday Inn Express Oxford', 'Oxford', 'MS')] }).length, 0);
+    assert.equal(inTypedPlace('Hampton Inn Oxford', { booking: [h('Hampton Inn Oxford-West', 'Oxford', 'MS')] }), null);
+});
+
+test('another branch in the next town, another town with the same first word', () => {
+    const inn = 'Comfort Inn Lancaster'; const hub = { name: `${inn} County`, score: 0.86, place: readAddress('3903 Abel Dr, Columbia, PA 17512') };
+    const r = oneHotel(inn, { targets: [{ channel: 'holidaycheck', matchedHotelName: `${inn} - Rockvale Outlets`, matchConfidence: 0.9, place: { city: 'Ronks', state: 'US-PA', country: 'US' } }], hub, km });
+    assert.equal(r.drop.length, 1);
+    assert.ok(matchScore('Premier Inn Newcastle', 'Premier Inn Newcastle Under Lyme', 'Newcastle-Under-Lyme') < 0.7);
+    assert.equal(matchScore('Premier Inn Newcastle Under Lyme', 'Premier Inn Newcastle Under Lyme', 'Newcastle-Under-Lyme'), 1);
 });
 
 test('own code in front of a line', () => {

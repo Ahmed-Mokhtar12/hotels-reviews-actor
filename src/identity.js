@@ -127,7 +127,7 @@ export function lineFor(name, p) {
  * hub: { place, score } of Google's hotel, or null. twins: other hits of the same name [{ name, place }] the sites offered.
  * -> { keep, drop: [target], ask: [line] | null }
  */
-export function oneHotel(typed, { targets, hub = null, twins = [], known = () => false, km, words }) {
+export function oneHotel(typed, { targets, hub = null, twins = [], known = () => false, km, words, chain = false }) {
     const tp = typedPlace(typed);
     const drop = []; let left = [];
     const hubAgainst = hub && againstTyped(tp, hub.place, hub.name);
@@ -152,6 +152,10 @@ export function oneHotel(typed, { targets, hub = null, twins = [], known = () =>
     if (!anchor) {
         const placed = own.filter((t) => t.place);
         for (let i = 0; i < placed.length; i++) for (let j = 0; j < i; j++) if (other(placed[i].place, placed[j].place)) return { keep: [], drop: targets, ask: lines(placed) };
+        // A state was typed, and this listing says only "Auburn, United States": nobody can compare it.
+        if (tp?.state && placed.length && placed.every((t) => !t.place.state)) return { keep: [], drop: targets, ask: null };
+        // Google shows no hotel for a chain and a town without its state: other towns of that name may have one too.
+        if (chain && !tp?.state && placed.some((t) => t.place.state?.startsWith('US')) && !known(typed, null)) return { keep: [], drop: targets, ask: lines(placed) };
         anchor = placed.sort((a, b) => (b.place.lat ? 1 : 0) - (a.place.lat ? 1 : 0)).reduce((a, t) => (a ? add(a, t.place) : t.place), null);
     } else {
         // Google gives no state for some addresses: a hit on its spot fills it in, so that sites without coordinates can be checked.
@@ -162,6 +166,8 @@ export function oneHotel(typed, { targets, hub = null, twins = [], known = () =>
         if (t.linked) { keep.push({ ...t, place: anchor, proof: 'google', distanceKm: null }); continue; }
         const c = compare(t.place, anchor, km, words);
         if (c.proof === 'other') { drop.push(t); continue; }
+        // Another town, and a word nobody else has: "Comfort Inn Lancaster - Rockvale Outlets" beside "Comfort Inn Lancaster County".
+        if (c.proof === 'name_only' && t.place?.city && anchor?.city && hub) { const have = new Set([typed, hub.name, anchor.address, t.place.city].flatMap((x) => plain(x).split(' '))); if (plain(t.matchedHotelName).split(' ').some((w) => w.length > 3 && !have.has(w) && !/^(hotel|hotels|resort|marriott|hilton|wyndham|radisson)$/.test(w))) { drop.push(t); continue; } }
         // In the USA every chain has a dozen towns of the same name: a state that no one can compare is no proof.
         if (c.proof === 'name_only' && t.place?.country === 'US' && !t.place.state && anchor?.state) { drop.push(t); continue; }
         keep.push({ ...t, proof: own.length === 1 && !hub ? 'name_only' : c.proof, distanceKm: c.distanceKm });

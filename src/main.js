@@ -138,7 +138,7 @@ async function processHotel(raw) {
             if (!m.targets.length) { // one clear answer instead of one note per site
                 const failed = m.report.filter((r) => r.status === 'error').map((r) => r.channel);
                 const like = suggest(wanted, m.offered || []);
-                if (m.ask) await pushInfo({ ...makeError({ input: raw, code: 'SEVERAL_HOTELS_FIT', message: `More than one hotel fits "${wanted}", so none was read. ${m.ask.length ? `Put the right one in the list: ${m.ask.slice(0, 5).map((x) => `"${x}"`).join(' or ')}.` : 'Add the city, and the state or country, or paste the hotel link.'}` }), suggestions: m.ask.length ? m.ask.slice(0, 5) : null });
+                if (m.ask) await pushInfo({ ...makeError({ input: raw, code: 'SEVERAL_HOTELS_FIT', message: `More than one hotel fits "${wanted}", so none was read. ${m.ask.length === 1 ? `If you mean "${m.ask[0]}", put that line in the list; if not, add the state or country to the name.` : m.ask.length ? `Put the right one in the list: ${m.ask.slice(0, 5).map((x) => `"${x}"`).join(' or ')}.` : 'Add the city, and the state or country, or paste the hotel link.'}` }), suggestions: m.ask.length ? m.ask.slice(0, 5) : null });
                 else if (m.hubError && failed.length) await pushInfo(makeError({ input: raw, code: 'MATCH_FAILED', message: `The search for "${raw}" did not answer on ${failed.join(', ')}. Not charged. Run this hotel again in a few minutes, or paste its link.` }));
                 else {
                     const hint = like.length ? `Did you mean ${like.map((x) => `"${x}"`).join(' or ')}? If so, put that name in the list.`
