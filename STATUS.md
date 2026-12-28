@@ -2,7 +2,7 @@
 Updated: 2026-12-28 (Dubai)
 
 - **v0.18 (step 1b) ON BETA 28 Dec, not live; waits for Ahmed's OK.** What changed: CHANGELOG 0.18. New files: `src/inputcheck.js` (typed input), `src/status.js` (the run's status line), `src/health.js` (daily check).
-  - Live on beta 0.10.50: 18 of 19 sites and all 3 names pass the new check (PIpBGBBhoNaehgyec); six typed mistakes gave five right hints and one repaired link, only 3 reviews charged (hFo6tiW1AZLnxjQle); names off: 480 rows, 0 names, 0 profile links, 0 photos (v9iupI856Z1HU7HpA); returned/announced per site 92AgL8m8Hhn1RN1vy (table in README).
+  - Publish candidate = beta 0.10.52 fsBTmfsvXfTpBgVTZ. All 19 sites and all 3 names pass the new check (JlnPRGkIK0spmlMzq); six typed mistakes gave five right hints and one repaired link, only 3 reviews charged (hFo6tiW1AZLnxjQle); names off: 480 rows, 0 names, 0 profile links, 0 photos (v9iupI856Z1HU7HpA); returned/announced per site 92AgL8m8Hhn1RN1vy (table in README).
   - Votpusk sends a tiny check page instead of the hotel now and then (28 Dec: 2 of 8 runs). Not solved; the Actor asks again after 6 and 15 seconds, then a free `BLOCKED` row. Same on live 0.8.17, without the second try.
   - Daily check: input `healthCheck: { sites: { booking: 5, ... }, names: { "Hotel X": 5 } }` (not in the input form) writes the record `HEALTH` and starts the status with `CHECK OK` / `CHECK FAILED`. At the 0.18 publish: give schedule 5NQXXGYDb9fqgK4sw the 19-site input, add a daily reader that reports a failure, delete ANTHROPIC_API_KEY from version 0.8 (the code no longer reads it).
 
