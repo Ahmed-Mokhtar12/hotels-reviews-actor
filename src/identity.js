@@ -74,6 +74,8 @@ export function typedPlace(typed) {
     const code = /[\s,]([A-Z]{2})$/.exec(raw)?.[1];
     // "LA" is Los Angeles for most people; two capitals say nothing in a line written in capitals.
     if (code && raw !== raw.toUpperCase() && words.length > 2) for (const cc of ['US', 'CA']) if (STATES[cc][code] && (code !== 'LA' || /,\s*LA$/.test(raw))) return { state: `${cc}-${code}`, country: cc, rest: raw.replace(/[\s,]+[A-Z]{2}$/, '') };
+    // "... Lafayette LA" may be either, but it is not in Indiana.
+    if (code === 'LA' && words.length > 2) return { country: 'US', states: ['US-LA', 'US-CA'] };
     for (const n of [4, 3, 2, 1]) {
         if (words.length < n + 2) continue;
         const tail = plain(words.slice(-n).join(' ')); const rest = () => raw.replace(new RegExp(`(?:[\\s,]+[^\\s,]+){${n}}[\\s,]*$`), '');
@@ -94,6 +96,7 @@ export function againstTyped(tp, p, name = '') {
     if (tp.words && ` ${plain(name)} `.includes(` ${tp.words} `)) return false;
     if (tp.orCountry && p.country && sameCountry(tp.orCountry, p.country)) return false;
     if (tp.country && p.country && !sameCountry(tp.country, p.country)) return true;
+    if (tp.states) return !!p.state && !tp.states.includes(p.state);
     return !!(tp.state && p.state && tp.state !== p.state);
 }
 
@@ -101,6 +104,8 @@ const FAR = 3; // km: the same limit as in match.js
 const street = (a) => { const t = plain(String(a || '').split(/,|\s[-–]\s/).slice(0, 2).join(' ')).split(' '); return { no: t.filter((x) => /^\d+[a-z]?$/.test(x)), words: t.filter((x) => x.length > 3 && !/^\d/.test(x) && !/^(street|road|avenue|strasse|calle|boulevard|drive|north|south|east|west|hotel|highway|ulitsa)$/.test(x)) }; };
 const sameStreet = (a, b) => { const x = street(a); const y = street(b); return x.no.some((n) => y.no.includes(n)) && x.words.some((w) => y.words.includes(w)); };
 const BRAND_WORDS = /^(hotels?|resort|marriott|hilton|wyndham|radisson|carlson|choice|suites|conference|center|area|near|downtown|collection|autograph|curio|tapestry|vignette)$/;
+// Only who runs it, never which branch it is.
+const OWNER_WORDS = /^(hotels?|resort|marriott|hilton|wyndham|radisson|carlson|choice|suites|inn|area|near|collection|autograph|curio|tapestry|vignette)$/;
 const cityWords = (s) => plain(s).split(' ');
 /** What two places say about each other: 'other' = two hotels; else the strongest proof that they are one. */
 export function compare(a, b, km, words = cityWords) { // words: match.js gives its own, which know that Athen is Athens
@@ -165,14 +170,18 @@ export function oneHotel(typed, { targets, hub = null, twins = [], known = () =>
         // Google gives no state for some addresses: a hit on its spot fills it in, so that sites without coordinates can be checked.
         for (const t of own) if (t.place?.lat && anchor.lat && km(t.place, anchor) <= 0.5) anchor = add(anchor, t.place);
     }
-    // Two branches of the chain in one town, each with a word of its own: "Holiday Inn Express Fargo - West Acres" and "... Fargo SW - Medical Center".
-    // Google's hotel is proven by the spot, the other one only by the town: nobody can tell which one was typed.
-    if (brand && hub && !hubAgainst) {
-        const mine = (n, p) => words(n || '').filter((w) => w.length > 3 && !/^\d/.test(w) && !BRAND_WORDS.test(w) && ![typed, p?.city, stateName(p?.state)].some((x) => words(x || '').includes(w)));
-        const proof = (t) => compare(t.place, anchor, km, words).proof;
-        const here = [mine(hub.name, anchor), ...own.filter((t) => ['coordinates', 'address'].includes(proof(t))).map((t) => mine(t.matchedHotelName, t.place))].flat();
-        const beside = own.filter((t) => { const w = mine(t.matchedHotelName, t.place); return here.length && w.length && proof(t) === 'city' && !w.some((x) => here.includes(x) || words(anchor.address || '').includes(x)); });
-        if (beside.length) { const spot = own.find((t) => ['coordinates', 'address'].includes(proof(t)) && mine(t.matchedHotelName, t.place).length); return { keep: [], drop: targets, ask: lines([spot ? { ...spot, place: add(anchor, spot.place) } : { name: hub.name, place: anchor }, ...beside]) }; }
+    // Two branches of the chain in one town: "Holiday Inn Express Fargo - West Acres" and "... Fargo SW - Medical Center".
+    // One is proven by its spot, the other one only by the town. Each has a word of its own: nobody can tell which one was typed.
+    if (brand && anchor && !(hub && hubAgainst)) {
+        const branch = (n, p) => words(String(n || '').replace(/\barpt\b/gi, 'airport')).filter((w) => w.length > 3 && !/^\d/.test(w) && !OWNER_WORDS.test(w) && ![typed, p?.city, stateName(p?.state)].some((x) => words(x || '').includes(w)));
+        const byTown = (t) => compare(t.place, anchor, km, words).proof === 'city';
+        const spot = own.filter((t) => ['coordinates', 'address'].includes(compare(t.place, anchor, km, words).proof));
+        const here = [hub ? branch(hub.name, anchor) : [], ...spot.map((t) => branch(t.matchedHotelName, t.place))].flat();
+        const mine = (t) => branch(t.matchedHotelName, t.place).filter((w) => !words(anchor.address || '').includes(w));
+        const beside = own.filter((t) => { const w = mine(t); return here.length && w.length && byTown(t) && !w.some((x) => here.includes(x)); });
+        if (beside.length) { const one = spot.find((t) => branch(t.matchedHotelName, t.place).length); return { keep: [], drop: targets, ask: lines([one ? { ...one, place: add(anchor, one.place) } : { name: hub.name, place: anchor }, ...beside]) }; }
+        // Without Google: "Super 8 Amarillo" on the map and "Super 8 Amarillo West" somewhere in the town may be two hotels. The one on the map is read.
+        if (!hub && spot.length) { const doubt = own.filter((t) => byTown(t) && !!mine(t).length !== !!here.length); drop.push(...doubt); left = left.filter((t) => !doubt.includes(t)); }
     }
     const keep = [];
     for (const t of left) {

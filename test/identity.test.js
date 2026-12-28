@@ -23,7 +23,9 @@ test('typed state or country', () => {
     assert.equal(typedPlace('Hampton Inn Springfield OH').state, 'US-OH');
     assert.equal(typedPlace('Hampton Inn Springfield, OH, USA').state, 'US-OH');
     assert.equal(typedPlace('Hampton Inn Jacksonville North Carolina').state, 'US-NC');
-    for (const s of ['Atlantis The Palm Dubai', 'HOTEL MIRAMAR LA', 'Hotel Miramar LA', 'Hotel Washington', 'Fairmont Washington']) assert.equal(typedPlace(s), null, s);
+    for (const s of ['Atlantis The Palm Dubai', 'HOTEL MIRAMAR LA', 'Hotel Washington', 'Fairmont Washington']) assert.equal(typedPlace(s), null, s);
+    // "LA" without a comma: Los Angeles or Louisiana, so no state is chosen, but no other state is possible either.
+    assert.deepEqual(typedPlace('Hotel Miramar LA'), { country: 'US', states: ['US-LA', 'US-CA'] });
     const tp = typedPlace('Rosewood Hotel Georgia');
     assert.equal(againstTyped(tp, { country: 'CA', state: 'CA-BC' }, 'Rosewood Hotel Georgia'), false);
     assert.equal(againstTyped(typedPlace('Hampton Inn Springfield Ohio'), { country: 'US', state: 'US-TN' }, 'Hampton Inn Springfield'), true);
@@ -158,4 +160,17 @@ test('two branches of a chain in one town, a branch in the next town without Goo
     const oh = oneHotel('SpringHill Suites Dayton OH', { km, words: tokens, brand: true, targets: [t('expedia', 'SpringHill Suites by Marriott Dayton Beavercreek', { city: 'Dayton', state: 'US-OH', country: 'US', lat: 39.7, lng: -84.1 }), t('agoda', 'SpringHill Suites by Marriott Troy Dayton', { city: 'Troy OH' })] });
     assert.deepEqual(oh.drop.map((x) => x.channel), ['agoda']);
     assert.ok(matchScore('ibis budget Bristol Centre', 'ibis budget Hotel Blois Centre', 'Blois Loir-et-Cher Centre Frankreich') < 0.7);
+});
+
+test('chains: branches without Google, "LA" that is Indiana, B&B Hotels, an airport hotel in the city', () => {
+    const nc = { city: 'Asheville', state: 'US-NC', country: 'US' }; const t = (channel, matchedHotelName, place) => ({ channel, matchedHotelName, matchConfidence: 0.9, place });
+    const run = (typed, targets, more = {}) => oneHotel(typed, { km, words: tokens, brand: true, targets, ...more });
+    assert.equal(run('Days Inn Asheville NC', [t('expedia', 'Days Inn by Wyndham Asheville/Mall', { ...nc, lat: 35.5, lng: -82.5 }), t('agoda', 'Days Inn by Wyndham Asheville North', { city: 'Asheville NC' })]).ask.length, 2);
+    const tx = { city: 'Amarillo', state: 'US-TX', country: 'US' };
+    assert.deepEqual(run('Super 8 Amarillo TX', [t('expedia', 'Super 8 by Wyndham Amarillo', { ...tx, lat: 35.2, lng: -101.8 }), t('agoda', 'Super 8 By Wyndham Amarillo West', tx)]).keep.map((x) => x.channel), ['expedia']);
+    const at = (state) => againstTyped(typedPlace('Courtyard by Marriott Lafayette LA'), { country: 'US', state });
+    assert.deepEqual(['US-IN', 'US-LA', 'US-CA'].map(at), [true, false, false]);
+    assert.ok(rankHits(['B&B Hotel Adelaide'], [{ id: 1, name: 'B&B Adelaide', city: 'Trieste', country: 'IT' }])[0].score < 0.7);
+    const air = (name) => settle('Radisson Blu Cardiff Airport', { hub: null, report: [], targets: [t('booking', name, { city: 'Cardiff', country: 'GB' })] }).targets.length;
+    assert.deepEqual([air('Radisson Blu Hotel, Cardiff'), air('Radisson Blu Hotel Cardiff Airport')], [0, 1]);
 });

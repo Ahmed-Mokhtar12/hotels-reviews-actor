@@ -230,6 +230,8 @@ export function rankHits(names, hits, { geo = null, place = [], area = null, typ
             && hits.some((o) => o !== h && o.id !== h.id && /hotel/i.test(o.name) && tokens(o.city).join() === tokens(h.city).join() && own.every((t) => tokens(o.name).includes(t)))) score = Math.min(score, 0.65);
         // A chain, a town and its state: every typed word that is not the brand must be found at the hotel. "Days Inn Marion, Ohio" is not the one in Batavia, Ohio.
         if (townWords.length) { const there = tokens(`${h.name} ${h.town || h.city || ''} ${h.address || ''}`); if (townWords.some((t) => !there.some((x) => x === t || (t.length > 4 && x.slice(0, 5) === t.slice(0, 5))))) score = Math.min(score, 0.65); }
+        // "B&B Hotel Lyon" is the chain; "B&B Adelaide" in Trieste is a guest house.
+        if (/^b\s*(?:&|and)\s*b\s+hotels?\b/i.test(names[0]) && !/hotel/i.test(h.name)) score = Math.min(score, 0.65);
         if (againstTyped(said, where, h.name) || (at && distanceKm == null && compare(where, at, km, tokens).proof === 'other')) score = Math.min(score, 0.5);
         else if (score < 0.9 && !strange(names, h.name)) {
             const w = tokens(h.name); const typedW = tokens(names[0]); const hotelWord = (s) => /\b(?:hotel|inn|resort)\b/i.test(s);
@@ -547,9 +549,12 @@ export function settle(query, m, seen = {}) {
     const known = () => { const c = tokens(query).filter((t) => PLACES.has(t)).pop(); return !!c && (!area || area.includes(c)); };
     const r = oneHotel(query, { targets: m.targets, hub, twins: m.renamed ? [] : twinsOf(query, seen, said), known, km, words: tokens, brand: US_CHAIN.test(query), chain: US_CHAIN.test(query) && !m.targets.some((t) => t.place && tokens(query).some((w) => !tokens(t.place.city).includes(w) && !tokens(stateName(t.place.state)).includes(w) && !FRONT.has(w) && !CHAIN.includes(w) && !GENERIC.has(w) && !BRAND.has(w) && !CHAIN_WORDS.has(w))) });
     if (r.ask) r.ask = distinct(r.ask);
+    // "Radisson Blu Cardiff Airport", and all that was found is the one in the city.
+    const AIRPORT = /airport|a[eé]rop|flughafen|\barpt\b|luchthaven|lufthavn|flygplats|havaliman|空港|공항/i;
+    if (!r.ask && /\bairport\b/i.test(query) && r.keep.length && ![hub?.name, hub?.place?.address, ...r.keep.flatMap((t) => [t.matchedHotelName, t.place?.address, t.place?.city])].some((x) => AIRPORT.test(x || ''))) { r.drop = m.targets; r.keep = []; r.noAirport = true; }
     const gone = new Map((r.ask ? m.targets : r.drop).map((t) => [t.channel, t])); const target = new Map(r.keep.map((t) => [t.channel, t]));
     const report = m.report.map((x) => { const t = gone.get(x.channel); return t && x.status === 'matched' ? { channel: x.channel, status: 'low_confidence', name: t.matchedHotelName, score: t.matchConfidence,
-        message: r.ask ? `Several hotels fit "${query}"` : `${x.channel} has "${lineFor(t.matchedHotelName, t.place || {})}", another hotel than the one found on the other sites` } : x; });
+        message: r.ask ? `Several hotels fit "${query}"` : r.noAirport ? `"${t.matchedHotelName}" is not an airport hotel` : `${x.channel} has "${lineFor(t.matchedHotelName, t.place || {})}", another hotel than the one found on the other sites` } : x; });
     return { ...m, targets: m.targets.filter((t) => target.has(t.channel)).map((t) => target.get(t.channel)), report, canonicalName: r.ask ? null : m.canonicalName, ask: r.ask, offered: m.offered || [m.candidate, ...Object.values(seen).flat()].filter(Boolean) };
 }
 
