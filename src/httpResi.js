@@ -59,10 +59,11 @@ export async function createResiHttp({ maxProxyMB = 300, maxTries = 3, minDelayM
     }
 
     // One client per hotel: keeps one sticky session, rotates it on a block.
-    function client({ country = 'US', warmup = null } = {}) {
+    // tries: how many sessions one request may use; a short pause that grows goes before each new one.
+    function client({ country = 'US', warmup = null, tries = maxTries, altCountry = null } = {}) {
         let s = null;
-        async function ensure(fresh) {
-            if (!s || fresh) s = await openSession(country);
+        async function ensure(fresh, alt = false) {
+            if (!s || fresh) s = await openSession(alt && altCountry ? altCountry : country);
             if (warmup && !s.warmed) {
                 s.warmed = true;
                 try { await raw(s, warmup.url, { method: warmup.method || 'GET', json: warmup.json, headers: { accept: warmup.json !== undefined ? '*/*' : 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', ...(warmup.headers || {}) } }); }
@@ -72,8 +73,9 @@ export async function createResiHttp({ maxProxyMB = 300, maxTries = 3, minDelayM
         }
         async function request(url, opts = {}) {
             let last = null;
-            for (let t = 0; t < maxTries; t++) {
-                const sess = await ensure(t > 0);
+            for (let t = 0; t < tries; t++) {
+                if (t >= maxTries) await new Promise((ok) => setTimeout(ok, 3000 * (t - maxTries + 1)));
+                const sess = await ensure(t > 0, t >= maxTries);
                 let r;
                 try { r = await raw(sess, url, opts); } catch (e) {
                     if (e instanceof BudgetError) throw e;
@@ -82,12 +84,12 @@ export async function createResiHttp({ maxProxyMB = 300, maxTries = 3, minDelayM
                 }
                 if (isChallenge(r.status, r.text)) { stats.blocked++; last = r; continue; }
                 // A server error or an empty "bad request" is a hiccup of this session, not an answer: ask again on a new one.
-                if (t < maxTries - 1 && (r.status >= 500 || (r.status === 400 && !r.text.trim()))) { last = r; continue; }
+                if (t < tries - 1 && (r.status >= 500 || (r.status === 400 && !r.text.trim()))) { last = r; continue; }
                 if (r.status >= 400) throw new Error(`${new URL(url).host} HTTP ${r.status}: ${r.text.slice(0, 200)}`);
                 let data = null; try { data = JSON.parse(r.text); } catch { /* html */ }
                 return { status: r.status, text: r.text, data, url };
             }
-            throw new BlockedError(`${new URL(url).host} returned ${last?.status ?? 'no response'} on ${maxTries} residential sessions`, last?.status);
+            throw new BlockedError(`${new URL(url).host} returned ${last?.status ?? 'no response'} on ${tries} residential sessions`, last?.status);
         }
         return { request };
     }

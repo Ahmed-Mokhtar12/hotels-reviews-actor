@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16 – 2026-12-28
+- **More hotels found by name.** Google's list of hotels is now opened hotel by hotel and checked against the typed address words; a hotel listed under a longer name of the same owner ("Scandic Victoria" for "Victoria Hotel Oslo") is found when at least three sites agree (shown with lower `matchConfidence` and `..._listed_as` in `matchVia`). City names are tried in English and in the local language.
+- Name tails are understood: stars ("SPA***S"), owners ("by LOTTE HOTELS"), "Hotel & Apartments", "All Inclusive".
+- **Fewer wrong hotels.** Fixed: the other city of a two-city name ("Hotel Milano Rome", "Hotel Venezia Trieste"), an apartment block with a bare common name ("Astoria" in Budapest), a hotel that shares only the street word ("NH Buenos Aires Tango" for "Tango de Mayo Hotel"), the hotel next door that Google links to ("Haymarket Hotel" for "Meininger Hotel Edinburgh Haymarket"), the residences beside a hotel.
+- Booking.com: up to 5 sessions with a growing pause before a hotel is reported as blocked.
+
 ## 0.15 – 2026-12-24
 - **Hotels abroad with your city in their name.** "Palace Hotel Tokyo" no longer brings the "Hotel Tokyo Palace" in Jaisalmer, India, and "Palace Hotel London" no longer brings the "Hotel London Palace" in Montevideo.
 - With two cities in the name ("Hotel Milano Rome"), the last one is the place. "Le Touquet-Paris-Plage" is not Paris.

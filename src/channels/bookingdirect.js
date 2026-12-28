@@ -66,7 +66,10 @@ export async function searchBooking(http, text) {
         const id = String(x.destination.destId);
         out.set(id, { id, name: x.displayInfo?.title || '', city: (x.displayInfo?.subTitle || '').split(',')[0].trim(), via: 'autocomplete' });
     }
-    for (const h of await search(http, { searchString: text }, 25).catch(() => [])) if (!out.has(h.id)) out.set(h.id, { ...h, via: 'search' });
+    for (const h of await search(http, { searchString: text }, 25).catch(() => [])) {
+        const ac0 = out.get(h.id); // the suggestion has no coordinates or address: take them from the list
+        out.set(h.id, ac0 ? { ...h, name: ac0.name || h.name, city: ac0.city || h.city, via: 'autocomplete' } : { ...h, via: 'search' });
+    }
     return [...out.values()];
 }
 // Hotel details by id (name, URL, city, score): a search for the hotel puts it first.
@@ -134,7 +137,7 @@ export function mapReview(c, t, opts = {}) {
 export async function* fetchReviews(target, opts = {}, ctx = {}) {
     const t = { ...target, hotelUrl: target.extra?.url || target.hotelUrl || null };
     ctx.hotelMeta = { hotelName: t.hotelName || null, totalReviews: null, avgRating10: null, url: t.hotelUrl, subRatings: null };
-    const http = ctx.resi.client({ country: 'US' });
+    const http = ctx.resi.client({ country: 'US', tries: 5, altCountry: 'GB' });
     const headers = HEADERS;
     const info = await hotelInfo(http, t.hotelId).catch(() => null); // name, URL, overall score (one small request)
     if (info) {
