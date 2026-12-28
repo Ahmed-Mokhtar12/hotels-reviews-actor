@@ -1,0 +1,427 @@
+{
+  "actorSpecification": 1,
+  "fields": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+      "rowType": {
+        "type": "string",
+        "enum": [
+          "hotelSummary",
+          "hotelMatch",
+          "aiSummary",
+          "error"
+        ],
+        "description": "hotelSummary (one per hotel and site), hotelMatch (one per hotel and site when \"matchOnly\" is on), aiSummary (one per hotel, when asked) or error. All free."
+      },
+      "source": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "The review site this row is about."
+      },
+      "via": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Where it was read, e.g. booking via agoda, tripcom via ctrip."
+      },
+      "hotelId": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Hotel id on the channel that was read."
+      },
+      "hotelName": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "hotelUrl": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "input": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "The hotels line this row is about."
+      },
+      "matchedHotelName": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "matchConfidence": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "0-1 confidence when a hotel name was matched via search."
+      },
+      "totalReviewsOnChannel": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "avgRating10": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "avgRating10Returned": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Summary rows: average /10 rating of the reviews returned in this run for this hotel and source."
+      },
+      "reviewsReturned": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "newestReviewDate": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "partial": {
+        "type": [
+          "boolean",
+          "null"
+        ],
+        "description": "True when some review pages could not be fetched."
+      },
+      "partialReason": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "errorCode": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "message": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "supported": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "summary": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "aiSummary rows: 3-5 sentence summary of the reviews."
+      },
+      "strengths": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        }
+      },
+      "weaknesses": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        }
+      },
+      "topics": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "description": "aiSummary rows: recurring topics with sentiment and mention count."
+      },
+      "suggestedActions": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        }
+      },
+      "sources": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        }
+      },
+      "reviewsAnalysed": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "model": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "subRatings": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "The hotel's category scores on /10 where the site shows them."
+      },
+      "scrapedAt": {
+        "type": "string"
+      },
+      "scanned": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Reviews read on the site."
+      },
+      "filteredOut": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Reviews read but dropped by your filters (not charged)."
+      },
+      "matchVia": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "How a hotel name was matched on this site."
+      },
+      "matchedCity": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "City of the hotel on this site."
+      },
+      "matchedState": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "State (USA, Canada, Australia) where the site gives it."
+      },
+      "matchedCountry": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Country, 2-letter code."
+      },
+      "matchedAddress": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Street address where the site gives it."
+      },
+      "distanceKm": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Distance from the hotel found on Google or another site."
+      },
+      "matchEvidence": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "What shows that it is the same hotel: coordinates, address, city, google (Google links to this page from that hotel) or name_only (nothing but the name: check it)."
+      },
+      "yourCode": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Your own code, when you put one in front of the hotel (\"HOTEL-17 | Atlantis The Palm Dubai\")."
+      },
+      "pasteLine": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Put this in \"hotels\" to read exactly this page."
+      },
+      "suggestions": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "description": "For a hotel that was not found, or when several fit: lines you can put in \"hotels\"."
+      }
+    },
+    "required": [
+      "rowType",
+      "scrapedAt"
+    ]
+  },
+  "views": {
+    "hotelSummaries": {
+      "title": "Per-channel overview",
+      "description": "One free summary row per hotel and channel: match, reviews returned, average rating.",
+      "transformation": {
+        "fields": [
+          "source",
+          "via",
+          "hotelName",
+          "input",
+          "matchConfidence",
+          "matchedCity",
+          "matchedCountry",
+          "matchEvidence",
+          "totalReviewsOnChannel",
+          "avgRating10",
+          "avgRating10Returned",
+          "reviewsReturned",
+          "newestReviewDate",
+          "partial",
+          "partialReason",
+          "hotelUrl"
+        ]
+      },
+      "display": {
+        "component": "table",
+        "properties": {
+          "source": {
+            "label": "Source",
+            "format": "text"
+          },
+          "via": {
+            "label": "Read via",
+            "format": "text"
+          },
+          "hotelName": {
+            "label": "Hotel",
+            "format": "text"
+          },
+          "input": {
+            "label": "Input",
+            "format": "text"
+          },
+          "matchConfidence": {
+            "label": "Match confidence",
+            "format": "number"
+          },
+          "totalReviewsOnChannel": {
+            "label": "Reviews on channel",
+            "format": "number"
+          },
+          "avgRating10": {
+            "label": "Channel avg /10",
+            "format": "number"
+          },
+          "reviewsReturned": {
+            "label": "Reviews returned",
+            "format": "number"
+          },
+          "newestReviewDate": {
+            "label": "Newest review",
+            "format": "date"
+          },
+          "partial": {
+            "label": "Partial",
+            "format": "boolean"
+          },
+          "partialReason": {
+            "label": "Partial reason",
+            "format": "text"
+          },
+          "hotelUrl": {
+            "label": "Hotel URL",
+            "format": "link"
+          },
+          "avgRating10Returned": {
+            "label": "Avg /10 (returned)",
+            "format": "number"
+          },
+          "matchedCity": {
+            "label": "City",
+            "format": "text"
+          },
+          "matchedCountry": {
+            "label": "Country",
+            "format": "text"
+          },
+          "matchEvidence": {
+            "label": "Same hotel because of",
+            "format": "text"
+          }
+        }
+      }
+    },
+    "problems": {
+      "title": "Not read",
+      "description": "Hotels and sites that could not be read, and why. Never charged.",
+      "transformation": {
+        "fields": [
+          "input",
+          "source",
+          "errorCode",
+          "message",
+          "hotelId"
+        ]
+      },
+      "display": {
+        "component": "table",
+        "properties": {
+          "input": {
+            "label": "Input",
+            "format": "text"
+          },
+          "source": {
+            "label": "Site",
+            "format": "text"
+          },
+          "errorCode": {
+            "label": "Reason",
+            "format": "text"
+          },
+          "message": {
+            "label": "Explanation",
+            "format": "text"
+          },
+          "hotelId": {
+            "label": "Hotel id",
+            "format": "text"
+          }
+        }
+      }
+    }
+  }
+}

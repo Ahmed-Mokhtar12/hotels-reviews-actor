@@ -44,8 +44,9 @@ export async function loadOffer({ userId, runId, openStore, log, url = OFFER_URL
     const myKey = `run-${runId}`;
     let used = 0; let mine = 0; const keys = [];
     await store.forEachKey(async (k) => { if (k.startsWith('run-')) keys.push(k); });
-    for (const k of keys) { const n = Number((await store.getValue(k))?.reviews) || 0; used += n; if (k === myKey) mine = n; }
-    const status = now() > until ? 'ended' : used >= maxReviews ? 'used_up' : 'active';
+    for (const k of keys) { const n = Math.max(0, Number((await store.getValue(k))?.reviews) || 0); used += n; if (k === myKey) mine = n; }
+    // A run that began free stays free, also when it is started again after the last free review.
+    const status = mine > 0 ? 'active' : now() > until ? 'ended' : used >= maxReviews ? 'used_up' : 'active';
     let reserved = 0; let writing = Promise.resolve();
     return {
         status, maxReviews, until: entry.until, usedBefore: used,

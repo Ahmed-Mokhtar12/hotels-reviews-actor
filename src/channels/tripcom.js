@@ -2,14 +2,14 @@
 // Fallback (API error on page 1): Trip.com SSR review page JSON-LD, via 'tripcom_ssr', partial.
 import { makeReview } from '../schema.js';
 import { BlockedError } from '../http.js';
+import { stopRule } from './_paging.js';
 
 export const id = 'tripcom';
 
 const API_URL = 'https://m.ctrip.com/restapi/soa2/33278/getHotelCommentList';
 const API_HEADERS = { origin: 'https://hotels.ctrip.com', referer: 'https://hotels.ctrip.com/', accept: 'application/json' };
-// orderBy 1 = verified working (default "recommended" order, NOT strictly newest-first).
-// orderBy 2 is believed to be "newest" on hotels.ctrip.com but was NOT verified (sandbox blocked m.ctrip.com).
-// The paging logic detects at runtime whether pages come newest-first and only stops early when they do.
+// orderBy 1 = verified working (default "recommended" order, NOT strictly newest-first: new reviews sat as deep as position 45),
+// so reading ends only after two full pages of old reviews. orderBy 2 ("newest" on hotels.ctrip.com) was not verified.
 export const DEFAULT_ORDER_BY = 1;
 export const DEFAULT_PAGE_SIZE = 50; // verified live 14 Dec (50 ok)
 const MAX_PAGES = 2000;
@@ -32,6 +32,8 @@ export function chinaTimeToDate(s) {
     const utc = Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)) - CN_OFFSET_MS;
     return new Date(utc);
 }
+// Midnight in China means "only the day is known": keep that day.
+const dayOrTime = (s) => (/^\d{4}-\d{2}-\d{2}(?:[T ]00:00(?::00)?)?$/.test(String(s || '')) ? String(s).slice(0, 10) : chinaTimeToDate(s));
 const dateOnly = (s) => (s ? (/^(\d{4}-\d{2}-\d{2})/.exec(String(s)) || [])[1] || null : null);
 
 const titleFromSlug = (slug) => (slug ? decodeURIComponent(slug).split(/[-_]+/).filter(Boolean)
@@ -87,11 +89,11 @@ export function mapComment(c, target, opts = {}) {
         reviewId: c.id, reviewUrl: null,
         rating: c.rating ?? c.ratingInfo?.ratingAll, ratingScale: c.ratingMax || c.ratingInfo?.ratingMax || 5,
         title: null, text, textTranslated: tr, language: lang,
-        reviewDate: chinaTimeToDate(c.createDate), stayDate: dateOnly(c.checkInDate),
+        reviewDate: dayOrTime(c.createDate), stayDate: dateOnly(c.checkInDate),
         travelerType: tt, roomType: c.roomTypeName,
         reviewerName: cleanName(c.userInfo?.nickName), reviewerCountry: null,
         hotelReply: fb ? (fb.content || fb.translateContent) : null,
-        hotelReplyDate: fb?.createDate ? chinaTimeToDate(fb.createDate) : null,
+        hotelReplyDate: dayOrTime(fb?.createDate),
         subRatings: null, helpfulVotes: c.usefulCount,
     }, { includeReviewerNames: opts.includeReviewerNames !== false });
 }
@@ -147,17 +149,10 @@ function ssrUrl(target) {
     return `https://www.trip.com/hotels/detail/?hotelId=${target.hotelId}`;
 }
 
-// ---- shared stop logic ----
-const cutoffOf = (opts) => {
-    const ds = [opts.sinceDate, opts.stopAtDate].filter(Boolean).map((d) => new Date(d).getTime()).filter((n) => !Number.isNaN(n));
-    return ds.length ? Math.max(...ds) : null;
-};
-
 export async function* fetchReviews(target, opts = {}, ctx = {}) {
     const log = ctx.log || { info() {}, warning() {}, debug() {} };
     const maxReviews = opts.maxReviews ?? Infinity;
-    const knownIds = opts.knownIds || new Set();
-    const cutoff = cutoffOf(opts);
+    const rule = stopRule(opts, { oldPages: 2 });
     const pageSize = opts.pageSize || DEFAULT_PAGE_SIZE;
     const orderBy = opts.orderBy ?? DEFAULT_ORDER_BY;
     const locale = opts.ctripLocale || 'en-US';
@@ -167,8 +162,6 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
 
     let yielded = 0;
     const seen = new Set();
-    let lastTs = Infinity;
-    let sorted = true; // newest-first so far?
     let totalPages = Infinity;
 
     for (let page = 1; page <= Math.min(totalPages, MAX_PAGES); page++) {
@@ -198,41 +191,24 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
         const list = d.commentList || [];
         if (!list.length) break;
 
-        // Decide per page whether the API is returning newest-first. orderBy=1 (recommended) is known not to be,
-        // so early stop is only trusted for other orderBy values whose pages are actually date-descending.
-        const fresh = list.filter((c) => !seen.has(String(c.id)));
-        for (const c of fresh) {
-            const ts = chinaTimeToDate(c.createDate)?.getTime();
-            if (ts != null) { if (ts > lastTs) sorted = false; lastTs = ts; }
-        }
-        const trustOrder = sorted && orderBy !== 1;
-        let pageHasFresh = false;
-        for (const c of fresh) {
+        for (const c of list) {
             const rid = String(c.id);
             if (seen.has(rid)) continue;
             seen.add(rid);
-            const ts = chinaTimeToDate(c.createDate)?.getTime() ?? null;
-            if (knownIds.has(rid)) {
-                if (trustOrder) return; // newest-first: everything after is known
-                continue;
-            }
-            if (cutoff != null && ts != null && ts < cutoff) {
-                if (trustOrder) return;
-                continue;
-            }
-            pageHasFresh = true;
+            if (!rule.take(rid, chinaTimeToDate(c.createDate))) continue;
             yield mapComment(c, t, opts);
             if (++yielded >= maxReviews) return;
         }
-        // Unsorted order (orderBy=1): stop once a whole page has nothing new/in-range.
-        if (!pageHasFresh && (cutoff != null || knownIds.size)) break;
+        if (rule.pageEnd()) break;
     }
     // Trip.com often announces more reviews than its list hands out (score-only ones): say so instead of ending silently.
     const total = ctx.hotelMeta.totalReviews;
-    if (total && cutoff == null && !knownIds.size && seen.size < total * 0.9) { ctx.partial = true; ctx.partialReason = `tripcom_gave_${seen.size}_of_${total}`; }
+    if (total && !rule.active && seen.size < total * 0.9) { ctx.partial = true; ctx.partialReason = `tripcom_gave_${seen.size}_of_${total}`; }
 }
 
 async function* ssrFallback(t, opts, ctx, apiErr) {
+    // The page has no review ids of the API, so onlyNew would deliver the same reviews again later: report the site as not read.
+    if (opts.onlyNew) throw apiErr;
     let res;
     try {
         res = await ctx.http.request(ssrUrl(t), { headers: { accept: 'text/html' } });
@@ -247,14 +223,12 @@ async function* ssrFallback(t, opts, ctx, apiErr) {
     };
     ctx.partial = true; ctx.partialReason = 'ssr_first_page_only';
     if (!rows.length) throw apiErr;
-    const knownIds = opts.knownIds || new Set();
-    const cutoff = cutoffOf(opts);
+    const rule = stopRule(opts);
     const max = opts.maxReviews ?? Infinity;
     let n = 0;
     rows.sort((a, b) => (b.reviewDate || '').localeCompare(a.reviewDate || ''));
     for (const r of rows) {
-        if (knownIds.has(r.reviewId)) break;
-        if (cutoff != null && r.reviewDate && Date.parse(r.reviewDate) < cutoff) break;
+        if (!rule.take(r.reviewId, r.reviewDate)) continue;
         yield r;
         if (++n >= max) return;
     }

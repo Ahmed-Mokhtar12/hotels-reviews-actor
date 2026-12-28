@@ -69,7 +69,7 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
     }
     let after = null;
     yield* pageLoop({
-        name: 'naver', opts, ctx, sortedNewestFirst: true, maxPages: 400,
+        name: 'naver', opts, ctx, maxPages: 400,
         fetchPage: async (p) => {
             const res = await ctx.http.request(API, { method: 'POST', headers: headers(t.hotelId), body: JSON.stringify(buildBody(t.hotelId, after)) });
             const pg = parsePage(res.data ?? JSON.parse(res.text));

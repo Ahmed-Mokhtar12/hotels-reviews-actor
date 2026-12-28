@@ -1,6 +1,7 @@
 // Agoda channel: reviews from Agoda (provider 332) and Booking.com via Agoda (provider 3038).
 // Plain HTTP via ctx.http (src/http.js). Datacenter rotation ONLY for Agoda empty-200 pages (owner-approved, max 4 extra tries).
 import { makeReview } from '../schema.js';
+import { stopRule } from './_paging.js';
 
 export const id = 'agoda';
 
@@ -86,6 +87,7 @@ export async function searchAgoda(name, http) {
     const out = [];
     for (const it of Array.isArray(list) ? list : []) {
         if (!isPropertyItem(it)) continue;
+        if (!out.length) Object.defineProperty(out, 'raw', { value: it, configurable: true }); // for our own tests (tape.js)
         const hid = pick(it, 'HotelId', 'hotelId', 'PropertyId', 'propertyId', 'ObjectId', 'ObjectID', 'objectId', 'Id', 'id');
         if (hid === undefined || !/^\d+$/.test(String(hid))) continue;
         out.push({
@@ -125,7 +127,6 @@ const totalFor = (data, providerId) => {
     return p ? Number(p.totalIndex) || 0 : 0;
 };
 
-const toDate = (d) => { if (!d) return null; const t = new Date(d); return Number.isNaN(t.getTime()) ? null : t; };
 
 export function mapComment(c, { hotelId, hotelUrl, hotelName, includeReviewerNames }) {
     const prov = PROVIDER_BY_ID[Number(c.providerId)] || PROVIDERS.agoda;
@@ -199,9 +200,6 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
     const hotelId = String(target.hotelId);
     const includeReviewerNames = opts.includeReviewerNames !== false;
     const max = Number(opts.maxReviews) > 0 ? Number(opts.maxReviews) : Infinity;
-    const cutoffs = [opts.sinceDate, opts.stopAtDate].map(toDate).filter(Boolean);
-    const cutoff = cutoffs.length ? new Date(Math.max(...cutoffs.map((d) => d.getTime()))) : null;
-    const knownIds = opts.knownIds instanceof Set ? opts.knownIds : new Set(opts.knownIds || []);
     const providers = [...new Set((opts.providers && opts.providers.length ? opts.providers : ['agoda', 'booking'])
         .map((p) => PROVIDERS[String(p).toLowerCase()]).filter(Boolean))];
     if (!providers.length) return;
@@ -215,9 +213,10 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
         // Normal page visit first (sets regular site cookies), like a browser opening the hotel's review page.
         try { await ctx.http.request(meta.url || `${BASE}/`, { headers: { accept: 'text/html' } }); } catch { /* ignore */ }
     }
-    // per-provider quota: split max evenly, unused quota flows to the other provider at the end
-    const st = new Map(providers.map((p) => [p.providerId, { done: false, got: 0 }]));
-    const quota = max === Infinity ? Infinity : Math.ceil(max / providers.length);
+    // Per-provider quota: max is split evenly. Reviews above a provider's quota wait in `held` until the other provider is
+    // finished; what it did not use is then filled from there.
+    const st = new Map(providers.map((p) => [p.providerId, { done: false, got: 0, held: [], rule: stopRule(opts) }]));
+    let quota = max === Infinity ? Infinity : Math.ceil(max / providers.length);
     let emitted = 0; const missing = []; let deadStreak = 0;
 
     for (let page = 1; ; page++) {
@@ -246,22 +245,24 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
         for (const prov of active) {
             const s = st.get(prov.providerId);
             const cs = r.comments.filter((c) => Number(c.providerId) === prov.providerId);
-            let allOld = cs.length > 0;
             for (const c of cs) {
                 const row = mapComment(c, { hotelId, hotelUrl: meta.url, hotelName: meta.hotelName, includeReviewerNames });
                 if (seen.has(row.reviewId)) continue;
                 seen.add(row.reviewId);
-                if (knownIds.has(row.reviewId)) { s.done = true; continue; }
-                const d = toDate(row.reviewDate);
-                if (cutoff && d && d < cutoff) continue;
-                allOld = false;
-                if (s.done) continue;
+                if (!s.rule.take(row.reviewId, row.reviewDate)) continue;
+                if (s.got >= quota) { if (s.got + s.held.length < max) s.held.push(row); continue; }
                 yield row; emitted++; s.got++;
-                const myQuota = providers.every((p) => p === prov || st.get(p.providerId).done) ? max - (emitted - s.got) : quota;
-                if (s.got >= myQuota || emitted >= max) { s.done = true; break; }
+                if (emitted >= max) return;
             }
             const t = meta.totals[prov.providerId];
-            if ((cutoff && allOld) || cs.length === 0 || (t !== undefined && page * PAGE_SIZE >= t) || (t === undefined && cs.length < PAGE_SIZE)) s.done = true;
+            if (s.rule.pageEnd() || cs.length === 0 || (t !== undefined && page * PAGE_SIZE >= t) || (t === undefined && cs.length < PAGE_SIZE)) s.done = true;
+        }
+        // A provider that used its quota waits only while another one can still use its own.
+        const waiting = providers.map((p) => st.get(p.providerId)).filter((s) => !s.done && s.got < quota);
+        if (!waiting.length) {
+            quota = Infinity;
+            for (const s of st.values()) while (s.held.length) { yield s.held.shift(); s.got++; if (++emitted >= max) return; }
         }
     }
+    for (const s of st.values()) while (s.held.length && emitted < max) { yield s.held.shift(); emitted++; }
 }

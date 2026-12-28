@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.19 – 28 December 2026
+- **One result, one hotel.** Country, state, city, street and coordinates that the sites give are compared before anything is read. A site that has another hotel of the same name is left out. "Gulf Hotel Bahrain" no longer brings the "Jumeirah Gulf of Bahrain".
+- **It asks instead of guessing.** When a name fits several hotels ("Hampton Inn Springfield", two branches of a chain in one town), nothing is read or charged. The free row `SEVERAL_HOTELS_FIT` lists the choices as lines to paste. Some short names that were read before now get this question: add the state or the district once.
+- **States and countries are understood**: "Hampton Inn Springfield, Ohio", "... Springfield OH", "Novotel Newcastle, Australia".
+- **Free check:** `matchOnly` shows the hotels found on each site and reads no reviews (up to 25 lines per run).
+- **Your own code** in front of a line (`HOTEL-17 | name`) comes back as `yourCode`.
+- New summary fields: `matchedCity`, `matchedState`, `matchedCountry`, `matchedAddress`, `distanceKm`, `matchEvidence`.
+
+## 0.18 – 28 December 2026
+- **Mistakes are caught before they cost.** Links without `https://`, quotes and `Booking.com: 263509` are understood. Restaurant, search and share links get a free row that says what to paste (a TripAdvisor restaurant link used to return paid reviews). Unknown field names (`maxReviews`, `hotel`), unreadable dates and impossible ranges stop the run at once with the fix. `languages` takes names ("English") as well as codes.
+- **One clear answer for a hotel that is not found**, with the closest names (`suggestions`), instead of up to 20 notes. A suggestion is never read by itself.
+- **The run says what it does.** At the start: the most reviews and dollars it can reach. Then the progress, and at the end what came out and what needs fixing.
+- **Right days.** Dates that a site gives without a time (stay dates on Agoda and Jalan, reply dates on Trip.com and others) came one day early.
+- **TripAdvisor machine translations** are in `textTranslated`, no longer in `text` as if the guest had written them. Text filters, digest and AI summary read both.
+- **Names off means off:** no link to the reviewer's Google profile, no guest photos, no name in the hotel's reply where it can be recognised.
+- No HTML codes, tags or control characters in texts; no place numbers in `reviewerCountry`; Booking.com's own language codes are normal ones now (`xb` is `pt`).
+- Text from reviews can no longer trigger mentions or links in Slack.
+- A daily check of all 19 sites that says by itself what is broken.
+
+## 0.17 – 2026-12-28
+- **Reviews in a table of their own.** The default dataset holds review rows only. Summary, AI summary and error rows moved to a second dataset (`summaries`), linked in the run's Output. If you read `hotelSummary` or `error` rows from the default dataset, read them there now. Review rows carry `input`, the line of your list they came from.
+- **Never charged twice.** A run that Apify moves to another server goes on where it was: finished sites are not read again and saved reviews are not saved or charged again. A hotel given twice (name and link) is read and charged once (`SAME_HOTEL_ALREADY_READ`). Parallel hotels can no longer pass the customer's limit together.
+- **Only new reviews: nothing lost.** With more new reviews than the limit, or a page that failed, the rest was skipped for good; now the next run fetches it. Sites that do not list strictly newest first (TripAdvisor, Rakuten, Trip.com) are read until a full page holds nothing new. The first run is the starting point.
+- **Limits are shown.** A hotel cut by the run's limit is `partial` (`run_limit_reached`); hotels and sites not reached get a free `NOT_READ_LIMIT_REACHED` row. The digest names the sites that were not fully read.
+- With filters, reading stops as soon as enough reviews match. When Agoda has few Booking.com reviews, its own fill the limit.
+- Google short links and English Jalan links in one `onlyNew` task no longer share one memory.
+- Built from the lock file; tests run the whole Actor against a fake site.
+
 ## 0.16 – 2026-12-28
 - **More hotels found by name.** Google's list of hotels is now opened hotel by hotel and checked against the typed address words; a hotel listed under a longer name of the same owner ("Scandic Victoria" for "Victoria Hotel Oslo") is found when at least three sites agree (shown with lower `matchConfidence` and `..._listed_as` in `matchVia`). City names are tried in English and in the local language.
 - Name tails are understood: stars ("SPA***S"), owners ("by LOTTE HOTELS"), "Hotel & Apartments", "All Inclusive".

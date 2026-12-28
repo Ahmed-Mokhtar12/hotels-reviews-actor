@@ -11,9 +11,12 @@ export async function* fetchReviews(target, opts, ctx) {}
 //   yields normalized rows built with makeReview() from src/schema.js, NEWEST FIRST when possible
 //   opts: { maxReviews, sinceDate (Date|null), includeReviewerNames, language, knownIds:Set, stopAtDate:Date|null }
 //   ctx:  { http, log }  (http = createHttp() from src/http.js)
-//   must stop when maxReviews reached, or review date < sinceDate/stopAtDate, or knownIds hit (onlyNew).
+//   must stop when maxReviews reached. Old or known reviews (sinceDate/stopAtDate/knownIds): skip them, and stop only after a
+//   full page of them, with stopRule() from _paging.js (v1.3). opts.resume = an earlier run was cut short: known ids do not stop.
 //   may set ctx.partial = true and ctx.partialReason when pages are missing.
 //   ctx.hotelMeta = { hotelName, totalReviews, avgRating10, url } when known.
 ```
 Agoda module yields rows for provider 332 (source 'agoda') and 3038 (source 'booking', via 'agoda').
 Tests: `node --test test/` using fixtures in test/fixtures (real Phase 0 responses). No network in unit tests.
+
+v1.4 (0.18): a value the site gives as a day only is passed as that day (`2026-01-25`, or midnight with the site's own offset) and stays that day in the row; only real times are converted to UTC. `text` holds the guest's own words: a machine translation goes to `textTranslated` with `text: null`. `makeReview` cleans HTML codes and control characters, and with names off also drops reviewer profile links, guest photos and names in the hotel's reply. Checks of what the customer typed belong in `src/inputcheck.js` (no network, nothing charged). Error rows of a whole line (no `source`) become the run's last status message; `HOTEL_NOT_FOUND` may carry `suggestions`.

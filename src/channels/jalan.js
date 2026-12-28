@@ -87,7 +87,7 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
     ctx.hotelMeta = { hotelName: t.hotelName || null, totalReviews: null, avgRating10: null, url: t.hotelUrl };
     let archive = false; let page = 1;
     yield* pageLoop({
-        name: 'jalan', opts, ctx, sortedNewestFirst: true, maxPages: 3000,
+        name: 'jalan', opts, ctx, maxPages: 3000,
         fetchPage: async (p) => {
             // a hotel without (enough) reviews answers 404 on its review list: that is 0 reviews, not an error
             const get = async () => {

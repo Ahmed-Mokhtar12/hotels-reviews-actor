@@ -78,18 +78,18 @@ test('fetchReviews: stops at total pages and on empty list', async () => {
 
 test('fetchReviews: sinceDate with unsorted order skips old, stops when a page has nothing new', async () => {
     const list = fixture.data.commentList; // unsorted (orderBy=1)
-    const http = mockHttp((url, o, n) => pageResp(n === 1 ? list : list.map((c) => ({ ...c, id: c.id + n, createDate: '2020-01-01 00:00:00' })), 100));
+    const http = mockHttp((url, o, n) => pageResp(n === 1 ? list : list.map((c) => ({ ...c, id: c.id + n, createDate: '2020-01-01 00:00:00' })), 1000));
     const rows = await collect(ch.fetchReviews({ channel: 'tripcom', hotelId: '1', extra: {} }, { sinceDate: new Date('2026-12-05T00:00:00Z') }, { http }));
     assert.deepEqual(rows.map((r) => r.reviewId).sort(), ['2196126586', '2199633263', '2203096127', '2203101164', '2203279767']);
-    assert.equal(http.calls.length, 2);
+    assert.equal(http.calls.length, 3); // two old pages in a row: Trip.com is not newest first
 });
 
-test("fetchReviews: knownIds with sorted order (orderBy 2) stops immediately", async () => {
-    const sorted = clone(fixture.data.commentList).sort((a, b) => b.createDate.localeCompare(a.createDate));
-    const http = mockHttp(() => pageResp(sorted, 100));
-    const known = new Set([String(sorted[3].id)]);
-    const rows = await collect(ch.fetchReviews({ channel: "tripcom", hotelId: "1", extra: {} }, { knownIds: known, orderBy: 2 }, { http }));
-    assert.equal(rows.length, 3); assert.equal(http.calls.length, 1);
+test('fetchReviews: known reviews are skipped, two pages of known reviews end the reading', async () => {
+    const list = fixture.data.commentList;
+    const http = mockHttp((url, o, n) => pageResp(list.map((c) => ({ ...c, id: c.id + n })), 1000));
+    const known = new Set([2, 3, 4, 5].flatMap((n) => list.map((c) => String(c.id + n))));
+    const rows = await collect(ch.fetchReviews({ channel: 'tripcom', hotelId: '1', extra: {} }, { knownIds: known }, { http }));
+    assert.equal(rows.length, new Set(list.map((c) => String(c.id + 1))).size); assert.equal(http.calls.length, 3);
 });
 
 const SSR_HTML = `<html><head><script type="application/ld+json">${JSON.stringify({

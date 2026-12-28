@@ -76,6 +76,7 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
         })) { n++; yield row; }
         } catch (e) {
             if (lang === langs[0] && n === 0) throw e;
+            ctx.partial = true; ctx.partialReason = `ostrovok_error_${lang}`;
             ctx.log?.warning?.(`ostrovok ${t.hotelId} lang=${lang}: ${e.message}`);
         }
         left -= n;

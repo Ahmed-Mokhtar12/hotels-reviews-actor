@@ -74,9 +74,8 @@ export function mapReview(r, t, opts = {}) {
 export async function* fetchReviews(target, opts = {}, ctx = {}) {
     const t = { ...target, hotelUrl: `${BASE}/${target.hotelId}/` };
     ctx.hotelMeta = { hotelName: t.hotelName || null, totalReviews: null, avgRating10: null, url: t.hotelUrl };
-    const cutoff = [opts.sinceDate, opts.stopAtDate].filter(Boolean).map((d) => new Date(d).getTime()).reduce((a, b) => Math.max(a, b), -Infinity);
     yield* pageLoop({
-        name: 'rakuten', opts, ctx, sortedNewestFirst: false, maxPages: 1000,
+        name: 'rakuten', opts, ctx, maxPages: 1000,
         fetchPage: async (p) => {
             const res = await ctx.http.request(pageUrl(t.hotelId, p + 1), { headers: { accept: 'text/html' } });
             const pg = parsePage(res.text);
@@ -84,10 +83,8 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
                 if (pg.hotelName) { t.hotelName = pg.hotelName; ctx.hotelMeta.hotelName = pg.hotelName; }
                 ctx.hotelMeta.totalReviews = pg.total;
             }
-            // page 1 mixes in a few highlighted reviews; from page 2 on, a page that is entirely older than the cutoff ends the run
-            const allOld = p > 0 && Number.isFinite(cutoff) && pg.items.length && pg.items.every((x) => x.date && Date.parse(x.date) < cutoff);
             const hasNext = res.text.includes(`voice/${t.hotelId}?page=${p + 2}`);
-            return { items: allOld ? [] : pg.items, done: !hasNext || allOld };
+            return { items: pg.items, done: !hasNext };
         },
         toRow: (r) => mapReview(r, t, opts),
     });

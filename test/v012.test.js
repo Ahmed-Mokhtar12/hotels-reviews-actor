@@ -138,3 +138,17 @@ test('TopHotels: rating-only and mini reviews keep date and kind', async () => {
     assert.equal(pg.items[1].reviewKind, 'miniReview'); assert.equal(pg.items[1].reviewDate, '2026-11-01');
     assert.equal(pg.items[2].reviewKind, 'review');
 });
+
+test('votpusk: a check page is asked again, then reported as blocked, never solved', async () => {
+    const vo = await import('../src/channels/votpusk.js');
+    const check = '<html><head><title>votpusk.ru</title></head><body>...</body></html>';
+    const hotel = '<html><head><title>Rios Hotel (Istanbul)</title></head><body>' + 'x'.repeat(6000) + '</body></html>';
+    const read = async (pages) => {
+        let n = 0; const rows = [];
+        const ctx = { http: { request: async () => ({ status: 200, text: pages[Math.min(n++, pages.length - 1)] }) } };
+        try { for await (const r of vo.fetchReviews({ hotelId: 'a/b/c' }, { maxReviews: 5, votpuskPauses: [1, 1] }, ctx)) rows.push(r); } catch (e) { return [n, e.name, e.message]; }
+        return [n, 'ok'];
+    };
+    assert.deepEqual((await read([check, hotel])).slice(0, 2), [2, 'ok']);
+    assert.deepEqual((await read([check])).slice(0, 2), [3, 'BlockedError']);
+});

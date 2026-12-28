@@ -34,7 +34,8 @@ export function mapReview(r, t, opts = {}) {
         source: 'tripadvisor', hotelId: t.hotelId, hotelName: r.locationNode?.detail?.info?.localizedName || t.hotelName, hotelUrl: t.hotelUrl,
         reviewId: r.id, reviewUrl: r.reviewDetailRoute?.url ? `https://www.tripadvisor.com${r.reviewDetailRoute.url}` : null,
         rating: r.rating, ratingScale: 5, title: r.title,
-        text: r.text, language: mt ? (r.translationInfo?.originalLanguage || r.language) : r.language,
+        // English page: TripAdvisor shows other languages in its own machine translation, not in the guest's words.
+        text: mt ? null : r.text, textTranslated: mt ? r.text : null, language: mt ? (r.translationInfo?.originalLanguage || r.language) : r.language,
         reviewDate: r.submittedDateTime || null,
         stayDate: sv?.year && sv?.month ? `${sv.year}-${String(sv.month).padStart(2, '0')}-01` : null,
         travelerType: PARTY[r.tripInfo?.partyType] || (r.tripInfo?.partyType ? String(r.tripInfo.partyType).toLowerCase() : null),

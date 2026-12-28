@@ -1,7 +1,7 @@
 // Yanolja / NOL (Korea) domestic stay reviews (plain HTTP, the public JSON API behind nol.yanolja.com review pages).
 // Rows: source 'yanolja'. Rating scale 1–5. sort=HOST_CHOICE = newest first, but page 1 pins up to 3 "best" reviews on top.
 import { makeReview } from '../schema.js';
-import { pageLoop, cutoffOf } from './_paging.js';
+import { pageLoop } from './_paging.js';
 
 export const id = 'yanolja';
 const API = 'https://nol.yanolja.com/api/v2/reviews/page/domestic';
@@ -60,9 +60,8 @@ export function mapReview(r, t, opts = {}, now = new Date()) {
 export async function* fetchReviews(target, opts = {}, ctx = {}) {
     const t = { ...target, hotelUrl: `https://nol.yanolja.com/stay/domestic/${target.hotelId}` };
     ctx.hotelMeta = { hotelName: t.hotelName || null, totalReviews: null, avgRating10: null, url: t.hotelUrl };
-    const cutoff = cutoffOf(opts);
     yield* pageLoop({
-        name: 'yanolja', opts, ctx, sortedNewestFirst: false, maxPages: 2000,
+        name: 'yanolja', opts, ctx, maxPages: 2000,
         fetchPage: async (p) => {
             const res = await ctx.http.request(pageUrl(t.hotelId, p + 1), { headers: { accept: 'application/json', referer: `https://nol.yanolja.com/reviews/domestic/${t.hotelId}` } });
             const pg = parsePage(res.data ?? JSON.parse(res.text));
@@ -70,12 +69,9 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
                 if (pg.hotelName) { t.hotelName = t.hotelName || pg.hotelName; ctx.hotelMeta.hotelName = t.hotelName; }
                 ctx.hotelMeta.totalReviews = pg.total;
             }
-            // page 1 pins a few older "best" reviews; from page 2 on, a page entirely older than the cutoff ends the run
-            // pinned "best" reviews go last so onlyNew / cutoff stops see the newest reviews first
+            // page 1 pins a few older "best" reviews: they go last, so a small maxReviews gets the newest reviews first
             if (p === 0) pg.items = [...pg.items.filter((x) => !x.header?.isBest), ...pg.items.filter((x) => x.header?.isBest)];
-            const allOld = p > 0 && cutoff != null && pg.items.length
-                && pg.items.every((x) => { const d = yaDate(x.header?.createdAt); return d && Date.parse(d) < cutoff; });
-            return { items: allOld ? [] : pg.items, done: pg.isLast || allOld };
+            return { items: pg.items, done: pg.isLast };
         },
         toRow: (r) => mapReview(r, t, opts),
     });

@@ -19,11 +19,11 @@ test('jalan parses recent + archive pages', () => {
     assert.equal(p.items.length, 30); assert.equal(p.hasNext, true);
     const r = jl.mapReview(p.items[0], { hotelId: '325862', hotelName: p.hotelName });
     assert.equal(r.source, 'jalan'); assert.equal(r.reviewId, '15759388'); assert.equal(r.rating10, 10);
-    assert.equal(r.reviewDate, '2026-12-08T15:00:00.000Z'); assert.equal(r.stayDate, '2026-10-31T15:00:00.000Z');
+    assert.equal(r.reviewDate, '2026-12-09T00:00:00.000Z'); assert.equal(r.stayDate, '2026-11-01T00:00:00.000Z');
     assert.equal(r.travelerType, 'couple'); assert.equal(r.roomType, 'ツイン'); assert.equal(r.reviewerName, 'マーちゃんさん');
     assert.equal(r.subRatings.room, 10); assert.equal(r.subRatings.breakfast, 10);
     assert.ok(r.title.startsWith('部屋が最高')); assert.ok(r.text.includes('チャップリン')); assert.ok(r.hotelReply.length > 50);
-    assert.equal(r.hotelReplyDate, '2026-12-10T15:00:00.000Z');
+    assert.equal(r.hotelReplyDate, '2026-12-11T00:00:00.000Z');
     const a = jl.parsePage(rf(new URL('./fixtures/jalan_archive_p1.html', import.meta.url), 'utf8'));
     assert.equal(a.hotelName, '富士屋ホテル'); assert.equal(a.items.length, 30); assert.equal(a.hasNext, true);
     assert.ok(a.items.every((x) => x.id && x.rating && x.date));
