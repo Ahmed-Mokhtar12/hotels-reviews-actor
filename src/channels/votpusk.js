@@ -73,6 +73,9 @@ export function mapReview(r, t, opts = {}) {
     }, { includeReviewerNames: opts.includeReviewerNames !== false });
 }
 
+// What came instead of the hotel page, for the error row: its title, heading and size.
+const describePage = (html) => `${String(html || '').length} characters, ${[...String(html || '').matchAll(/<title>([^<]{0,120})|<h1[^>]*>([^<]{0,120})/gi)].slice(0, 3).map((m) => `"${ent(m[1] || m[2] || m[0])}"`).join(', ') || 'no title'}`;
+
 const HDR = { accept: 'text/html,application/xhtml+xml', 'accept-language': 'ru-RU,ru;q=0.9,en;q=0.8' };
 
 export async function* fetchReviews(target, opts = {}, ctx = {}) {
@@ -84,9 +87,10 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
         name: 'votpusk', opts, ctx, maxPages: 2000,
         fetchPage: async (p) => {
             if (p === 0) {
-                page0 = parseHotelPage((await ctx.http.request(hotelUrl, { headers: HDR })).text);
+                const { text } = await ctx.http.request(hotelUrl, { headers: HDR });
+                page0 = parseHotelPage(text);
                 if (!page0.vid && !page0.items.length) {
-                    if (!page0.hotelName) throw new Error('votpusk: hotel page not recognised');
+                    if (!page0.hotelName) throw new Error(`votpusk: hotel page not recognised (${describePage(text)})`);
                     return { items: [], done: true };
                 }
                 t.hotelName = t.hotelName || page0.hotelName;
