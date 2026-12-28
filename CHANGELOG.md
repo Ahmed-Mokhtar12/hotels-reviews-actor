@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.18 – unreleased
+## 0.18 – 28 December 2026
 - **Mistakes are caught before they cost.** Links without `https://`, quotes and `Booking.com: 263509` are understood. Restaurant, search and share links get a free row that says what to paste (a TripAdvisor restaurant link used to return paid reviews). Unknown field names (`maxReviews`, `hotel`), unreadable dates and impossible ranges stop the run at once with the fix. `languages` takes names ("English") as well as codes.
 - **One clear answer for a hotel that is not found**, with the closest names (`suggestions`), instead of up to 20 notes. A suggestion is never read by itself.
 - **The run says what it does.** At the start: the most reviews and dollars it can reach. Then the progress, and at the end what came out and what needs fixing.

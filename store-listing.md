@@ -18,7 +18,7 @@ Status: PUBLISHED 16 Dec 2026 (latest 0.8.8). Icon uploaded via Console (Apify a
 
 Screenshots for README live in public key-value store `hotel-reviews-readme-assets` (prUGrBeq3dOwoOMth): icon.png, shot1.png (reviews table), shot2.png (auto-match), shot3.png (Slack digest). Source HTML: built from run ZaQVaA5hS8Yk38ILS.
 
-Publish steps: (1) push the same files into version 0.8 (keeps Ahmed's secret ANTHROPIC_API_KEY) or re-add the secret on 0.9, (2) build, tag latest (send ALL tags in taggedBuilds), (3) PUT actor fields above, (4) smoke run with the default input.
+Publish steps: (1) push the same files into version 0.8 (`tools/push.py 0.8 latest`; no owner key is needed since 0.18), (2) build, tag latest (send ALL tags in taggedBuilds), (3) PUT actor fields above, (4) smoke run with the default input.
 
 ## Search keyword strategy (22 Dec 2026, Ahmed agreed)
 
