@@ -128,3 +128,12 @@ test('hotels the sites list a little differently', () => {
     const two = [{ id: '1', name: 'Hotel Santa Maria', city: 'Iquique', country: 'CL' }, { id: '2', name: 'Hotel Santa Maria', city: 'Arica', country: 'CL' }];
     assert.ok(rankHits(['Hotel Santa Maria Chile'], two, { typed: typedPlace('Hotel Santa Maria Chile'), area: [] })[0].score < 0.7);
 });
+
+test('the typed state is not the typed town', () => {
+    const typed = typedPlace('Hampton Inn Albany, New York');
+    const [h] = rankHits(['Hampton Inn Albany, New York'], [{ id: '1', name: 'Hampton Inn Clifton Park', city: 'Clifton Park (New York)', cc: 'us' }], { area: [], typed });
+    assert.ok(h.score < 0.7, String(h.score));
+    assert.ok(matchScore('Hotel Park, Naples', 'Park Hotel', 'Nauplia (Napoli di Romania)', { strict: true }) < 0.7);
+    // Only a brand and a town: the "Whitney Peak Hotel, Tapestry Collection by Hilton" is not the Hilton Reno.
+    assert.deepEqual(inTypedPlace('Hilton Reno, Nevada', { booking: [{ id: '2', name: 'Whitney Peak Hotel Reno, Tapestry Collection by Hilton', city: 'Reno', state: 'NV', country: 'US' }] }), []);
+});

@@ -83,7 +83,7 @@ const namedCities = (typed) => { const c = [...new Set(tokens(typed).filter((t) 
 // strict (used for every channel hit): a word in the candidate's name that is neither typed, nor a place, nor a brand means
 // another hotel (Fullerton BAY Hotel, ibis Paris ORNANO). place = address words Google gives for the hotel.
 export function matchScore(query, name, city = '', { strict = false, place = [] } = {}) {
-    const [qa, na] = align(tokens(query), tokens(name)); const ca = tokens(city);
+    const [qa, na] = align(tokens(query), tokens(name)); const ca = tokens(String(city || '').replace(/napoli di romania/i, '')); // Nafplio in Greece is not Naples
     const rq = new Set(qa); const nn = new Set(na); const C = new Set(ca); const P = new Set(place);
     const rn = new Set([...na, ...ca]);
     const here = ca.some((t) => rq.has(t) || P.has(t)); // the candidate's city is the typed / Google city
@@ -140,7 +140,7 @@ export function areaOf(address) {
 // that name says nothing about the city: "Hotel Gevora" in Thanesar, India was taken for "Gevora Hotel Dubai".
 // Proof = the hit's city is typed, or is in Google's address / the city Booking.com or Expedia give at the same coordinates.
 // A joined town name counts by its first word: "Berlin-Mitte" is Berlin, "Le Touquet-Paris-Plage" is not Paris.
-const cityWords = (city) => String(city || '').split(/[\s,/]+/).flatMap((w) => { const t = tokens(w); return t.length > 1 && w.includes('-') && t.slice(1).some((x) => PLACES.has(x)) ? t.slice(0, 1) : t; });
+const cityWords = (city) => String(city || '').replace(/napoli di romania/i, '').split(/[\s,/]+/).flatMap((w) => { const t = tokens(w); return t.length > 1 && w.includes('-') && t.slice(1).some((x) => PLACES.has(x)) ? t.slice(0, 1) : t; });
 function cityProven(typed, hit, area) {
     const T = new Set(tokens(typed)); const A = new Set(area); const C = cityWords(hit.city);
     const key = C.filter((t) => !COMMON.has(t)); const use = key.length ? key : C;
@@ -189,6 +189,8 @@ export function namedByStreet(typed, name, address) {
 export function rankHits(names, hits, { geo = null, place = [], area = null, typed: said = null, at = null } = {}) {
     const opt = { strict: true, place };
     // "Maysville (Kentucky)" is not in the typed town because "Kentucky" was typed: the state counts on its own, below.
+    // "Albany, New York": a hotel in "Clifton Park (New York)" is in the typed state, not in the typed town.
+    if (said?.state && !said.rest) hits = hits.map((h) => { const place = hitPlace(h); return place.city && !tokens(place.city).some((t) => tokens(stateName(said.state)).includes(t)) ? { ...h, place, city: place.city } : h; });
     const inState = said?.rest ? tokens(said.words || stateName(said.state)) : [];
     if (inState.length) hits = hits.map((h) => ({ ...h, place: hitPlace(h), city: tokens(said.rest).some((t) => inState.includes(t)) ? h.city : String(h.city || '').split(/[\s,()]+/).filter((w) => !tokens(w).some((t) => inState.includes(t))).join(' ') }));
     const heads = hits.map((h) => { const hd = headName(h.name); return hd && hd !== h.name && tokens(hd).length >= 2 ? Math.max(...names.map((n) => matchScore(n, hd, h.city, opt))) : 0; });
@@ -608,7 +610,7 @@ async function findAll(query, opts, seen) {
 
 // Sure hits with coordinates (Booking.com, Expedia), one per name.
 function provenHits(query, seen) {
-    const all = rankHits([query], [...(seen.booking || []), ...(seen.expedia || [])], { area: [] }).filter((h) => h.score >= 0.9 && h.lat && h.lng);
+    const all = rankHits([query], [...(seen.booking || []), ...(seen.expedia || [])], { area: [], typed: typedPlace(query) }).filter((h) => h.score >= 0.9 && h.lat && h.lng);
     if (all.some((h) => km(h, all[0]) > 0.5)) return []; // two houses fit: no guess
     return [...new Map(all.map((h) => [tokens(h.name).join(' '), h])).values()].slice(0, 1);
 }
