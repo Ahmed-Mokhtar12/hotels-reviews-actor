@@ -8,7 +8,7 @@ const lang2 = (l) => String(l || '').toLowerCase().replace('_', '-').split('-')[
 export function travelerKind(t) {
     const s = String(t || '').toLowerCase();
     if (!s) return null;
-    if (/famil|child|kid|家庭|亲子|가족/.test(s)) return 'family';
+    if (/famil|child|kid|家庭|亲子|家族|子連れ|가족/.test(s)) return 'family';
     if (/couple|partner|情侣|커플/.test(s)) return 'couple';
     if (/solo|alone|single|独自|혼자/.test(s)) return 'solo';
     if (/business|work|商务|출장/.test(s)) return 'business';
@@ -39,7 +39,7 @@ export function makeFilter(input = {}) {
         if (keywords.length && !keywords.some((k) => hay.includes(k))) return false;
         if (excludeKeywords.length && excludeKeywords.some((k) => hay.includes(k))) return false;
         if (travelerTypes.length && !travelerTypes.includes(travelerKind(row.travelerType))) return false;
-        if (onlyWithText && !(row.text || row.positives || row.negatives || row.title)) return false;
+        if (onlyWithText && !(row.text || row.textTranslated || row.positives || row.negatives || row.title)) return false;
         if (onlyWithHotelReply && !row.hotelReply) return false;
         if (until != null && row.reviewDate && Date.parse(row.reviewDate) > until) return false;
         return true;

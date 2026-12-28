@@ -8,7 +8,7 @@
 
 1. Click **Try for free** (new Apify accounts get free monthly credit, enough for thousands of reviews).
 2. Type a hotel name with its city, e.g. `Atlantis The Palm Dubai`, or paste a hotel URL.
-3. Click **Start**. A typical run with 2 hotels on all sites takes under a minute.
+3. Click **Start**. The first line of the run says how many reviews it can reach and what that costs at most. A typical run with 2 hotels on all sites takes under a minute.
 4. Download the results as **Excel, CSV, JSON or HTML**, or read them with the API.
 
 ## Why use one hotel review aggregator instead of 7 scrapers?
@@ -37,7 +37,7 @@
 - **Original text and English translation** side by side where the site gives both (Google, Trip.com, Traveloka).
 - **Review language** on every row (detected when the site gives none), ready for **sentiment analysis** or an LLM.
 - **AI summary per hotel** (optional, with your own Anthropic API key): strengths, weaknesses, topics and suggested actions.
-- **Privacy switch:** turn reviewer names off with one checkbox.
+- **Privacy switch:** turn reviewer names off with one checkbox. Profile links and guest photos go with them, and names in hotel replies are replaced where they can be recognised.
 
 ![Type a hotel name, get every site](https://api.apify.com/v2/key-value-stores/prUGrBeq3dOwoOMth/records/shot2.png)
 
@@ -134,7 +134,7 @@ The digest is the record `DIGEST` in the run's key-value store. By API, both tab
 | `hotelReply`, `hotelReplyDate` | management response |
 | `subRatings` | `{ "cleanliness": 9.4, "location": 9.6 }` (per review; per hotel on summary rows) |
 | `nights`, `photos`, `tags` | `3`, guest photo URLs, `["Liked: Amenities"]` |
-| `textTranslated` | English translation when the site gives one |
+| `textTranslated` | English translation when the site gives one. On TripAdvisor a review in another language comes only as the site's machine translation: it is here, and `text` is empty |
 
 <details><summary>Full review row (JSON)</summary>
 
@@ -235,7 +235,13 @@ The Actor collects only publicly visible reviews. It never logs in and never get
 Reviewer names and countries can be personal data under GDPR and similar laws. You are responsible for having a lawful basis to process them. If you don't need names, turn off **Include reviewer names**.
 
 **How do I get the best match from a hotel name?**
-Add the city ("Marina Bay Sands Singapore"). If a site still returns an error row, paste that site's hotel URL instead.
+Add the city ("Marina Bay Sands Singapore"). If no site lists the name clearly enough, you get one free row that says so, with the closest names when there are any (`suggestions`). A suggested hotel is never read by itself: put its name in the list and run again.
+
+**What happens when I type something wrong?**
+A link without `https://`, extra quotes or `Booking.com: 263509` are understood. A link that is not a hotel page (a restaurant, a search page) gets a free row that says what to paste. A setting that would give a wrong or a dearer run (a field name we do not know such as `maxReviews`, a date such as "last week") stops the run at once, before anything is read or charged, and the run's status says how to fix it.
+
+**How many hotels can one run take?**
+Up to 50 is what we test. For longer lists start several runs.
 
 **How do I get only new reviews?**
 Set **Only new reviews** on, give the task its own **Memory name** (`stateKey`) and schedule it. The first run is the starting point: it returns the latest reviews up to your limit. Each later run returns what was published since. If a run is cut short by your limit or a site does not answer, the next run goes back and fetches what was missed. To start again, run once with **Reset remembered reviews**.
@@ -257,7 +263,10 @@ Paste the same hotel names or URLs. You get more sites per hotel, one schema and
 | `CHANNEL_BLOCKED_THIS_RUN` | A proxy channel blocked most hotels in this run, so the rest were skipped (free) |
 | `PROXY_BUDGET_REACHED` | `maxProxyMB` was used up (free) |
 | `NOT_FOUND_ON_CHANNEL` | The hotel name was not found on that site |
-| `HOTEL_NOT_FOUND` | A hotel name gave no match |
+| `HOTEL_NOT_FOUND` | No site lists the name clearly enough; `suggestions` holds the closest names |
+| `NOT_A_HOTEL_PAGE`, `BAD_URL`, `BAD_ID`, `BAD_INPUT` | The line is not a hotel link, id or name we can read; the message says what to put instead |
+| `INVALID_INPUT` | A setting is wrong, so the run stopped before reading anything |
+| `MATCH_FAILED` | The search for the name did not answer; run the hotel again |
 | `LOW_MATCH_CONFIDENCE` | The best match was not close enough to your name, so it was skipped; add the city or paste the hotel URL |
 | `NO_BOOKING_REVIEWS_ON_AGODA` | Booking.com URL matched a hotel on Agoda, but Agoda shows no Booking.com reviews for it |
 | `HOTEL_NOT_FOUND_OR_INACTIVE` | The channel says the property does not exist or is inactive |

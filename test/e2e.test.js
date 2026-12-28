@@ -14,7 +14,7 @@ function account() {
     let n = 0;
     const clear = () => { for (const d of ['datasets', 'key_value_stores/default']) rmSync(path.join(dir, d), { recursive: true, force: true }); };
     // again: true = the same run started again with its storage; otherwise a new run (named stores stay, like on Apify)
-    async function run(input, { fake = {}, again = false, env = {} } = {}) {
+    async function run(input, { fake = {}, again = false, env = {}, exit = 0 } = {}) {
         if (!again) { clear(); n++; }
         mkdirSync(path.join(dir, 'key_value_stores/default'), { recursive: true });
         writeFileSync(path.join(dir, 'key_value_stores/default/INPUT.json'), JSON.stringify({ useDatacenterProxy: false, ...input }));
@@ -22,7 +22,7 @@ function account() {
             env: { ...process.env, CRAWLEE_STORAGE_DIR: dir, APIFY_LOCAL_STORAGE_DIR: dir, CRAWLEE_PURGE_ON_START: '0', ACTOR_TEST_PAY_PER_EVENT: '1', ACTOR_RUN_ID: `run${n}`, FAKE: JSON.stringify(fake), ...env } });
         let out = ''; child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { out += d; });
         const code = await new Promise((ok) => { child.on('close', (c, sig) => ok(sig || c)); });
-        if (!fake.killAfterMs) { assert.equal(code, 0, out); assert.doesNotMatch(out, /Unexpected error|ReferenceError|TypeError/); }
+        if (!fake.killAfterMs) { assert.equal(code, exit, out); assert.doesNotMatch(out, /Unexpected error|ReferenceError|TypeError/); }
         const reviews = readDir(path.join(dir, 'datasets/default')); const info = readDir(path.join(dir, 'datasets/summaries'));
         const digest = path.join(dir, 'key_value_stores/default/DIGEST.json');
         return { code, out, reviews, info, ids: reviews.map((r) => r.reviewId), errors: info.filter((r) => r.rowType === 'error'), summaries: info.filter((r) => r.rowType === 'hotelSummary'),
@@ -116,4 +116,18 @@ it('onlyNew: the first run is the starting point, older reviews never come as ne
 it('filters: stops reading when the hotel has enough matches', async (run) => {
     const r = await run({ hotels: ['hostelworld:1'], maxReviewsPerHotel: 10, minRating: 8 }, { fake: { total: 5000 } });
     assert.equal(r.reviews.length, 10); assert.ok(r.summaries[0].scanned <= 50, `read ${r.summaries[0].scanned}`);
+});
+
+it('wrong settings: the run stops at once, says the fix, charges nothing', async (run) => {
+    const r = await run({ hotel: 'hostelworld:1', maxReviews: 5 }, { exit: 1 });
+    assert.equal(r.reviews.length, 0); assert.deepEqual(r.errors.map((x) => x.errorCode), ['INVALID_INPUT']);
+    assert.match(r.errors[0].message, /Use "hotels".*Use "maxReviewsPerHotel"/); assert.match(r.out, /nothing was charged/);
+});
+
+it('one wrong line does not stop the others, and the last message names it', async (run) => {
+    const r = await run({ hotels: ['Hostelworld: 1', 'https://www.tripadvisor.com/Restaurant_Review-g1-d2-Reviews-X.html', '302457'], maxReviewsPerHotel: 10, healthCheck: { sites: { hostelworld: 11 } } });
+    assert.equal(r.reviews.length, 10); assert.ok(r.reviews.every((x) => x.input === 'Hostelworld: 1'));
+    assert.deepEqual(r.errors.map((x) => x.errorCode).sort(), ['BAD_ID', 'NOT_A_HOTEL_PAGE']);
+    assert.match(r.out, /up to 10 reviews, at most \$0\.015/);
+    assert.match(r.out, /CHECK FAILED: hostelworld \(10 of 11 reviews\)\. 10 reviews from 1 of 3 hotels\..*restaurant page/);
 });

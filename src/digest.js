@@ -17,7 +17,7 @@ export function createDigest({ alertBelowRating = null, maxAlerts = 30 } = {}) {
         hotels.set(input, h);
         if (alertBelowRating != null && row.rating10 != null && row.rating10 < alertBelowRating && alerts.length < maxAlerts) {
             alerts.push({ input, hotelName: row.hotelName, source: row.source, rating10: row.rating10, reviewDate: row.reviewDate,
-                text: (row.text || row.negatives || row.title || '').slice(0, 300), reviewUrl: row.reviewUrl || row.hotelUrl || null });
+                text: (row.textTranslated && !row.text ? row.textTranslated : row.text || row.negatives || row.title || '').slice(0, 300), reviewUrl: row.reviewUrl || row.hotelUrl || null });
         }
     }
     function build() {
@@ -31,22 +31,26 @@ export function createDigest({ alertBelowRating = null, maxAlerts = 30 } = {}) {
     return { add, build, missed: missedSite, firstRun };
 }
 
+// Slack reads <...> and & as its own commands (<!channel> would call everyone): text from review sites must stay text.
+const sl = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const link = (u) => String(u).replace(/[|<>\s]/g, encodeURIComponent);
+
 export function digestText(d) {
     const lines = [`*Hotel reviews digest* (${d.totalNewReviews} new review${d.totalNewReviews === 1 ? '' : 's'})`];
     for (const h of d.hotels) {
         const per = Object.entries(h.sources).map(([s, v]) => `${s} ${v.newReviews}${v.firstRun ? ' latest, first check' : ''}${v.avgRating10 != null ? ` (${v.avgRating10}/10)` : ''}`).join(', ');
-        lines.push(`• *${h.hotelName || h.input}*: ${h.newReviews} new${h.avgRating10 != null ? `, avg ${h.avgRating10}/10` : ''} — ${per}`);
+        lines.push(`• *${sl(h.hotelName || h.input)}*: ${h.newReviews} new${h.avgRating10 != null ? `, avg ${h.avgRating10}/10` : ''} — ${per}`);
     }
     if (!d.hotels.length) lines.push('No new reviews.');
     if (d.alerts.length) {
         lines.push('', `:warning: *${d.alerts.length} review${d.alerts.length === 1 ? '' : 's'} below ${d.alertBelowRating}/10*`);
-        for (const a of d.alerts.slice(0, 15)) lines.push(`• ${a.hotelName || a.input} · ${a.source} · ${a.rating10}/10: “${a.text.replace(/\s+/g, ' ').slice(0, 180)}”${a.reviewUrl ? ` <${a.reviewUrl}|open>` : ''}`);
+        for (const a of d.alerts.slice(0, 15)) lines.push(`• ${sl(a.hotelName || a.input)} · ${a.source} · ${a.rating10}/10: “${sl(a.text.replace(/\s+/g, ' ').slice(0, 180))}”${a.reviewUrl ? ` <${link(a.reviewUrl)}|open>` : ''}`);
     }
     if (d.notRead?.length) {
         const sites = new Map();
         for (const x of d.notRead) sites.set(x.input, [...(sites.get(x.input) || []), x.source || 'all sites']);
         lines.push('', `Not fully read this time (${d.notRead.length}):`);
-        for (const [hotel, list] of [...sites].slice(0, 15)) lines.push(`• ${hotel}: ${list.join(', ')}`);
+        for (const [hotel, list] of [...sites].slice(0, 15)) lines.push(`• ${sl(hotel)}: ${list.join(', ')}`);
     }
     return lines.join('\n');
 }

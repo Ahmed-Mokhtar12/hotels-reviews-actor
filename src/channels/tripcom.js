@@ -32,6 +32,8 @@ export function chinaTimeToDate(s) {
     const utc = Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)) - CN_OFFSET_MS;
     return new Date(utc);
 }
+// Midnight in China means "only the day is known": keep that day.
+const dayOrTime = (s) => (/^\d{4}-\d{2}-\d{2}(?:[T ]00:00(?::00)?)?$/.test(String(s || '')) ? String(s).slice(0, 10) : chinaTimeToDate(s));
 const dateOnly = (s) => (s ? (/^(\d{4}-\d{2}-\d{2})/.exec(String(s)) || [])[1] || null : null);
 
 const titleFromSlug = (slug) => (slug ? decodeURIComponent(slug).split(/[-_]+/).filter(Boolean)
@@ -87,11 +89,11 @@ export function mapComment(c, target, opts = {}) {
         reviewId: c.id, reviewUrl: null,
         rating: c.rating ?? c.ratingInfo?.ratingAll, ratingScale: c.ratingMax || c.ratingInfo?.ratingMax || 5,
         title: null, text, textTranslated: tr, language: lang,
-        reviewDate: chinaTimeToDate(c.createDate), stayDate: dateOnly(c.checkInDate),
+        reviewDate: dayOrTime(c.createDate), stayDate: dateOnly(c.checkInDate),
         travelerType: tt, roomType: c.roomTypeName,
         reviewerName: cleanName(c.userInfo?.nickName), reviewerCountry: null,
         hotelReply: fb ? (fb.content || fb.translateContent) : null,
-        hotelReplyDate: fb?.createDate ? chinaTimeToDate(fb.createDate) : null,
+        hotelReplyDate: dayOrTime(fb?.createDate),
         subRatings: null, helpfulVotes: c.usefulCount,
     }, { includeReviewerNames: opts.includeReviewerNames !== false });
 }

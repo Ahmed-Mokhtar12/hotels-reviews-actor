@@ -7,10 +7,10 @@
       "title": "Hotels",
       "type": "array",
       "editor": "stringList",
-      "description": "One hotel per line. Easiest: type the hotel name with its city, e.g. \"Atlantis The Palm Dubai\", and it is matched on Google, TripAdvisor, Expedia/Hotels.com, Trip.com, Agoda, Booking.com (via Agoda), HolidayCheck, Ostrovok and Hostelworld. Or paste a hotel URL from any supported site (Google Maps/Travel, Booking.com, Expedia, Hotels.com, TripAdvisor, Agoda, Trip.com, Airbnb, Vrbo, HolidayCheck, Hostelworld, Rakuten Travel, Jalan, Traveloka, Naver, Yanolja, Ostrovok), or a channel:id value such as booking:263509, tripadvisor:302457, agoda:239394, airbnb:20669368, jalan:325862, traveloka:2000000113168. Airbnb, Vrbo, Naver, Yanolja, Rakuten, Jalan and Traveloka need a URL or id. Use booking:<hotel id> for all Booking.com reviews (a Booking.com page URL or name reads the Booking.com reviews published on Agoda).",
+      "description": "One hotel per line. Easiest: the hotel name with its city, e.g. \"Atlantis The Palm Dubai\". The hotel is then looked up on Google, TripAdvisor, Booking.com, Expedia/Hotels.com, Trip.com, Agoda, HolidayCheck, Ostrovok and Hostelworld (in Japan also Rakuten Travel, Jalan and Traveloka). Or paste the link of a hotel page on any supported site, or a channel:id value such as booking:263509, tripadvisor:302457, agoda:239394, airbnb:20669368, jalan:325862. A link or id reads that one site. Airbnb, Vrbo, Naver, Yanolja, Traveloka, HRS, TopHotels and Votpusk need a link or id. Up to 50 hotels per run is what we test; for longer lists start several runs.",
       "prefill": [
         "Atlantis The Palm Dubai",
-        "agoda:40316044"
+        "booking:263509"
       ]
     },
     "searchLocation": {
@@ -43,7 +43,7 @@
       "title": "Auto-match names on all channels",
       "type": "boolean",
       "default": true,
-      "description": "When a line is a hotel name, find the same hotel on every selected channel (Google Travel is used as the hub; strict name check, confidence 0.7+). Each match is shown in the hotelSummary rows (matchedHotelName, matchConfidence, matchVia). Off = names are matched on Agoda only (old behaviour)."
+      "description": "When a line is a hotel name, find the same hotel on every selected channel (Google Travel is used as the hub; strict name check, confidence 0.7+). Each match is shown in the summaries table (matchedHotelName, matchConfidence, matchVia). Off = names are matched on Agoda only (old behaviour)."
     },
     "channels": {
       "title": "Channels",
@@ -118,9 +118,9 @@
       ]
     },
     "maxReviewsPerHotel": {
-      "title": "Max reviews per hotel",
+      "title": "Max reviews per hotel, per site",
       "type": "integer",
-      "description": "Upper limit of reviews per hotel and channel, e.g. 100. Agoda inputs share it between Agoda and Booking.com reviews.",
+      "description": "Counts for each hotel on each site: 100 means up to 100 from Google, 100 from Booking.com and so on. A hotel name is found on about 7 sites. The run says at the start how many reviews and dollars it can reach at most. For a fixed budget use \"Max reviews in total\".",
       "minimum": 1,
       "default": 100,
       "prefill": 10
@@ -129,7 +129,7 @@
       "title": "Only reviews since",
       "type": "string",
       "editor": "datepicker",
-      "description": "Skip reviews older than this date, e.g. 2026-01-01."
+      "description": "Skip reviews older than this date (year-month-day), e.g. 2026-01-01."
     },
     "untilDate": {
       "title": "Only reviews until",
@@ -146,7 +146,7 @@
     "includeReviewerNames": {
       "title": "Include reviewer names",
       "type": "boolean",
-      "description": "Reviewer display names are personal data. Turn off to leave them empty. You are responsible for lawful use.",
+      "description": "Reviewer names are personal data. Turn off to leave them empty; links to the reviewer's profile and guest photos are left out too, and names in the hotel's reply are replaced where they can be recognised. You are responsible for lawful use.",
       "default": true
     },
     "tophotelsFullText": {
@@ -175,7 +175,7 @@
       "title": "Languages",
       "type": "array",
       "editor": "stringList",
-      "description": "Only keep reviews in these languages (2-letter codes, e.g. en, de, ar). Reviews with no language tag on the channel are kept."
+      "description": "Only keep reviews in these languages: names or 2-letter codes, e.g. English, de, ar. Reviews with no language tag on the site are kept."
     },
     "keywords": {
       "title": "Keywords",
@@ -321,7 +321,7 @@
     "maxProxyMB": {
       "title": "Proxy traffic limit per run (MB)",
       "type": "integer",
-      "description": "Safety limit for proxy traffic used by Booking.com direct, HolidayCheck and TripAdvisor in one run. About 1 MB covers 1,000+ reviews.",
+      "description": "Safety limit for proxy traffic in one run (Booking.com, Google, TripAdvisor, Expedia, HolidayCheck, Traveloka). About 1 MB covers 1,000+ reviews.",
       "minimum": 10,
       "default": 300
     }

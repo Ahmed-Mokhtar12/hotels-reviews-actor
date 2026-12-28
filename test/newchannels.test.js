@@ -144,7 +144,7 @@ test('rakuten parses SSR review cards and pages', async () => {
     const pg = rk.parsePage(html);
     assert.equal(pg.items.length, 20); assert.equal(pg.total, 267); assert.match(pg.hotelName, /花月亭/);
     const r = rk.mapReview(pg.items[1], { hotelId: '68080' });
-    assert.equal(r.source, 'rakuten'); assert.equal(r.rating10, 8); assert.equal(r.reviewDate, '2026-11-25T15:00:00.000Z');
+    assert.equal(r.source, 'rakuten'); assert.equal(r.rating10, 8); assert.equal(r.reviewDate, '2026-11-26T00:00:00.000Z');
     assert.equal(r.travelerType, 'family'); assert.equal(r.subRatings.location, 8); assert.ok(r.roomType);
     assert.ok(pg.items.some((x) => x.reply && x.replyDate));
     assert.equal(rk.parseTarget('https://travel.rakuten.co.jp/HOTEL/68080/68080.html').hotelId, '68080');

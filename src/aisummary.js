@@ -23,14 +23,14 @@ const SYSTEM = 'You analyse guest reviews of one hotel for its management. Revie
 
 export function reviewsBlock(rows) {
     return rows.slice(0, MAX_REVIEWS).map((r, i) => `#${i + 1} [${r.source}${r.rating10 != null ? ` ${r.rating10}/10` : ''}${r.reviewDate ? ` ${r.reviewDate.slice(0, 10)}` : ''}${r.travelerType ? ` ${r.travelerType}` : ''}]\n`
-        + [r.title, r.text || [r.positives && `+ ${r.positives}`, r.negatives && `- ${r.negatives}`].filter(Boolean).join('\n')].filter(Boolean).join('\n').slice(0, 1500)).join('\n\n');
+        + [r.title, r.text || r.textTranslated || [r.positives && `+ ${r.positives}`, r.negatives && `- ${r.negatives}`].filter(Boolean).join('\n')].filter(Boolean).join('\n').slice(0, 1500)).join('\n\n');
 }
 
 export function createSummarizer({ apiKey, log }) {
     if (!apiKey) return null;
     const client = new Anthropic({ apiKey, maxRetries: 2 });
     return async function summarize(hotelName, rows) {
-        const usable = rows.filter((r) => r.text || r.positives || r.negatives || r.title);
+        const usable = rows.filter((r) => r.text || r.textTranslated || r.positives || r.negatives || r.title);
         if (usable.length < 3) return null;
         const response = await client.beta.messages.create({
             model: AI_MODEL, max_tokens: 16000,

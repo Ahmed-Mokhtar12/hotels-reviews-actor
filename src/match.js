@@ -462,6 +462,7 @@ export async function autoMatch(query, opts) {
     const seen = {};
     const first = await matchOnce(query, { ...opts, seen });
     if (first.canonicalName) return first;
+    first.offered = [first.candidate, ...Object.values(seen).flat()].filter(Boolean); // what the sites offered, for "did you mean"
     // Google did not open the hotel for the typed name, but a site did find it: ask Google with that site's name and street.
     // Google's hotel counts only when it stands where the site says (300 m).
     const at = provenHits(query, seen);
@@ -487,7 +488,7 @@ export async function autoMatch(query, opts) {
     const more = second.targets.filter((t) => !have.has(t.channel)).map((t) => ({ ...t, input: query, matchConfidence: Math.min(t.matchConfidence, 0.75), matchVia: `${t.matchVia}_listed_as` }));
     const got = new Map(more.map((t) => [t.channel, t]));
     const report = first.report.map((x) => (got.has(x.channel) ? { channel: x.channel, status: 'matched', hotelId: got.get(x.channel).hotelId, name: got.get(x.channel).matchedHotelName, score: got.get(x.channel).matchConfidence, via: got.get(x.channel).matchVia } : x));
-    return { targets: [...first.targets, ...more], report, canonicalName: more.length ? second.canonicalName : null };
+    return { targets: [...first.targets, ...more], report, canonicalName: more.length ? second.canonicalName : null, offered: first.offered };
 }
 
 // Sure hits with coordinates (Booking.com, Expedia), one per name.
@@ -630,5 +631,5 @@ async function matchOnce(query, { channels, http, getResi, log, seen = {}, given
     })());
     for (const ch of NO_NAME_SEARCH) if (want(ch)) miss(ch, 'no_name_search', `${ch} has no name search here; add its hotel URL or ${ch}:<id> to include it`);
     await Promise.all([...learned, ...jobs]);
-    return { targets, report, canonicalName: canon };
+    return { targets, report, canonicalName: canon, candidate: hub?.candidate || null, hubError: hub?.error || null };
 }

@@ -111,6 +111,7 @@ export const body = (hotelId, skip, limit = PER_PAGE) => ({
     variables: { input: { hotelId: Number(hotelId), ufi: 0, hotelCountryCode: '', sorter: 'NEWEST_FIRST', filters: { text: '' }, skip, limit, upsortReviewUrl: '', searchFeatures: { destId: 0, destType: 'CITY' } } },
 });
 
+const LANG = { xu: 'en', xb: 'pt', xt: 'zh', xa: 'es' }; // Booking's own codes: US English, Brazilian Portuguese, Traditional Chinese, Argentinian Spanish
 const TRAVELER = { SOLO_TRAVELLERS: 'solo', COUPLES: 'couple', FAMILIES: 'family', GROUP_OF_FRIENDS: 'group', BUSINESS_TRAVELLERS: 'business', GROUPS: 'group' };
 
 const photoUrls = (ps) => {
@@ -125,7 +126,7 @@ export function mapReview(c, t, opts = {}) {
         rating: c.reviewScore, ratingScale: 10,
         title: td.title, text: [td.positiveText, td.negativeText].filter(Boolean).join('\n') || null,
         positives: td.positiveText, negatives: td.negativeText,
-        language: td.lang && td.lang !== 'xu' ? td.lang : null,
+        language: LANG[td.lang] || td.lang || null,
         reviewDate: c.reviewedDate ? new Date(c.reviewedDate * 1000).toISOString() : null,
         travelerType: TRAVELER[b.customerType] || (b.customerType ? String(b.customerType).toLowerCase() : null),
         roomType: b.roomType?.name, reviewerName: g.username, reviewerCountry: g.countryName,

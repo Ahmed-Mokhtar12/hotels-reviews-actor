@@ -7,14 +7,46 @@ export function toTen(value, scaleMax) {
     if (v === null || !m) return null;
     return Math.round((v / m) * 10 * 100) / 100;
 }
+// A site that gives only a day gives it as midnight of its own time zone: the day must stay the same day.
+const DAY = /^(\d{4}-\d{2}-\d{2})(?:[T ]00:00(?::00(?:\.0+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 const iso = (d) => {
     if (!d) return null;
+    const day = typeof d === 'string' && DAY.exec(d.trim());
+    if (day) { const x = new Date(`${day[1]}T00:00:00.000Z`); return Number.isNaN(x.getTime()) ? null : x.toISOString(); }
     const t = new Date(typeof d === 'string' && /^\d{4}-\d{2}-\d{2} \d/.test(d) ? d.replace(' ', 'T') + 'Z' : d);
     return Number.isNaN(t.getTime()) ? null : t.toISOString();
 };
 const bool = (b) => (b === true || b === false ? b : null);
 const month = (m) => (typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m) ? m : null);
-const str = (s) => (s === null || s === undefined ? null : (String(s).trim() || null));
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', hellip: '…', ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', laquo: '«', raquo: '»', euro: '€', deg: '°', eacute: 'é', egrave: 'è', agrave: 'à', ccedil: 'ç', auml: 'ä', ouml: 'ö', uuml: 'ü', szlig: 'ß' };
+const entity = (all, x) => {
+    if (x[0] !== '#') return ENT[x.toLowerCase()] ?? all;
+    const n = /^#x/i.test(x) ? parseInt(x.slice(2), 16) : parseInt(x.slice(1), 10);
+    return n >= 32 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : '';
+};
+/** Plain text: no HTML codes or tags, no control characters. "2 < 3" and "<3" stay. */
+export function str(s) {
+    if (s === null || s === undefined) return null;
+    let t = String(s);
+    if (/[&<]/.test(t)) {
+        t = t.replace(/&amp;(?=#?\w{2,8};)/gi, '&').replace(/<br\s*\/?>|<\/p>|<\/li>/gi, '\n').replace(/<\/?(?:p|b|i|u|em|strong|span|div|a|ul|ol|li|font|small|h[1-6])(?:\s[^<>]*)?\/?>/gi, '').replace(/&(#x?[0-9a-f]{1,6}|[a-z]{2,8});/gi, entity);
+    }
+    // eslint-disable-next-line no-control-regex
+    return t.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim() || null;
+}
+
+// Names off: the reviewer must not be readable elsewhere in the row either. Best effort for the greeting in the hotel's reply.
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const GREETING = /^(\s*(?:dear|hello|hi|hey|good (?:morning|afternoon|evening|day)|greetings|sehr geehrte[rs]?|liebe[rs]?|hallo|guten tag|estimad[oa]s?|querid[oa]s?|hola|cher|chère|bonjour|gentile|car[oa]|prezad[oa]s?|olá|beste|уважаем\S+|дорог\S+|здравствуйте)[ ,]+)((?:(?:mr|mrs|ms|miss|dr|prof|herr|frau)\.?\s+)*[^,!:.\n]{1,60})(?=[,!:.\n]|$)/iu;
+export function withoutName(reply, name) {
+    let t = str(reply);
+    if (!t) return null;
+    t = t.replace(GREETING, (all, hi, who) => (/^(guest|valued|customer|sir|madam|traveller|traveler|gast|gäste|huésped|client)/i.test(who.trim()) ? all : `${hi}guest`));
+    const n = str(name);
+    for (const w of n ? [n, ...n.split(/\s+/)] : []) if (w.length >= 3) t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}])${esc(w)}(?![\\p{L}\\p{N}])`, 'gu'), 'guest');
+    return t;
+}
+const isProfile = (u) => /\/maps\/contrib\/|\/(?:profile|members?|users?)\//i.test(String(u || ''));
 
 export function makeReview(f, { includeReviewerNames = true } = {}) {
     return {
@@ -25,7 +57,7 @@ export function makeReview(f, { includeReviewerNames = true } = {}) {
         hotelName: str(f.hotelName),
         hotelUrl: str(f.hotelUrl),
         reviewId: String(f.reviewId),
-        reviewUrl: str(f.reviewUrl),
+        reviewUrl: includeReviewerNames || !isProfile(f.reviewUrl) ? str(f.reviewUrl) : null, // Google's link opens the reviewer's profile
         rating: num(f.rating),
         ratingScale: num(f.ratingScale),
         rating10: toTen(f.rating, f.ratingScale),
@@ -41,13 +73,13 @@ export function makeReview(f, { includeReviewerNames = true } = {}) {
         travelerType: str(f.travelerType),
         roomType: str(f.roomType),
         reviewerName: includeReviewerNames ? str(f.reviewerName) : null,
-        reviewerCountry: str(f.reviewerCountry),
-        hotelReply: str(f.hotelReply),
+        reviewerCountry: /^\d+$/.test(String(f.reviewerCountry ?? '').trim()) ? null : str(f.reviewerCountry), // TripAdvisor sometimes gives a place number
+        hotelReply: includeReviewerNames ? str(f.hotelReply) : withoutName(f.hotelReply, f.reviewerName),
         hotelReplyDate: iso(f.hotelReplyDate),
         subRatings: f.subRatings || null,    // { cleanliness: 9.2, ... } on /10 where possible
         helpfulVotes: num(f.helpfulVotes),
         tags: Array.isArray(f.tags) && f.tags.length ? f.tags : null,
-        photos: Array.isArray(f.photos) && f.photos.length ? f.photos : null,
+        photos: includeReviewerNames && Array.isArray(f.photos) && f.photos.length ? f.photos : null, // guest photos can show the guest
         // v1.2 optional fields (null when the site does not give them)
         recommend: bool(f.recommend),        // reviewer recommends the hotel (HRS, TopHotels)
         stayVerified: bool(f.stayVerified),  // site says the stay was confirmed (TopHotels)

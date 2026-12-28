@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.18 – unreleased
+- **Mistakes are caught before they cost.** Links without `https://`, quotes and `Booking.com: 263509` are understood. Restaurant, search and share links get a free row that says what to paste (a TripAdvisor restaurant link used to return paid reviews). Unknown field names (`maxReviews`, `hotel`), unreadable dates and impossible ranges stop the run at once with the fix. `languages` takes names ("English") as well as codes.
+- **One clear answer for a hotel that is not found**, with the closest names (`suggestions`), instead of up to 20 notes. A suggestion is never read by itself.
+- **The run says what it does.** At the start: the most reviews and dollars it can reach. Then the progress, and at the end what came out and what needs fixing.
+- **Right days.** Dates that a site gives without a time (stay dates on Agoda and Jalan, reply dates on Trip.com and others) came one day early.
+- **TripAdvisor machine translations** are in `textTranslated`, no longer in `text` as if the guest had written them. Text filters, digest and AI summary read both.
+- **Names off means off:** no link to the reviewer's Google profile, no guest photos, no name in the hotel's reply where it can be recognised.
+- No HTML codes, tags or control characters in texts; no place numbers in `reviewerCountry`; Booking.com's own language codes are normal ones now (`xb` is `pt`).
+- Text from reviews can no longer trigger mentions or links in Slack.
+- A daily check of all 19 sites that says by itself what is broken.
+
 ## 0.17 – 2026-12-28
 - **Reviews in a table of their own.** The default dataset holds review rows only. Summary, AI summary and error rows moved to a second dataset (`summaries`), linked in the run's Output. If you read `hotelSummary` or `error` rows from the default dataset, read them there now. Review rows carry `input`, the line of your list they came from.
 - **Never charged twice.** A run that Apify moves to another server goes on where it was: finished sites are not read again and saved reviews are not saved or charged again. A hotel given twice (name and link) is read and charged once (`SAME_HOTEL_ALREADY_READ`). Parallel hotels can no longer pass the customer's limit together.

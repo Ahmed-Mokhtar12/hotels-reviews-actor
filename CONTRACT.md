@@ -18,3 +18,5 @@ export async function* fetchReviews(target, opts, ctx) {}
 ```
 Agoda module yields rows for provider 332 (source 'agoda') and 3038 (source 'booking', via 'agoda').
 Tests: `node --test test/` using fixtures in test/fixtures (real Phase 0 responses). No network in unit tests.
+
+v1.4 (0.18): a value the site gives as a day only is passed as that day (`2026-01-25`, or midnight with the site's own offset) and stays that day in the row; only real times are converted to UTC. `text` holds the guest's own words: a machine translation goes to `textTranslated` with `text: null`. `makeReview` cleans HTML codes and control characters, and with names off also drops reviewer profile links, guest photos and names in the hotel's reply. Checks of what the customer typed belong in `src/inputcheck.js` (no network, nothing charged). Error rows of a whole line (no `source`) become the run's last status message; `HOTEL_NOT_FOUND` may carry `suggestions`.
