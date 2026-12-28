@@ -193,6 +193,7 @@ export function rankHits(names, hits, { geo = null, place = [], area = null, typ
     if (said?.state && !said.rest) hits = hits.map((h) => { const place = hitPlace(h); return place.city && !tokens(place.city).some((t) => tokens(stateName(said.state)).includes(t)) ? { ...h, place, city: place.city } : h; });
     const inState = said?.rest ? tokens(said.words || stateName(said.state)) : [];
     if (inState.length) hits = hits.map((h) => ({ ...h, place: hitPlace(h), city: tokens(said.rest).some((t) => inState.includes(t)) ? h.city : String(h.city || '').split(/[\s,()]+/).filter((w) => !tokens(w).some((t) => inState.includes(t))).join(' ') }));
+    const townWords = said?.state && US_CHAIN.test(names[0]) ? tokens(names[0]).filter((t) => !/^(usa|us|canada|\d+)$/.test(t) && !tokens(stateName(said.state)).includes(t) && t !== said.state.slice(3).toLowerCase() && !CHAIN.includes(t) && !GENERIC.has(t) && !BRAND.has(t) && !FRONT.has(t) && !CHAIN_WORDS.has(t) && !SUBBRAND.has(t)) : [];
     const heads = hits.map((h) => { const hd = headName(h.name); return hd && hd !== h.name && tokens(hd).length >= 2 ? Math.max(...names.map((n) => matchScore(n, hd, h.city, opt))) : 0; });
     const scored = hits.map((h, i) => {
         let score = Math.max(...names.map((n) => matchScore(n, h.name, h.city, opt)));
@@ -227,6 +228,8 @@ export function rankHits(names, hits, { geo = null, place = [], area = null, typ
         const own = tokens(h.name).filter((t) => !GENERIC.has(t) && !PLACES.has(t));
         if (distanceKm == null && /\bhotel\b/i.test(names[0]) && !/hotel/i.test(h.name) && !tokens(h.name).some((t) => PLACES.has(t)) && own.length && own.every((t) => SHARED_NAMES.has(t))
             && hits.some((o) => o !== h && o.id !== h.id && /hotel/i.test(o.name) && tokens(o.city).join() === tokens(h.city).join() && own.every((t) => tokens(o.name).includes(t)))) score = Math.min(score, 0.65);
+        // A chain, a town and its state: every typed word that is not the brand must be found at the hotel. "Days Inn Marion, Ohio" is not the one in Batavia, Ohio.
+        if (townWords.length) { const there = tokens(`${h.name} ${h.town || h.city || ''} ${h.address || ''}`); if (townWords.some((t) => !there.some((x) => x === t || (t.length > 4 && x.slice(0, 5) === t.slice(0, 5))))) score = Math.min(score, 0.65); }
         if (againstTyped(said, where, h.name) || (at && distanceKm == null && compare(where, at, km, tokens).proof === 'other')) score = Math.min(score, 0.5);
         else if (score < 0.9 && !strange(names, h.name)) {
             const w = tokens(h.name); const typedW = tokens(names[0]); const hotelWord = (s) => /\b(?:hotel|inn|resort)\b/i.test(s);

@@ -133,6 +133,10 @@ test('the typed state is not the typed town', () => {
     const typed = typedPlace('Hampton Inn Albany, New York');
     const [h] = rankHits(['Hampton Inn Albany, New York'], [{ id: '1', name: 'Hampton Inn Clifton Park', city: 'Clifton Park (New York)', cc: 'us' }], { area: [], typed });
     assert.ok(h.score < 0.7, String(h.score));
+    const one = (line, hit) => rankHits([line], [{ id: '1', country: 'US', ...hit }], { area: [], typed: typedPlace(line) })[0].score;
+    assert.ok(one('Days Inn Marion, Ohio, USA', { name: 'Days Inn by Wyndham Batavia Ohio', city: 'Batavia Ohio USA', town: 'Batavia', state: 'OH' }) < 0.7);
+    assert.ok(one('Holiday Inn Express Auburn, New York, USA', { name: 'Holiday Inn Express New York - Manhattan West Side by IHG', city: 'New York', state: 'NY' }) < 0.7);
+    assert.ok(one('Days Inn Marion, Ohio, USA', { name: 'Days Inn by Wyndham Marion', city: 'Marion', state: 'OH' }) >= 0.9);
     assert.ok(matchScore('Hotel Park, Naples', 'Park Hotel', 'Nauplia (Napoli di Romania)', { strict: true }) < 0.7);
     // Only a brand and a town: the "Whitney Peak Hotel, Tapestry Collection by Hilton" is not the Hilton Reno.
     assert.deepEqual(inTypedPlace('Hilton Reno, Nevada', { booking: [{ id: '2', name: 'Whitney Peak Hotel Reno, Tapestry Collection by Hilton', city: 'Reno', state: 'NV', country: 'US' }] }), []);
