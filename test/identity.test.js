@@ -141,3 +141,11 @@ test('the typed state is not the typed town', () => {
     // Only a brand and a town: the "Whitney Peak Hotel, Tapestry Collection by Hilton" is not the Hilton Reno.
     assert.deepEqual(inTypedPlace('Hilton Reno, Nevada', { booking: [{ id: '2', name: 'Whitney Peak Hotel Reno, Tapestry Collection by Hilton', city: 'Reno', state: 'NV', country: 'US' }] }), []);
 });
+
+test('the branch in the next town', () => {
+    const typed = 'Residence Inn Monroe LA'; const la = { state: 'US-LA', country: 'US' };
+    const t = (channel, name, city, more = {}) => ({ channel, matchedHotelName: name, matchConfidence: 1, place: { city, ...la, ...more } });
+    const r = oneHotel(typed, { km, words: tokens, brand: true, hub: { name: 'Residence Inn by Marriott Monroe', score: 1, place: readAddress('4960 Millhaven Rd, Monroe, LA 71203') },
+        targets: [t('booking', 'Residence Inn by Marriott Monroe', 'Monroe'), t('expedia', 'Residence Inn by Marriott Monroe', 'Monroe'), t('holidaycheck', 'Residence Inn by Marriott West Monroe', 'West Monroe')] });
+    assert.deepEqual(r.drop.map((x) => x.channel), ['holidaycheck']);
+});

@@ -545,7 +545,7 @@ export function settle(query, m, seen = {}) {
     const said = typedPlace(query); const hub = m.hub?.ok ? { name: m.hub.name, score: m.hub.score, place: { ...readAddress(m.hub.page?.detail ? m.hub.page.address : ''), ...(m.hub.geo || {}) } } : null;
     const area = hub ? areaOf(hub.place.address) : null;
     const known = () => { const c = tokens(query).filter((t) => PLACES.has(t)).pop(); return !!c && (!area || area.includes(c)); };
-    const r = oneHotel(query, { targets: m.targets, hub, twins: m.renamed ? [] : twinsOf(query, seen, said), known, km, words: tokens, chain: US_CHAIN.test(query) && !m.targets.some((t) => t.place && tokens(query).some((w) => !tokens(t.place.city).includes(w) && !tokens(stateName(t.place.state)).includes(w) && !FRONT.has(w) && !CHAIN.includes(w) && !GENERIC.has(w) && !BRAND.has(w) && !CHAIN_WORDS.has(w))) });
+    const r = oneHotel(query, { targets: m.targets, hub, twins: m.renamed ? [] : twinsOf(query, seen, said), known, km, words: tokens, brand: US_CHAIN.test(query), chain: US_CHAIN.test(query) && !m.targets.some((t) => t.place && tokens(query).some((w) => !tokens(t.place.city).includes(w) && !tokens(stateName(t.place.state)).includes(w) && !FRONT.has(w) && !CHAIN.includes(w) && !GENERIC.has(w) && !BRAND.has(w) && !CHAIN_WORDS.has(w))) });
     if (r.ask) r.ask = distinct(r.ask);
     const gone = new Map((r.ask ? m.targets : r.drop).map((t) => [t.channel, t])); const target = new Map(r.keep.map((t) => [t.channel, t]));
     const report = m.report.map((x) => { const t = gone.get(x.channel); return t && x.status === 'matched' ? { channel: x.channel, status: 'low_confidence', name: t.matchedHotelName, score: t.matchConfidence,

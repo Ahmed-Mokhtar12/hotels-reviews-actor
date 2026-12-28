@@ -100,6 +100,7 @@ export function againstTyped(tp, p, name = '') {
 const FAR = 3; // km: the same limit as in match.js
 const street = (a) => { const t = plain(String(a || '').split(/,|\s[-–]\s/).slice(0, 2).join(' ')).split(' '); return { no: t.filter((x) => /^\d+[a-z]?$/.test(x)), words: t.filter((x) => x.length > 3 && !/^\d/.test(x) && !/^(street|road|avenue|strasse|calle|boulevard|drive|north|south|east|west|hotel|highway|ulitsa)$/.test(x)) }; };
 const sameStreet = (a, b) => { const x = street(a); const y = street(b); return x.no.some((n) => y.no.includes(n)) && x.words.some((w) => y.words.includes(w)); };
+const BRAND_WORDS = /^(hotels?|resort|marriott|hilton|wyndham|radisson|carlson|choice|suites|conference|center|area|near|downtown|collection|autograph|curio|tapestry|vignette)$/;
 const cityWords = (s) => plain(s).split(' ');
 /** What two places say about each other: 'other' = two hotels; else the strongest proof that they are one. */
 export function compare(a, b, km, words = cityWords) { // words: match.js gives its own, which know that Athen is Athens
@@ -127,7 +128,7 @@ export function lineFor(name, p) {
  * hub: { place, score } of Google's hotel, or null. twins: other hits of the same name [{ name, place }] the sites offered.
  * -> { keep, drop: [target], ask: [line] | null }
  */
-export function oneHotel(typed, { targets, hub = null, twins = [], known = () => false, km, words = cityWords, chain = false }) {
+export function oneHotel(typed, { targets, hub = null, twins = [], known = () => false, km, words = cityWords, chain = false, brand = chain }) {
     const tp = typedPlace(typed);
     const drop = []; let left = [];
     const hubAgainst = hub && againstTyped(tp, hub.place, hub.name);
@@ -169,6 +170,12 @@ export function oneHotel(typed, { targets, hub = null, twins = [], known = () =>
         if (t.linked) { keep.push({ ...t, place: anchor, proof: 'google', distanceKm: null }); continue; }
         const c = compare(t.place, anchor, km, words);
         if (c.proof === 'other') { drop.push(t); continue; }
+        // A chain's branch in the next town, listed without coordinates: "Residence Inn Rocklin Roseville" beside "Residence Inn Roseville".
+        // It has a word that no other site, no address and no typed word knows.
+        if (brand && !t.place?.lat && ['city', 'name_only'].includes(c.proof) && left.length > 2) {
+            const have = new Set([typed, hub?.name, anchor.address, ...left.filter((x) => x !== t).map((x) => `${x.matchedHotelName} ${x.place?.address || ''}`)].flatMap((x) => words(x || '')));
+            if (words(t.matchedHotelName).some((w) => w.length > 3 && !have.has(w) && !BRAND_WORDS.test(w))) { drop.push(t); continue; }
+        }
         // Another town, and a word nobody else has: "Comfort Inn Lancaster - Rockvale Outlets" beside "Comfort Inn Lancaster County".
         if (c.proof === 'name_only' && t.place?.city && anchor?.city && hub) { const have = new Set([typed, hub.name, anchor.address].flatMap((x) => [...plain(x).split(' '), ...words(x || '')])); if (words(t.matchedHotelName).some((w) => w.length > 3 && !have.has(w) && !/^(hotel|hotels|resort|marriott|hilton|wyndham|radisson)$/.test(w))) { drop.push(t); continue; } }
         // In the USA every chain has a dozen towns of the same name: a state that no one can compare is no proof.
