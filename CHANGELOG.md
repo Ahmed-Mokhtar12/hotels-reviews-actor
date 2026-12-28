@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.17 – 2026-12-28
+- **Reviews in a table of their own.** The default dataset holds review rows only. Summary, AI summary and error rows moved to a second dataset (`summaries`), linked in the run's Output. If you read `hotelSummary` or `error` rows from the default dataset, read them there now. Review rows carry `input`, the line of your list they came from.
+- **Never charged twice.** A run that Apify moves to another server goes on where it was: finished sites are not read again and saved reviews are not saved or charged again. A hotel given twice (name and link) is read and charged once (`SAME_HOTEL_ALREADY_READ`). Parallel hotels can no longer pass the customer's limit together.
+- **Only new reviews: nothing lost.** With more new reviews than the limit, or a page that failed, the rest was skipped for good; now the next run fetches it. Sites that do not list strictly newest first (TripAdvisor, Rakuten, Trip.com) are read until a full page holds nothing new. The first run is the starting point.
+- **Limits are shown.** A hotel cut by the run's limit is `partial` (`run_limit_reached`); hotels and sites not reached get a free `NOT_READ_LIMIT_REACHED` row. The digest names the sites that were not fully read.
+- With filters, reading stops as soon as enough reviews match. When Agoda has few Booking.com reviews, its own fill the limit.
+- Google short links and English Jalan links in one `onlyNew` task no longer share one memory.
+- Built from the lock file on Node 22; tests run the whole Actor against a fake site.
+
 ## 0.16 – 2026-12-28
 - **More hotels found by name.** Google's list of hotels is now opened hotel by hotel and checked against the typed address words; a hotel listed under a longer name of the same owner ("Scandic Victoria" for "Victoria Hotel Oslo") is found when at least three sites agree (shown with lower `matchConfidence` and `..._listed_as` in `matchVia`). City names are tried in English and in the local language.
 - Name tails are understood: stars ("SPA***S"), owners ("by LOTTE HOTELS"), "Hotel & Apartments", "All Inclusive".

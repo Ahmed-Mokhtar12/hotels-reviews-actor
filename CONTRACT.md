@@ -11,7 +11,8 @@ export async function* fetchReviews(target, opts, ctx) {}
 //   yields normalized rows built with makeReview() from src/schema.js, NEWEST FIRST when possible
 //   opts: { maxReviews, sinceDate (Date|null), includeReviewerNames, language, knownIds:Set, stopAtDate:Date|null }
 //   ctx:  { http, log }  (http = createHttp() from src/http.js)
-//   must stop when maxReviews reached, or review date < sinceDate/stopAtDate, or knownIds hit (onlyNew).
+//   must stop when maxReviews reached. Old or known reviews (sinceDate/stopAtDate/knownIds): skip them, and stop only after a
+//   full page of them, with stopRule() from _paging.js (v1.3). opts.resume = an earlier run was cut short: known ids do not stop.
 //   may set ctx.partial = true and ctx.partialReason when pages are missing.
 //   ctx.hotelMeta = { hotelName, totalReviews, avgRating10, url } when known.
 ```

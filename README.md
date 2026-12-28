@@ -1,6 +1,6 @@
 # Hotel Reviews Aggregator: 19 review sites in one dataset
 
-**Hotel reviews aggregator: scrape hotel reviews from 19 sites in one run, including Google, Booking.com, Expedia / Hotels.com, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck, HRS, Jalan, Naver, Yanolja and Ostrovok.** Type a hotel name and the Actor finds the same hotel on each site, then returns every review in one clean table: same columns for all sites, every rating on a /10 scale, hotel replies included. **$1.50 per 1,000 reviews**, and summary and error rows are free. Built by **DigitLab** (Dubai).
+**Hotel reviews aggregator: scrape hotel reviews from 19 sites in one run, including Google, Booking.com, Expedia / Hotels.com, TripAdvisor, Agoda, Trip.com, Airbnb, HolidayCheck, HRS, Jalan, Naver, Yanolja and Ostrovok.** Type a hotel name and the Actor finds the same hotel on each site, then returns their reviews in one clean table: same columns for all sites, every rating on a /10 scale, hotel replies included. **$1.50 per 1,000 reviews**; summaries and error notes are free and sit in a table of their own. Built by **DigitLab** (Dubai).
 
 ![Hotel reviews from 7 sites in one table](https://api.apify.com/v2/key-value-stores/prUGrBeq3dOwoOMth/records/shot1.png)
 
@@ -22,12 +22,12 @@
 | Only new reviews on schedules | ✔ per hotel and site | Rarely |
 | Slack / webhook digest + bad-review alerts | ✔ | ✖ |
 | AI summary per hotel | ✔ (optional, your key) | ✖ |
-| Hotel matched across sites | ✔ strict check, wrong hotels rejected | ✖ you match by hand |
+| Hotel matched across sites | ✔ name, city and address checked, match shown per site | ✖ you match by hand |
 
 ## What can this hotel reviews scraper do?
 
 - **Scrape Google hotel reviews** (Google Maps / Google Travel), **Booking.com reviews**, **Expedia and Hotels.com reviews**, **TripAdvisor hotel reviews**, **Agoda reviews**, **Trip.com / Ctrip reviews** and **Airbnb reviews** in one dataset.
-- **Find a hotel by name on every site.** Auto-match uses Google Travel as the hub and checks each match strictly (confidence 0.7 or more). A different hotel of the same brand or area is rejected, never guessed.
+- **Find a hotel by name on every site.** Auto-match uses Google Travel as the hub and checks name, city, address and coordinates (confidence 0.7 or more). The summary shows which hotel was read on each site (`matchedHotelName`, `matchConfidence`), so you can check it. Hotels of one chain in towns with the same name ("Hampton Inn Springfield") can still be mixed up: add the state or street, or paste the hotel's link.
 - **Also covers** HolidayCheck (Germany), Hostelworld, Vrbo (via Expedia), Rakuten Travel and Jalan (Japan), Naver Place and Yanolja (Korea), Traveloka (Southeast Asia), Ostrovok, TopHotels and Votpusk (Russia), HRS (Germany). Orbitz, Wotif, Travelocity, ebookers and CheapTickets links work too (they share Expedia's reviews).
 - **All hotels in a place:** type "Dubai Marina" or "Paris" in `searchLocation` and get the reviews of its hotels on every site (most popular first, rentals skipped by default).
 - **Full Booking.com feed from a normal Booking.com link or a hotel name** (all reviews, e.g. 18,000+ for a big resort), with stay dates, nights, room, guest photos and the hotel's category scores.
@@ -115,11 +115,17 @@ Save preset 4 as a task, add a schedule (daily or weekly), and each run returns 
 
 ## Output
 
-The dataset has two views: **Reviews** and **Per-channel overview**. Export as JSON, CSV, Excel, XML or HTML.
+Two tables per run, both exported as JSON, CSV, Excel, XML or HTML:
+
+- **Reviews** (the default dataset): review rows only, one per review.
+- **Summary per hotel and site, and errors** (dataset `summaries`, in the run's Output and Storage tabs): what was matched and returned on each site, AI summaries, and why something was not read. Free.
+
+The digest is the record `DIGEST` in the run's key-value store. By API, both tables are linked in the `output` field of the run.
 
 | Field | Example |
 |---|---|
 | `source` / `via` | `booking` / `agoda` |
+| `input` | the line of your hotel list this review came from |
 | `hotelName`, `hotelId`, `hotelUrl` | `Atlantis, The Palm`, `2235336`, … |
 | `rating`, `ratingScale`, `rating10` | `5`, `6`, `8.33` |
 | `title`, `text`, `positives`, `negatives`, `language` | review text and language |
@@ -158,23 +164,27 @@ The dataset has two views: **Reviews** and **Per-channel overview**. Export as J
   "hotelReply": "Thank you for your stay, we hope to welcome you back soon.",
   "hotelReplyDate": "2026-11-30T00:00:00.000Z",
   "subRatings": { "cleanliness": 9.4, "location": 9.6, "staff": 9.2, "valueForMoney": 8.5 },
+  "input": "Example Marina Hotel Dubai",
   "scrapedAt": "2026-12-13T09:15:02.311Z"
 }
 ```
 </details>
 
-Each hotel and site also gets a free **summary row** (`rowType: "hotelSummary"`: matched hotel, match confidence, reviews returned, average /10) and, when something could not be read, a free **error row** that explains why.
+In the second table, each hotel and site gets a free **summary row** (`rowType: "hotelSummary"`: matched hotel, match confidence, reviews returned, average /10) and, when something could not be read, a free **error row** that explains why.
 
 ## Pricing
 
-**Pay per event: $1.50 per 1,000 reviews.** You pay only for review rows. Summary and error rows are free, and the run stops at the maximum charge you set.
+**Pay per event: $1.50 per 1,000 reviews.** Reviews are charged, whether they have a text or are a score only (turn on **Only reviews with text** to skip those). Summaries, error notes and filtered-out reviews are free; Apify adds its own start fee of $0.00005 per run. The run stops at the maximum charge you set, and a hotel given twice is charged once.
+
+**The limit counts per hotel and per site.** A hotel name is found on about 7 sites on average, so 100 reviews per hotel can mean about 700 reviews. For a fixed budget set **Max reviews in total** or the run's maximum charge.
 
 | Job | Reviews | Price |
 |---|---|---|
 | Try it: 2 hotels × 7 sites × 10 reviews | ~140 | ~$0.21 |
-| One hotel, 500 reviews | 500 | $0.75 |
-| 20 competitor hotels × 200 reviews | 4,000 | $6.00 |
-| Daily monitor, ~5 new reviews a day | ~150 / month | ~$0.23 / month |
+| One hotel by name, 100 reviews per site, ~7 sites | up to ~700 | up to ~$1.05 |
+| One hotel link (one site), 500 reviews | 500 | $0.75 |
+| 20 hotels by name, 100 reviews per site, ~7 sites | up to ~14,000 | up to ~$21 |
+| Daily monitor, ~5 new reviews a day (after the first run) | ~150 / month | ~$0.23 / month |
 
 ## Integrations
 
@@ -228,13 +238,13 @@ Reviewer names and countries can be personal data under GDPR and similar laws. Y
 Add the city ("Marina Bay Sands Singapore"). If a site still returns an error row, paste that site's hotel URL instead.
 
 **How do I get only new reviews?**
-Set **Only new reviews** on, give the task its own **Memory name** (`stateKey`) and schedule it. To start again, run once with **Reset remembered reviews**.
+Set **Only new reviews** on, give the task its own **Memory name** (`stateKey`) and schedule it. The first run is the starting point: it returns the latest reviews up to your limit. Each later run returns what was published since. If a run is cut short by your limit or a site does not answer, the next run goes back and fetches what was missed. To start again, run once with **Reset remembered reviews**.
 
 **Why are Google review dates approximate?**
 Google shows only "2 days ago", "a year ago". The Actor turns that into a date at run time. Use `reviewId` for de-duplication.
 
 **What does `partial: true` mean?**
-The site gave fewer reviews than it announces, or some pages could not be read (Agoda often answers with an empty page, so the Actor asks again for up to 2 minutes first). `partialReason` says which. The reviews returned are correct and you pay only for them; run again later with `onlyNew` to fill gaps.
+The site gave fewer reviews than it announces, or some pages could not be read (Agoda often answers with an empty page, so the Actor asks again for up to 2 minutes first). `partialReason` says which (`run_limit_reached`: the run's own limit or maximum charge came first). You pay only for the reviews returned. Tasks with `onlyNew` fetch the missing ones in the next run.
 
 **Coming from another hotel review aggregator?**
 Paste the same hotel names or URLs. You get more sites per hotel, one schema and strict hotel matching. If anything is missing, open an issue and we usually answer within a day.
@@ -252,6 +262,9 @@ Paste the same hotel names or URLs. You get more sites per hotel, one schema and
 | `NO_BOOKING_REVIEWS_ON_AGODA` | Booking.com URL matched a hotel on Agoda, but Agoda shows no Booking.com reviews for it |
 | `HOTEL_NOT_FOUND_OR_INACTIVE` | The channel says the property does not exist or is inactive |
 | `BLOCKED` | The channel refused the request (proxy channels: after 3 sessions) |
+| `FETCH_FAILED` | The site answered with an error |
+| `SAME_HOTEL_ALREADY_READ` | Two lines of your list are the same hotel; it was read and charged once |
+| `NOT_READ_LIMIT_REACHED` | Max reviews in total or the run's maximum charge was reached before this hotel or site |
 | `CHANNEL_DISABLED` | The hotel's channel is not selected in `channels` |
 
 ## Limitations

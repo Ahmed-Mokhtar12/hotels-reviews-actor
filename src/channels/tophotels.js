@@ -99,7 +99,7 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
     ctx.hotelMeta = { hotelName: t.hotelName || null, totalReviews: null, avgRating10: null, url: hotelUrl };
     let pages = 1;
     const rows = pageLoop({
-        name: 'tophotels', opts, ctx, sortedNewestFirst: true, maxPages: 200,
+        name: 'tophotels', opts, ctx, maxPages: 200,
         fetchPage: async (p) => {
             if (p >= pages && p > 0) return { items: [] };
             const res = await ctx.http.request(`${hotelUrl}/reviews/list?sort=-date&per-page=${PER_PAGE}&page=${p + 1}`, { headers: HDR });

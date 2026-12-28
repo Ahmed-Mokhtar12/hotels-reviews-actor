@@ -229,7 +229,7 @@
       "type": "boolean",
       "sectionCaption": "Monitoring (scheduled runs)",
       "sectionDescription": "Schedule this Actor (e.g. daily) to get only new reviews, a digest and Slack/webhook alerts.",
-      "description": "Remember reviews already returned per hotel and return only new ones on the next run. Ideal for schedules.",
+      "description": "Remember the reviews already returned per hotel and return only newer ones on the next run. The first run is the starting point and returns the latest reviews. A run cut short by a limit or a failing site is made up for in the next one. Ideal for schedules.",
       "default": false
     },
     "stateKey": {

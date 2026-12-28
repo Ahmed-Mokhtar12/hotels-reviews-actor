@@ -81,7 +81,7 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
     ctx.hotelMeta = { hotelName: t.hotelName || null, totalReviews: null, avgRating10: null, url: hotelUrl };
     let page0 = null;
     yield* pageLoop({
-        name: 'votpusk', opts, ctx, sortedNewestFirst: true, maxPages: 2000,
+        name: 'votpusk', opts, ctx, maxPages: 2000,
         fetchPage: async (p) => {
             if (p === 0) {
                 page0 = parseHotelPage((await ctx.http.request(hotelUrl, { headers: HDR })).text);

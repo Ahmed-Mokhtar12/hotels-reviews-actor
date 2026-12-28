@@ -116,13 +116,20 @@ test('pages until page*50 >= total, dedupes repeated ids', async () => {
     assert.equal(rows.length, 100); // page 3 all duplicates
 });
 
-test('knownIds stops the provider', async () => {
-    const known = new Set([`agoda:${OWN.comments[5].hotelReviewId}`]);
-    const ctx = mockCtx(() => OWN);
-    const rows = await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'], knownIds: known }, ctx));
-    assert.ok(rows.every((r) => !known.has(r.reviewId)));
+test('knownIds: a known review is skipped, a page of known reviews ends the reading', async () => {
+    const ids = OWN.comments.map((c) => `agoda:${c.hotelReviewId}`);
+    const one = await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'], knownIds: new Set([ids[5]]) }, mockCtx(() => providerPage(332, { comments: OWN.comments, total: 50 }))));
+    assert.equal(one.length, new Set(ids).size - 1);
+    const ctx = mockCtx(() => providerPage(332, { comments: OWN.comments, total: 500 }));
+    assert.equal((await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'], knownIds: new Set(ids) }, ctx))).length, 0);
     assert.equal(ctx.calls.length, 1);
-    assert.ok(rows.length >= 5 && rows.length < 50);
+});
+
+test('a small Booking.com pool does not shrink the result: Agoda fills the rest of maxReviews', async () => {
+    const mk = (p, n, id) => Array.from({ length: n }, (_, i) => ({ providerId: p, hotelReviewId: id + i, rating: 8, reviewDate: '2026-01-01' }));
+    const ctx = mockCtx((b) => ({ comments: [...mk(332, 50, b.page * 1000), ...(b.page === 1 ? mk(3038, 5, 9e6) : [])], providerList: [{ id: 332, totalIndex: 1000 }, { id: 3038, totalIndex: 5 }] }));
+    const rows = await collect(agoda.fetchReviews({ hotelId: '1' }, { maxReviews: 100 }, ctx));
+    assert.equal(rows.length, 100); assert.equal(rows.filter((r) => r.source === 'booking').length, 5);
 });
 
 test('sinceDate filters older reviews and stops paging when a page is all older', async () => {

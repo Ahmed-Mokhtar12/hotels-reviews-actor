@@ -1,6 +1,7 @@
 // Hostelworld reviews via the public apigee legacy API. Rows: source 'hostelworld'.
 import { makeReview } from '../schema.js';
 import { BlockedError } from '../http.js';
+import { stopRule } from './_paging.js';
 
 export const id = 'hostelworld';
 
@@ -76,16 +77,10 @@ export function mapReview(r, target, opts = {}) {
     }, { includeReviewerNames: opts.includeReviewerNames !== false });
 }
 
-const cutoffOf = (opts) => {
-    const ds = [opts.sinceDate, opts.stopAtDate].filter(Boolean).map((d) => new Date(d).getTime()).filter((n) => !Number.isNaN(n));
-    return ds.length ? Math.max(...ds) : null;
-};
-
 export async function* fetchReviews(target, opts = {}, ctx = {}) {
     const log = ctx.log || { info() {}, warning() {}, debug() {} };
     const maxReviews = opts.maxReviews ?? Infinity;
-    const knownIds = opts.knownIds || new Set();
-    const cutoff = cutoffOf(opts);
+    const rule = stopRule(opts);
     const hotelUrl = target.extra?.url || `https://www.hostelworld.com/hostels/p/${target.hotelId}/`;
     const t = { ...target, hotelName: target.hotelName || titleFromSlug(target.extra?.slug), hotelUrl };
     ctx.hotelMeta = { hotelName: t.hotelName, totalReviews: null, avgRating10: null, url: hotelUrl };
@@ -142,12 +137,10 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
             const rid = String(r.id);
             if (seen.has(rid)) continue;
             seen.add(rid);
-            if (knownIds.has(rid)) return;
-            const ts = r.date ? Date.parse(r.date) : NaN;
-            if (cutoff != null && !Number.isNaN(ts) && ts < cutoff) return;
+            if (!rule.take(rid, r.date)) continue;
             yield mapReview(r, t, opts);
             if (++yielded >= maxReviews) return;
         }
-        if (!d.pagination?.next && d.pagination) break;
+        if (rule.pageEnd() || (!d.pagination?.next && d.pagination)) break;
     }
 }

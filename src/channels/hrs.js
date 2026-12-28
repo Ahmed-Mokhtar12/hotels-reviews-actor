@@ -3,6 +3,7 @@
 // 2 years). No review id on HRS -> stable hash of date + author + text. Rating scale /10 (`ratio`), sub-scores 1–10 (0 = none).
 import { createHash } from 'node:crypto';
 import { makeReview } from '../schema.js';
+import { stopRule } from './_paging.js';
 
 export const id = 'hrs';
 const BASE = 'https://www.hrs.de';
@@ -107,16 +108,13 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
     t.hotelName = t.hotelName || pg.hotelName;
     Object.assign(ctx.hotelMeta, { hotelName: t.hotelName, totalReviews: pg.total, avgRating10: pg.avgRating10, subRatings: pg.subRatings });
     const maxReviews = opts.maxReviews ?? Infinity;
-    const known = opts.knownIds || new Set();
-    const cutoffs = [opts.sinceDate, opts.stopAtDate].filter(Boolean).map((d) => new Date(d).getTime()).filter((n) => !Number.isNaN(n));
-    const cutoff = cutoffs.length ? Math.max(...cutoffs) : null;
+    const rule = stopRule(opts);
     const items = [...pg.items].sort((a, b) => Date.parse(b.date || 0) - Date.parse(a.date || 0));
     let n = 0;
     for (const r of items) {
         if (n >= maxReviews) return;
         const row = mapReview(r, t, opts);
-        if (known.has(row.reviewId)) return;
-        if (cutoff != null && row.reviewDate && Date.parse(row.reviewDate) < cutoff) return;
+        if (!rule.take(row.reviewId, row.reviewDate)) continue;
         yield row; n++;
     }
 }

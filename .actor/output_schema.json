@@ -1,13 +1,25 @@
 {
   "actorOutputSchemaVersion": 1,
-  "title": "Hotel Reviews Scraper output",
-  "description": "Normalized hotel reviews (one row per review) plus free error/not-supported rows, in the default dataset.",
+  "title": "Hotel Reviews Aggregator output",
+  "description": "Reviews in one table; a free summary per hotel and site, and anything that could not be read, in a second one.",
   "properties": {
     "reviews": {
       "type": "string",
       "title": "Reviews",
-      "description": "All review rows across Agoda, Booking.com, Trip.com and Hostelworld, ratings on a /10 scale.",
+      "description": "One row per review from every site, ratings on a /10 scale. Only these rows are charged.",
       "template": "{{links.apiDefaultDatasetUrl}}/items?view=reviews"
+    },
+    "summaries": {
+      "type": "string",
+      "title": "Summary per hotel and site, and errors",
+      "description": "Matched hotel, reviews returned and average per site; error rows explain what was not read. Free.",
+      "template": "{{storages.datasets.summaries.apiUrl}}/items"
+    },
+    "digest": {
+      "type": "string",
+      "title": "Digest",
+      "description": "New reviews, low ratings and sites not fully read, as one JSON record.",
+      "template": "{{links.apiDefaultKeyValueStoreUrl}}/records/DIGEST"
     }
   }
 }

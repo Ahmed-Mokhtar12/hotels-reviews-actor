@@ -9,7 +9,10 @@
   "defaultMemoryMbytes": 1024,
   "input": "./input_schema.json",
   "storages": {
-    "dataset": "./dataset_schema.json"
+    "datasets": {
+      "default": "./dataset_schema.json",
+      "summaries": "./summaries_schema.json"
+    }
   },
   "dockerfile": "../Dockerfile",
   "output": "./output_schema.json"

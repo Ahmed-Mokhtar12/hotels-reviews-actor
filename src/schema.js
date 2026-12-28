@@ -54,6 +54,7 @@ export function makeReview(f, { includeReviewerNames = true } = {}) {
         tripMonth: month(f.tripMonth),       // 'YYYY-MM' when only the trip month is known
         reviewKind: str(f.reviewKind),       // site's own review type (e.g. TopHotels 'claim')
         inputSite: str(f.inputSite),         // site of the input link when read from a sister site (orbitz, wotif, hotels.com...)
+        input: str(f.input),                 // the hotels line this review came from (set in main.js)
         scrapedAt: new Date().toISOString(),
     };
 }

@@ -69,9 +69,12 @@ test('fetchReviews: stops at numberOfPages', async () => {
 test('fetchReviews: sinceDate and knownIds stop', async () => {
     const http = mockHttp(() => ({ status: 200, data: clone(fixture) }));
     let rows = await collect(ch.fetchReviews({ channel: 'hostelworld', hotelId: '1', extra: {} }, { sinceDate: new Date('2026-08-01') }, { http }));
-    assert.equal(rows.length, 5); assert.equal(http.calls.length, 1);
+    assert.equal(rows.length, 5); assert.equal(http.calls.length, 2);
     rows = await collect(ch.fetchReviews({ channel: 'hostelworld', hotelId: '1', extra: {} }, { knownIds: new Set(['16716260']) }, { http }));
-    assert.equal(rows.length, 2);
+    assert.equal(rows.length, fixture.reviews.length - 1); // skipped, but not the end: the rest of the page is still read
+    const all = mockHttp(() => ({ status: 200, data: clone(fixture) }));
+    rows = await collect(ch.fetchReviews({ channel: 'hostelworld', hotelId: '1', extra: {} }, { knownIds: new Set(fixture.reviews.map((r) => String(r.id))) }, { http: all }));
+    assert.equal(rows.length, 0); assert.equal(all.calls.length, 1);
 });
 
 test('fetchReviews: 2051 on page 1 probes total and refetches with per-page=total', async () => {
