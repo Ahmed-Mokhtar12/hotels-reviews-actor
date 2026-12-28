@@ -89,7 +89,7 @@ test('the maximum said at the start is never too low', () => {
 test('did you mean: typos find the hotel, strangers are not offered', () => {
     const hits = [{ name: 'Atlantis The Palm', city: 'Dubai' }, { name: 'Atlantis Paradise Island', city: 'Nassau' }, { name: 'The Palm Hotel', city: 'Lagos' }];
     assert.deepEqual(suggest('Atlantis The Plam Dubay', hits), ['Atlantis The Palm, Dubai']);
-    assert.deepEqual(suggest('Zzyzx Grand Budapest', hits), []); assert.deepEqual(suggest('Atlantis', []), []);
+    assert.deepEqual(suggest('Zzyzx Grand Qwerty Hotel', [...hits, { name: 'Qwerty', city: 'St. Petersburg' }]), []); assert.deepEqual(suggest('Atlantis', hits), []);
 });
 
 test('text: HTML codes and control characters go, comparisons stay', () => {

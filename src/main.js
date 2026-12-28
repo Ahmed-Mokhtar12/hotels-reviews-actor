@@ -63,7 +63,7 @@ const { pushInfo } = ledger;
 if (settings.stop.length) {
     for (const message of settings.stop) log.error(message);
     await pushInfo(makeError({ input: 'settings', code: 'INVALID_INPUT', message: settings.stop.join(' ') }));
-    await Actor.exit(`Nothing was read and nothing was charged. ${settings.stop.join(' ')}`.slice(0, 900), { exitCode: 1 });
+    await Actor.exit(`Nothing was read and nothing was charged. ${settings.stop.join(' ')}`.slice(0, 490), { exitCode: 1 });
 }
 for (const message of settings.notes) log.warning(message);
 if (ledger.restarted) log.info(`This run was started again: ${ledger.count} reviews are already saved and are not charged twice.`);
@@ -345,7 +345,7 @@ let outcome = status.end({ reviews: charged, hotels: hotels.length });
 if (health) {
     const h = health.result();
     await Actor.setValue('HEALTH', h);
-    outcome = `${h.ok ? 'CHECK OK.' : `CHECK FAILED: ${h.broken.map((b) => `${b.what} (${b.problem})`).join(', ')}.`} ${outcome}`.slice(0, 900);
+    outcome = `${h.ok ? 'CHECK OK.' : `CHECK FAILED: ${h.broken.map((b) => `${b.what} (${b.problem})`).join(', ')}.`} ${outcome}`.slice(0, 490);
 }
 log.info(outcome);
 await Actor.exit(free ? `${outcome} Free offer: ${charged} reviews, not charged. ${free.used} of ${free.maxReviews} used, until ${free.until.slice(0, 10)}.` : outcome);

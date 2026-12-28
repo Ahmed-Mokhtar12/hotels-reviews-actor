@@ -180,6 +180,7 @@ const near = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && distance
 /** Hotels the sites offered for a name that matched nothing, the closest first. Only a suggestion: never read by itself. */
 export function suggest(typed, hits, max = 3) {
     const T = plain(typed).split(' ').filter(Boolean);
+    if (T.length < 2) return []; // "Hilton": any hotel of the brand would fit
     const list = new Map();
     for (const h of hits) {
         if (!h?.name) continue;
@@ -189,7 +190,7 @@ export function suggest(typed, hits, max = 3) {
         const score = (used / T.length + back / name.length) / 2;
         const label = h.city && !city.every((c) => name.includes(c)) ? `${h.name}, ${h.city}` : h.name;
         const key = plain(label);
-        if (score >= 0.6 && score > (list.get(key)?.score || 0)) list.set(key, { label, score });
+        if (score >= 0.6 && used / T.length >= 0.6 && score > (list.get(key)?.score || 0)) list.set(key, { label, score });
     }
     const best = [...list.values()].sort((a, b) => b.score - a.score);
     return best.filter((x) => x.score >= best[0].score - 0.1).slice(0, max).map((x) => x.label);

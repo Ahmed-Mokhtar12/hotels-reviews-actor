@@ -43,7 +43,7 @@ export function withoutName(reply, name) {
     if (!t) return null;
     t = t.replace(GREETING, (all, hi, who) => (/^(guest|valued|customer|sir|madam|traveller|traveler|gast|gäste|huésped|client)/i.test(who.trim()) ? all : `${hi}guest`));
     const n = str(name);
-    for (const w of n ? [n, ...n.split(/\s+/)] : []) if (w.length >= 3) t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}])${esc(w)}(?![\\p{L}\\p{N}])`, 'gu'), 'guest');
+    for (const w of n ? [n, ...n.split(/\s+/)] : []) if (w.length >= 3 && !/^(guest|user|traveler|traveller|anonymous|the|and|hotel|team|manager)$/i.test(w)) t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}])${esc(w)}(?![\\p{L}\\p{N}])`, 'gu'), 'guest');
     return t;
 }
 const isProfile = (u) => /\/maps\/contrib\/|\/(?:profile|members?|users?)\//i.test(String(u || ''));

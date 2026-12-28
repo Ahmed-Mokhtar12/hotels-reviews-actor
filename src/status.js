@@ -27,11 +27,13 @@ export function createStatus({ set, log }) {
             log?.info?.(message); await say(message);
         },
         end({ reviews: got, hotels }) {
+            // Apify shows about 500 characters.
+            const short = (s, max) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
             const list = [...problems.values()].filter((r) => !read.has(r.input));
             const parts = [`${plural(got, 'review')} from ${n(read.size)} of ${plural(hotels, 'hotel')}.`];
-            for (const r of list.slice(0, 2)) parts.push(`${String(r.input).slice(0, 80)}: ${r.message}`);
+            for (const r of list.slice(0, 2)) parts.push(`${short(String(r.input), 50)}: ${short(r.message, 150)}`);
             if (list.length > 2) parts.push(`${n(list.length - 2)} more with a problem: see the table "summaries".`);
-            return parts.join(' ').slice(0, 900);
+            return parts.join(' ').slice(0, 490);
         },
     };
 }

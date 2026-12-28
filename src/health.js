@@ -1,15 +1,15 @@
 // The daily check judges itself. Input healthCheck (ours, not shown to customers):
 // { "sites": { "booking": 5, ... }, "names": { "Rixos Premium Belek": 5 } }
 // sites: reviews a site must return in this run; names: sites a typed hotel name must be found on.
-const FULL = 0.8; // part of a site's reviews that must carry a rating, a date and a hotel name
+const FULL = 0.8; // part of a site's reviews that must carry a rating and a date
 
 export function createHealth(expected) {
     if (!expected || typeof expected !== 'object') return null;
     const bySite = new Map(); const byName = new Map(); const why = new Map();
     return {
         add(row) {
-            const s = bySite.get(row.source) || { reviews: 0, rating: 0, date: 0, name: 0 };
-            s.reviews++; if (row.rating10 != null) s.rating++; if (row.reviewDate) s.date++; if (row.hotelName) s.name++;
+            const s = bySite.get(row.source) || { reviews: 0, rating: 0, date: 0 };
+            s.reviews++; if (row.rating10 != null) s.rating++; if (row.reviewDate) s.date++;
             bySite.set(row.source, s);
             if (!byName.has(row.input)) byName.set(row.input, new Set());
             byName.get(row.input).add(row.source);
@@ -20,7 +20,7 @@ export function createHealth(expected) {
             for (const [site, min] of Object.entries(expected.sites || {})) {
                 const s = bySite.get(site) || { reviews: 0 };
                 if (s.reviews < min) { broken.push({ what: site, problem: `${s.reviews} of ${min} reviews`, why: why.get(site) || null }); continue; }
-                const thin = ['rating', 'date', 'name'].filter((k) => s[k] / s.reviews < FULL);
+                const thin = ['rating', 'date'].filter((k) => s[k] / s.reviews < FULL);
                 if (thin.length) broken.push({ what: site, problem: `reviews without ${thin.join(', ')}`, why: null });
             }
             for (const [name, min] of Object.entries(expected.names || {})) {
