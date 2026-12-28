@@ -55,7 +55,7 @@ const SIBLING = new Set(['budget', 'styles', 'express', 'annex', 'annexe', 'bay'
 const SUBBRAND = new Set(['budget', 'styles', 'express', 'annex', 'annexe', 'bay', 'garden', 'suites', 'villas', 'residences', 'airport']);
 const TAIL = /\s+[-–—|]\s+.*$|\s*\([^)]*\)\s*$|,\s+an?\s+.*$|,\s+[^,]*\b(?:collection|portfolio)\b.*$/i;
 // "Rufi's Hotel & Apartments" is Rufi's Hotel: the apartments are an addition, not another house.
-const ANNEX = /(\bhotel\b.*?)\s*(?:&|\+|\band\b|\bund\b)\s*(?:serviced\s+)?(?:casino|apartments?|suites?|residences?|villas?|rooms|spa|conference cent(?:er|re))\s*$/i;
+const ANNEX = /(\bhotel\b.*?)\s*(?:\b(?:convention|conference)(?:\s+cent(?:er|re))?\s*)?(?:&|\+|\band\b|\bund\b)\s*(?:serviced\s+)?(?:casino|apartments?|suites?|residences?|villas?|rooms|spa|conference cent(?:er|re))\s*$/i;
 // "L7 WEST LAKE HANOI by LOTTE HOTELS": who runs it, at the end of the name.
 const BY = /\s+by\s+((?:[^\s,]+\s*){1,3})$/i;
 const noOwner = (name) => { const m = BY.exec(name); return m && !tokens(m[1]).some((t) => PLACES.has(t)) ? name.slice(0, m.index) : name; };

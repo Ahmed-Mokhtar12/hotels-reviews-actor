@@ -179,3 +179,9 @@ test('"Central" and an apartment are not the "Hotel Central"', () => {
     for (const name of ['Central', 'Central Ghent | Modern 6BR Apt. w/ WIFI']) assert.ok(rankHits(['Hotel Central Ghent'], [{ id: 1, name, city: 'Ghent', country: 'BE' }])[0].score < 0.7, name);
     assert.ok(rankHits(['Hotel Central Ghent'], [{ id: 1, name: 'Hotel Central', city: 'Ghent', country: 'BE' }])[0].score >= 0.7);
 });
+
+test('"Gulf Hotel Convention and SPA" is the Gulf Hotel', () => {
+    const score = (name, city) => rankHits(['Gulf Hotel Bahrain'], [{ id: 1, name, city, country: 'BH' }])[0].score;
+    assert.ok(score('Gulf Hotel Bahrain Convention and SPA', 'Manama') >= 0.7);
+    assert.ok(score('Jumeirah Gulf of Bahrain', 'Zallaq') < 0.7);
+});
