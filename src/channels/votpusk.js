@@ -2,6 +2,7 @@
 // "load more" button (data-id = votpusk hotel id, data-pages). Next pages: GET /hotels-ajax/get-hotel-reviews?hotelId=<id>&page=N
 // -> {"html": "..."} (5 rows, newest first). Score /10, sub-scores /10. Content comes from the ETG (Ostrovok) pool.
 import { makeReview } from '../schema.js';
+import { BlockedError } from '../http.js';
 import { pageLoop } from './_paging.js';
 import { parseRuDate } from '../dates.js';
 
@@ -76,6 +77,8 @@ export function mapReview(r, t, opts = {}) {
 // What came instead of the hotel page, for the error row: its title, heading and size.
 const describePage = (html) => `${String(html || '').length} characters, ${[...String(html || '').matchAll(/<title>([^<]{0,120})|<h1[^>]*>([^<]{0,120})/gi)].slice(0, 3).map((m) => `"${ent(m[1] || m[2] || m[0])}"`).join(', ') || 'no title'}`;
 
+const isCheckPage = (html) => String(html || '').length < 5000 && /<title>\s*votpusk\.ru\s*</i.test(String(html || ''));
+
 const HDR = { accept: 'text/html,application/xhtml+xml', 'accept-language': 'ru-RU,ru;q=0.9,en;q=0.8' };
 
 export async function* fetchReviews(target, opts = {}, ctx = {}) {
@@ -87,7 +90,14 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
         name: 'votpusk', opts, ctx, maxPages: 2000,
         fetchPage: async (p) => {
             if (p === 0) {
-                const { text } = await ctx.http.request(hotelUrl, { headers: HDR });
+                // Now and then the site sends a tiny check page instead (28 Dec 2026: 2 of 8 runs). It is not solved: we ask again later, twice.
+                let text;
+                for (const pause of [0, ...(opts.votpuskPauses || [6000, 15000]), null]) {
+                    if (pause === null) throw new BlockedError(`votpusk: check page instead of the hotel (${describePage(text)})`, 200);
+                    if (pause) await new Promise((ok) => { setTimeout(ok, pause); });
+                    ({ text } = await ctx.http.request(hotelUrl, { headers: HDR }));
+                    if (!isCheckPage(text)) break;
+                }
                 page0 = parseHotelPage(text);
                 if (!page0.vid && !page0.items.length) {
                     if (!page0.hotelName) throw new Error(`votpusk: hotel page not recognised (${describePage(text)})`);
