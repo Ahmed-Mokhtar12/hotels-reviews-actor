@@ -48,7 +48,7 @@ export async function createHttp({ useDatacenterProxy = false, minDelayMs = 400,
         const cs = ((res.headers.get('content-type') || '').match(/charset=([^;\s]+)/i) || [])[1] || 'utf-8';
         let text; try { text = new TextDecoder(/31j|sjis|shift/i.test(cs) ? 'shift_jis' : cs).decode(buf); } catch { text = buf.toString('utf8'); }
         if (BLOCK_STATUS.has(res.status) || (res.status === 202 && text.length < 8000)) throw new BlockedError(`${new URL(url).host} returned ${res.status}`, res.status);
-        if (res.status >= 400) throw new Error(`${new URL(url).host} HTTP ${res.status}: ${text.slice(0, 200)}`);
+        if (res.status >= 400) throw new Error(`${new URL(url).host} HTTP ${res.status}: ${text.replace(/<(script|style)[\s\S]*?<\/\1>|<[^>]*>?/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, 200)}`);
         let data = null; try { data = JSON.parse(text); } catch { /* html */ }
         return { status: res.status, text, data, url: res.url };
     }

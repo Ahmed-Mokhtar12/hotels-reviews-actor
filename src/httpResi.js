@@ -85,7 +85,7 @@ export async function createResiHttp({ maxProxyMB = 300, maxTries = 3, minDelayM
                 if (isChallenge(r.status, r.text)) { stats.blocked++; last = r; continue; }
                 // A server error or an empty "bad request" is a hiccup of this session, not an answer: ask again on a new one.
                 if (t < tries - 1 && (r.status >= 500 || (r.status === 400 && !r.text.trim()))) { last = r; continue; }
-                if (r.status >= 400) throw new Error(`${new URL(url).host} HTTP ${r.status}: ${r.text.slice(0, 200)}`);
+                if (r.status >= 400) throw new Error(`${new URL(url).host} HTTP ${r.status}: ${r.text.replace(/<(script|style)[\s\S]*?<\/\1>|<[^>]*>?/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, 200)}`);
                 let data = null; try { data = JSON.parse(r.text); } catch { /* html */ }
                 return { status: r.status, text: r.text, data, url };
             }

@@ -226,6 +226,25 @@ In the second table, each hotel and site gets a free **summary row** (`rowType: 
 
 **Google note:** Google shows review dates only as "3 weeks ago" or "a year ago", so `reviewDate` for Google is an estimate (exact for recent reviews, month-level for older ones).
 
+### How much of each site do you get?
+
+Hotels read to the end, December 2026: reviews returned against the number the site itself announces. Small samples, so read them as a guide and not as a promise. Every summary row shows both numbers for your own hotels (`reviewsReturned`, `totalReviewsOnChannel`).
+
+| Site | Returned / announced | Hotels |
+|---|---|---|
+| Booking.com | 1,539 / 1,539 | 2 |
+| Google | 1,302 / 1,302 | 2 |
+| TripAdvisor | 254 / 254 | 1 |
+| Expedia | 3,319 / 3,415 (97%) | 3 |
+| Agoda | 627 / 628 | 3 |
+| HolidayCheck | 189 / 189 | 3 |
+| Rakuten Travel | 1,756 / 1,756 | 2 |
+| Naver, Airbnb, Yanolja, Hostelworld | 981 / 981, 342 / 342, 190 / 190, 131 / 131 | 1 each |
+| Vrbo, HRS (reviews shown on the page) | 41 / 42, 49 / 49 | 1 each |
+| **Trip.com** | **1,538 / 5,527 (28%)** | 52 |
+
+Trip.com announces many reviews that its list does not hand out. The summary row then says so, for example `tripcom_gave_34_of_138`. Agoda sometimes answers with empty pages; that hotel is marked `agoda_no_response` and is free.
+
 ## FAQ
 
 **Is it legal to scrape hotel reviews?**

@@ -1,6 +1,11 @@
 # STATUS — Hotels Reviews Scraper (DigitLab)
 Updated: 2026-12-28 (Dubai)
 
+- **v0.18 (step 1b) ON BETA 28 Dec, not live; waits for 0.17 and for Ahmed's OK.** What changed: CHANGELOG 0.18. New files: `src/inputcheck.js` (typed input), `src/status.js` (the run's status line), `src/health.js` (daily check).
+  - Live on beta 0.10.50: 18 of 19 sites and all 3 names pass the new check (PIpBGBBhoNaehgyec); six typed mistakes gave five right hints and one repaired link, only 3 reviews charged (hFo6tiW1AZLnxjQle); names off: 480 rows, 0 names, 0 profile links, 0 photos (v9iupI856Z1HU7HpA); returned/announced per site 92AgL8m8Hhn1RN1vy (table in README).
+  - **Votpusk is broken** ("hotel page not recognised", two hotels, free error row). Same code on live. Its host is not allowed from the project's container, so the cause is not known yet.
+  - Daily check: input `healthCheck: { sites: { booking: 5, ... }, names: { "Hotel X": 5 } }` (not in the input form) writes the record `HEALTH` and starts the status with `CHECK OK` / `CHECK FAILED`. At the 0.18 publish: give schedule 5NQXXGYDb9fqgK4sw the 19-site input, add a daily reader that reports a failure, delete ANTHROPIC_API_KEY from version 0.8 (the code no longer reads it).
+
 - **v0.17 (step 1a of the 10/10 plan) READY ON BETA 28 Dec: 0.10.48 z45aM6zdVHKpl8OHT. Not live; waits for Ahmed's OK. Roll back = 0.8.16 SQv8qBn12XaK5GnG3** (the memory of `onlyNew` stays readable for it). Plan approved in full by Ahmed 28 Dec 10:38 Dubai; each publish needs its own OK.
   - What changed: CHANGELOG 0.17. Design: `src/ledger.js` (what this run already delivered), `src/state.js` (`base` / `open` / `run` fields), `stopRule()` in `src/channels/_paging.js`.
   - Offline: 144 tests, 9 of them run the whole Actor against a fake site; 40 random kills in 24 runs: no review twice, none missing, never more charged than saved.
