@@ -188,10 +188,13 @@ export function namedByStreet(typed, name, address) {
 // typed = state or country at the end of the typed line; at = where Google's hotel is: a hit in another state or country is another hotel.
 export function rankHits(names, hits, { geo = null, place = [], area = null, typed: said = null, at = null } = {}) {
     const opt = { strict: true, place };
+    // "Maysville (Kentucky)" is not in the typed town because "Kentucky" was typed: the state counts on its own, below.
+    const inState = said?.rest ? tokens(said.words || stateName(said.state)) : [];
+    if (inState.length) hits = hits.map((h) => ({ ...h, place: hitPlace(h), city: tokens(said.rest).some((t) => inState.includes(t)) ? h.city : String(h.city || '').split(/[\s,()]+/).filter((w) => !tokens(w).some((t) => inState.includes(t))).join(' ') }));
     const heads = hits.map((h) => { const hd = headName(h.name); return hd && hd !== h.name && tokens(hd).length >= 2 ? Math.max(...names.map((n) => matchScore(n, hd, h.city, opt))) : 0; });
     const scored = hits.map((h, i) => {
         let score = Math.max(...names.map((n) => matchScore(n, h.name, h.city, opt)));
-        const where = placeOf(h);
+        const where = h.place || placeOf(h);
         if (said?.rest && where.state === said.state) score = Math.max(score, matchScore(said.rest, h.name, h.city, opt)); // "Hampton Inn Springfield, Ohio", and the hit is in Ohio
         const plain = noOwner(h.name).replace(ANNEX, '$1');
         if (plain !== h.name) score = Math.max(score, Math.min(0.9, Math.max(...names.map((n) => matchScore(n, plain, h.city, opt)))));
@@ -521,6 +524,8 @@ function twinsOf(query, seen, said) {
 }
 // Brands with hotels in dozens of American towns of the same name.
 const US_CHAIN = /\b(?:inn|suites|courtyard|motel|super 8|hyatt|hilton|marriott|sheraton|doubletree|best western|la quinta|ramada|radisson|wyndham|westin|aloft|travelodge|howard johnson)\b/i;
+// Words of their names that say nothing about which house it is.
+const CHAIN_WORDS = new Set(['suites', 'courtyard', 'motel', 'sheraton', 'la', 'quinta', 'wyndham', 'westin', 'aloft', 'howard', 'johnson', 'fairfield', 'towneplace', 'springhill', 'express', 'country', 'embassy', 'homewood', 'home2', 'candlewood', 'staybridge', 'econo', 'lodge', 'red', 'roof', 'knights', 'baymont', 'microtel', 'drury', 'sleep', '6', '8']);
 // "Hotel Giraffe Manor, Nairobi, Kenya", "Giraffe Manor, Nairobi, Kenya" and "Giraffe Manor, Kenya" are one choice: the fullest line stays.
 const distinct = (lines) => {
     const list = lines.map((l) => ({ l, t: new Set(tokens(l).filter((t) => !CHAIN.includes(t))) }));
@@ -535,7 +540,7 @@ export function settle(query, m, seen = {}) {
     const said = typedPlace(query); const hub = m.hub?.ok ? { name: m.hub.name, score: m.hub.score, place: { ...readAddress(m.hub.page?.detail ? m.hub.page.address : ''), ...(m.hub.geo || {}) } } : null;
     const area = hub ? areaOf(hub.place.address) : null;
     const known = () => { const c = tokens(query).filter((t) => PLACES.has(t)).pop(); return !!c && (!area || area.includes(c)); };
-    const r = oneHotel(query, { targets: m.targets, hub, twins: m.renamed ? [] : twinsOf(query, seen, said), known, km, words: tokens, chain: US_CHAIN.test(query) });
+    const r = oneHotel(query, { targets: m.targets, hub, twins: m.renamed ? [] : twinsOf(query, seen, said), known, km, words: tokens, chain: US_CHAIN.test(query) && !m.targets.some((t) => t.place && tokens(query).some((w) => !tokens(t.place.city).includes(w) && !tokens(stateName(t.place.state)).includes(w) && !FRONT.has(w) && !CHAIN.includes(w) && !GENERIC.has(w) && !BRAND.has(w) && !CHAIN_WORDS.has(w))) });
     if (r.ask) r.ask = distinct(r.ask);
     const gone = new Map((r.ask ? m.targets : r.drop).map((t) => [t.channel, t])); const target = new Map(r.keep.map((t) => [t.channel, t]));
     const report = m.report.map((x) => { const t = gone.get(x.channel); return t && x.status === 'matched' ? { channel: x.channel, status: 'low_confidence', name: t.matchedHotelName, score: t.matchConfidence,

@@ -1,5 +1,6 @@
 // Reads the customer's input before anything is opened or charged: repairs what is clear (a link without https://),
 // and says what to change where it is not. Nothing here uses the network.
+import { lineFor, placeOf } from './identity.js';
 import { CHANNELS, isNameInput } from './resolve.js';
 import { NAME_SEARCH, LOCAL_PARTNERS } from './match.js';
 
@@ -194,7 +195,8 @@ export function suggest(typed, hits, max = 3) {
         const used = T.filter((t) => [...name, ...city].some((w) => near(t, w))).length;
         const back = name.filter((w) => T.some((t) => near(t, w))).length;
         const score = (used / T.length + back / name.length) / 2;
-        const label = town && !city.every((c) => name.includes(c)) ? `${h.name}, ${town}` : h.name;
+        const at = placeOf({ ...h, city: town }); // with its state: the line must be clear when it is pasted back
+        const label = at.state ? lineFor(h.name, at) : town && !city.every((c) => name.includes(c)) ? `${h.name}, ${town}` : h.name;
         const key = plain(label);
         if (score >= 0.6 && used / T.length >= 0.6 && score > (list.get(key)?.score || 0)) list.set(key, { label, score });
     }

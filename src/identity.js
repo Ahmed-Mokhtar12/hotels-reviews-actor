@@ -127,7 +127,7 @@ export function lineFor(name, p) {
  * hub: { place, score } of Google's hotel, or null. twins: other hits of the same name [{ name, place }] the sites offered.
  * -> { keep, drop: [target], ask: [line] | null }
  */
-export function oneHotel(typed, { targets, hub = null, twins = [], known = () => false, km, words, chain = false }) {
+export function oneHotel(typed, { targets, hub = null, twins = [], known = () => false, km, words = cityWords, chain = false }) {
     const tp = typedPlace(typed);
     const drop = []; let left = [];
     const hubAgainst = hub && againstTyped(tp, hub.place, hub.name);
@@ -167,7 +167,7 @@ export function oneHotel(typed, { targets, hub = null, twins = [], known = () =>
         const c = compare(t.place, anchor, km, words);
         if (c.proof === 'other') { drop.push(t); continue; }
         // Another town, and a word nobody else has: "Comfort Inn Lancaster - Rockvale Outlets" beside "Comfort Inn Lancaster County".
-        if (c.proof === 'name_only' && t.place?.city && anchor?.city && hub) { const have = new Set([typed, hub.name, anchor.address, t.place.city].flatMap((x) => plain(x).split(' '))); if (plain(t.matchedHotelName).split(' ').some((w) => w.length > 3 && !have.has(w) && !/^(hotel|hotels|resort|marriott|hilton|wyndham|radisson)$/.test(w))) { drop.push(t); continue; } }
+        if (c.proof === 'name_only' && t.place?.city && anchor?.city && hub) { const have = new Set([typed, hub.name, anchor.address].flatMap((x) => [...plain(x).split(' '), ...words(x || '')])); if (words(t.matchedHotelName).some((w) => w.length > 3 && !have.has(w) && !/^(hotel|hotels|resort|marriott|hilton|wyndham|radisson)$/.test(w))) { drop.push(t); continue; } }
         // In the USA every chain has a dozen towns of the same name: a state that no one can compare is no proof.
         if (c.proof === 'name_only' && t.place?.country === 'US' && !t.place.state && anchor?.state) { drop.push(t); continue; }
         keep.push({ ...t, proof: own.length === 1 && !hub ? 'name_only' : c.proof, distanceKm: c.distanceKm });
