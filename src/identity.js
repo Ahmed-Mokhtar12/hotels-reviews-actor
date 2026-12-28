@@ -165,6 +165,15 @@ export function oneHotel(typed, { targets, hub = null, twins = [], known = () =>
         // Google gives no state for some addresses: a hit on its spot fills it in, so that sites without coordinates can be checked.
         for (const t of own) if (t.place?.lat && anchor.lat && km(t.place, anchor) <= 0.5) anchor = add(anchor, t.place);
     }
+    // Two branches of the chain in one town, each with a word of its own: "Holiday Inn Express Fargo - West Acres" and "... Fargo SW - Medical Center".
+    // Google's hotel is proven by the spot, the other one only by the town: nobody can tell which one was typed.
+    if (brand && hub && !hubAgainst) {
+        const mine = (n, p) => words(n || '').filter((w) => w.length > 3 && !/^\d/.test(w) && !BRAND_WORDS.test(w) && ![typed, p?.city, stateName(p?.state)].some((x) => words(x || '').includes(w)));
+        const proof = (t) => compare(t.place, anchor, km, words).proof;
+        const here = [mine(hub.name, anchor), ...own.filter((t) => ['coordinates', 'address'].includes(proof(t))).map((t) => mine(t.matchedHotelName, t.place))].flat();
+        const beside = own.filter((t) => { const w = mine(t.matchedHotelName, t.place); return here.length && w.length && proof(t) === 'city' && !w.some((x) => here.includes(x) || words(anchor.address || '').includes(x)); });
+        if (beside.length) { const spot = own.find((t) => ['coordinates', 'address'].includes(proof(t)) && mine(t.matchedHotelName, t.place).length); return { keep: [], drop: targets, ask: lines([spot ? { ...spot, place: add(anchor, spot.place) } : { name: hub.name, place: anchor }, ...beside]) }; }
+    }
     const keep = [];
     for (const t of left) {
         if (t.linked) { keep.push({ ...t, place: anchor, proof: 'google', distanceKm: null }); continue; }
@@ -177,7 +186,7 @@ export function oneHotel(typed, { targets, hub = null, twins = [], known = () =>
             if (words(t.matchedHotelName).some((w) => w.length > 3 && !have.has(w) && !BRAND_WORDS.test(w))) { drop.push(t); continue; }
         }
         // Another town, and a word nobody else has: "Comfort Inn Lancaster - Rockvale Outlets" beside "Comfort Inn Lancaster County".
-        if (c.proof === 'name_only' && t.place?.city && anchor?.city && hub) { const have = new Set([typed, hub.name, anchor.address].flatMap((x) => [...plain(x).split(' '), ...words(x || '')])); if (words(t.matchedHotelName).some((w) => w.length > 3 && !have.has(w) && !/^(hotel|hotels|resort|marriott|hilton|wyndham|radisson)$/.test(w))) { drop.push(t); continue; } }
+        if (c.proof === 'name_only' && t.place?.city && anchor?.city && (hub || brand)) { const have = new Set([typed, hub?.name, anchor.address].flatMap((x) => [...plain(x).split(' '), ...words(x || '')])); if (words(t.matchedHotelName).some((w) => w.length > 3 && !have.has(w) && !/^(hotel|hotels|resort|marriott|hilton|wyndham|radisson)$/.test(w))) { drop.push(t); continue; } }
         // In the USA every chain has a dozen towns of the same name: a state that no one can compare is no proof.
         if (c.proof === 'name_only' && t.place?.country === 'US' && !t.place.state && anchor?.state) { drop.push(t); continue; }
         keep.push({ ...t, proof: own.length === 1 && !hub ? 'name_only' : c.proof, distanceKm: c.distanceKm });

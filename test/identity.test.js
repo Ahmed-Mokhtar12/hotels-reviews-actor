@@ -149,3 +149,13 @@ test('the branch in the next town', () => {
         targets: [t('booking', 'Residence Inn by Marriott Monroe', 'Monroe'), t('expedia', 'Residence Inn by Marriott Monroe', 'Monroe'), t('holidaycheck', 'Residence Inn by Marriott West Monroe', 'West Monroe')] });
     assert.deepEqual(r.drop.map((x) => x.channel), ['holidaycheck']);
 });
+
+test('two branches of a chain in one town, a branch in the next town without Google, a region called Centre', () => {
+    const nd = { city: 'Fargo', state: 'US-ND', country: 'US' }; const t = (channel, matchedHotelName, place) => ({ channel, matchedHotelName, matchConfidence: 0.9, place });
+    const r = oneHotel('Holiday Inn Express Fargo', { km, words: tokens, brand: true, hub: { name: 'Holiday Inn Express', score: 0.9, place: readAddress('4711 19th Ave S, Fargo, ND 58103') },
+        targets: [t('booking', 'Holiday Inn Express Fargo - West Acres by IHG', nd), t('ostrovok', 'Holiday Inn Express Fargo SW - I-94 Medical Center by IHG', { city: 'Fargo', country: 'US', address: '4711 19th Avenue South, Fargo' })] });
+    assert.equal(r.keep.length, 0); assert.equal(r.ask.length, 2);
+    const oh = oneHotel('SpringHill Suites Dayton OH', { km, words: tokens, brand: true, targets: [t('expedia', 'SpringHill Suites by Marriott Dayton Beavercreek', { city: 'Dayton', state: 'US-OH', country: 'US', lat: 39.7, lng: -84.1 }), t('agoda', 'SpringHill Suites by Marriott Troy Dayton', { city: 'Troy OH' })] });
+    assert.deepEqual(oh.drop.map((x) => x.channel), ['agoda']);
+    assert.ok(matchScore('ibis budget Bristol Centre', 'ibis budget Hotel Blois Centre', 'Blois Loir-et-Cher Centre Frankreich') < 0.7);
+});

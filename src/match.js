@@ -83,7 +83,7 @@ const namedCities = (typed) => { const c = [...new Set(tokens(typed).filter((t) 
 // strict (used for every channel hit): a word in the candidate's name that is neither typed, nor a place, nor a brand means
 // another hotel (Fullerton BAY Hotel, ibis Paris ORNANO). place = address words Google gives for the hotel.
 export function matchScore(query, name, city = '', { strict = false, place = [] } = {}) {
-    const [qa, na] = align(tokens(query), tokens(name)); const ca = tokens(String(city || '').replace(/napoli di romania/i, '')); // Nafplio in Greece is not Naples
+    const [qa, na] = align(tokens(query), tokens(name)); const ca = tokens(String(city || '').replace(/napoli di romania/i, '')).filter((t, i, all) => !/^cent(?:er|re)$/.test(t) || all.length < 3); // Nafplio in Greece is not Naples; Blois is in the region Centre, which is no typed town
     const rq = new Set(qa); const nn = new Set(na); const C = new Set(ca); const P = new Set(place);
     const rn = new Set([...na, ...ca]);
     const here = ca.some((t) => rq.has(t) || P.has(t)); // the candidate's city is the typed / Google city
