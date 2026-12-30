@@ -198,7 +198,7 @@ test('sinceDate: jumps over old reviews of one language and never over a new one
 });
 // Like Agoda on 30 Dec 2026: every language can be asked for alone; one without reviews answers like a failed call; some reviews
 // are in several language lists (Agoda translates them); a list of several languages is one block per language.
-function languageHotel({ sources, rnd }) { // sources: Map provider -> { all: [...], lists: Map number -> rows }
+function languageHotel({ sources, rnd, half = false }) { // sources: Map provider -> { all: [...], lists: Map number -> rows }
     const ctx = mockCtx((b) => {
         const f = b.filters.language; const out = []; const totals = [];
         for (const [id, s] of sources) {
@@ -209,7 +209,11 @@ function languageHotel({ sources, rnd }) { // sources: Map provider -> { all: [.
         return { comments: out, providerList: out.length ? totals : [] };
     });
     const real = ctx.http.request;
-    ctx.http.request = async (u, o) => { const r = await real(u, o); for (let i = rnd(9); i > 0; i--) await new Promise((f) => setImmediate(f)); return rnd(5) < 2 ? { data: { comments: [], providerList: [] } } : r; };
+    ctx.http.request = async (u, o) => {
+        const r = await real(u, o); for (let i = rnd(9); i > 0; i--) await new Promise((f) => setImmediate(f));
+        if (half && !rnd(12)) r.data.comments = r.data.comments.filter((c) => c.providerId !== 332); // the other source answers alone
+        return rnd(5) < 2 ? { data: { comments: [], providerList: [] } } : r;
+    };
     return ctx;
 }
 test('sinceDate: large hotels are read language by language, and no new review is lost (200 made-up hotels)', async () => {
@@ -225,7 +229,7 @@ test('sinceDate: large hotels are read language by language, and no new review i
             for (const [n, l] of lists) if (n !== 1 && !rnd(3)) lists.set(n, [...l, ...lists.get(1).slice(0, 40)].sort((a, b) => b.reviewDate.localeCompare(a.reviewDate)));
             sources.set(providerId, { all, lists });
         }
-        const ctx = languageHotel({ sources, rnd });
+        const ctx = languageHotel({ sources, rnd, half: true });
         const providers = [['agoda'], ['agoda', 'booking']][h % 2];
         const rows = await collect(agoda.fetchReviews({ hotelId: '1' }, { providers, sinceDate: since }, ctx));
         const want = [...sources].filter(([id]) => id === 332 || providers.length > 1).flatMap(([, s]) => s.all).filter((c) => new Date(c.reviewDate) >= since).map((c) => c.hotelReviewId).sort();

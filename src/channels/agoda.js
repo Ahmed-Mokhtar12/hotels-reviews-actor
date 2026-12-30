@@ -185,10 +185,10 @@ function outline(data, raw) {
     return `totals ${(data?.providerList || []).map((x) => x.totalIndex)} ${blocks.length > 8 ? `${blocks.length} blocks ${blocks[0].from}..${blocks.at(-1).to}` : blocks.map((b) => `${b.lang}:${b.n}:${b.from}..${b.to}`).join(' ')}`;
 }
 
-/** Fetch one mixed page (Agoda returns ~50 per provider per page regardless of providerIds). */
-async function fetchMixedPage(ctx, hotelId, page, stats, languages = ALL, gone = () => false, tries = MAX_TRIES) {
+/** want = provider ids the caller needs, known = their totals so far. Fetch one mixed page (Agoda returns ~50 per provider per page regardless of providerIds). */
+async function fetchMixedPage(ctx, hotelId, page, stats, languages = ALL, { gone = () => false, tries = MAX_TRIES, want = [], known = {} } = {}) {
     const sleep = ctx.sleep || realSleep;
-    let data = null; let hidden = 0;
+    let data = null; let hidden = 0; let half = null; let halves = 0;
     for (let attempt = 1; attempt <= tries; attempt++) {
         if (attempt > 1) await sleep((attempt <= 10 ? 400 : 10000) + Math.floor(Math.random() * 1000)); // 9 quick ones, then 10 s apart
         if (gone()) break;
@@ -207,12 +207,18 @@ async function fetchMixedPage(ctx, hotelId, page, stats, languages = ALL, gone =
         data = res?.data || null;
         const raw = Array.isArray(data?.comments) ? data.comments : [];
         ctx.trace?.(`agoda ${hotelId} [${languages.length > 4 ? `${languages.slice(0, 3)}..${languages.length}` : languages}] page ${page} try ${attempt}: ${raw.length || '-'} ${Date.now() - t0} ms, ${outline(data, raw)}`);
-        if (raw.length) return { comments: raw, data, empty: false };
-        // A failed answer has no totals at all. Totals without reviews, twice: Agoda counts them but does not show them.
-        if (languages !== ALL && data?.providerList?.length && ++hidden >= 2) return { comments: raw, data, empty: false };
+        const lacking = raw.length && data.providerList?.length ? want.filter((id) => {
+            const total = totalFor(data, id) || (languages === ALL ? known[id] : undefined) || 0;
+            return !raw.some((c) => Number(c.providerId) === id) && (total ? (page - 1) * PAGE_SIZE < total : known[id] !== 0);
+        }) : [];
+        if (raw.length && !lacking.length) return { comments: raw, data, empty: false };
+        // One source is missing although it should have reviews here: ask again, and believe it only when it is said again and again (Agoda's own total speaks against it), or twice when there is no total.
+        if (raw.length) { half = { comments: raw, data, empty: false }; if (++halves >= (lacking.some((id) => totalFor(data, id) || known[id]) ? 6 : 2)) return half; continue; }
+        // A failed answer has no totals at all. Totals without reviews, again and again: Agoda counts them but does not show them.
+        if (languages !== ALL && data?.providerList?.length && ++hidden >= 6) return { comments: raw, data, empty: false };
         if (stats) stats.empty++;
     }
-    return { comments: [], data, empty: true };
+    return (tries === MAX_TRIES && half) || { comments: [], data, empty: true };
 }
 
 export async function* fetchReviews(target, opts = {}, ctx = {}) {
@@ -245,7 +251,7 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
     for (let page = 1; ; page++) {
         const active = providers.filter((p) => !st.get(p.providerId).done);
         if (!active.length || emitted >= max) break;
-        const r = await fetchMixedPage(ctx, hotelId, page, stats);
+        const r = await fetchMixedPage(ctx, hotelId, page, stats, ALL, { want: active.map((p) => p.providerId), known: meta.totals });
         const data = r.data || {};
         if (data.reviewPageUrl && !meta.url) meta.url = `${BASE}${data.reviewPageUrl}`;
         if (Array.isArray(data.providerList) && data.providerList.length) {
@@ -320,7 +326,7 @@ const SELDOM = Array.from({ length: 88 }, (_, i) => i + 2).filter((n) => !OFTEN.
  */
 async function byLanguage({ ctx, meta, hotelId, stats, srcs, keep, full, lost }) {
     let stop = false;
-    const get = (langs, page, tries) => fetchMixedPage(ctx, hotelId, page, stats, langs, () => stop, tries);
+    const get = (langs, page, tries) => fetchMixedPage(ctx, hotelId, page, stats, langs, { gone: () => stop, tries, want: srcs.map((s) => s.p.providerId), known: meta.totals });
     const total = (r, s) => totalFor(r.data, s.p.providerId) || 0;
     const pages = (r) => Math.max(...srcs.map((s) => Math.ceil(total(r, s) / PAGE_SIZE)));
     const pool = async (jobs, fn) => {
@@ -374,7 +380,7 @@ async function* newestFirst({ hotelId, providers, opts, ctx, meta, stats, max, i
     const early = new Map(); const settled = new Map(); let pos = 0; let read_ = 0; // pages asked ahead; those answered; the page we are at; how many were read
     const ask = (page) => {
         if (!early.has(page)) {
-            const p = fetchMixedPage(ctx, hotelId, page, stats, ALL, () => page < pos);
+            const p = fetchMixedPage(ctx, hotelId, page, stats, ALL, { gone: () => page < pos, want: providers.map((p) => p.providerId), known: meta.totals });
             early.set(page, p);
             p.then((r) => { if (early.has(page)) settled.set(page, r); }, () => {});
         }
@@ -459,7 +465,7 @@ async function* newestFirst({ hotelId, providers, opts, ctx, meta, stats, max, i
     // 2. the other languages
     const open = () => all.filter((s) => s.tail <= pagesOf(s));
     if (!ended && open().length) {
-        const en = await fetchMixedPage(ctx, hotelId, 1, stats, ENGLISH);
+        const en = await fetchMixedPage(ctx, hotelId, 1, stats, ENGLISH, { want: open().map((s) => s.p.providerId), known: meta.totals });
         for (const s of en.empty ? [] : open()) {
             const same = new Set(en.comments.filter((c) => Number(c.providerId) === s.p.providerId).map((c) => `${s.p.source}:${c.hotelReviewId}`));
             // Only if the whole list really starts with the English part; if not, every page is read.
@@ -474,7 +480,7 @@ async function* newestFirst({ hotelId, providers, opts, ctx, meta, stats, max, i
                 s.seen.add(row.reviewId);
                 if (s.rule.take(row.reviewId, row.reviewDate)) s.rows.push(row);
             }
-            return [s, { old: rows.length > 0 && rows.every(isOld) }];
+            return [s, { old: rows.every(isOld) }];
         }));
         const lost = (what) => { missing.push(what); ctx.partial = true; ctx.partialReason = `agoda_pages_missing:${missing.join(',')}`; };
         const behind = Math.max(0, ...open().map((s) => pagesOf(s) - s.tail + 1));

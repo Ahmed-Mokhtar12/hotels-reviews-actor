@@ -83,7 +83,7 @@ const free = offer?.status === 'active' ? offer : null;
 if (free) log.info(`Free offer: reviews in this run are not charged (${free.used} of ${free.maxReviews} used, until ${free.until}).`);
 else if (offer) log.warning(`Your free offer has ${offer.status === 'ended' ? `ended (${offer.until})` : `been used up (${offer.maxReviews} reviews)`}. Reviews in this run are charged at the normal price.`);
 let offerFull = false;
-const http = await createHttp({ useDatacenterProxy: input.useDatacenterProxy !== false, minDelayMs: 350, hostDelays: { 'www.agoda.com': Number(input.agodaDelayMs) || 800, 'www.hrs.de': 1500, 'tophotels.ru': 2000, 'www.votpusk.ru': 1500 } });
+const http = await createHttp({ useDatacenterProxy: input.useDatacenterProxy !== false, minDelayMs: 350, hostDelays: { 'www.agoda.com': Number(input.agodaDelayMs) || 500, 'www.hrs.de': 1500, 'tophotels.ru': 2000, 'www.votpusk.ru': 1500 } });
 
 let resi = null;
 const getResi = async () => (resi ||= await createResiHttp({ maxProxyMB: Number(input.maxProxyMB) > 0 ? Number(input.maxProxyMB) : 300 }));
