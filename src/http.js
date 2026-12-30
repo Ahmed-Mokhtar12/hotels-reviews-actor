@@ -14,6 +14,16 @@ export async function createHttp({ useDatacenterProxy = false, minDelayMs = 400,
     }
     let last = 0; let session = 0; // eslint-disable-line no-unused-vars
     const hostNext = new Map();
+    const paused = new Map(); // host -> { until, streak, total }
+    // The site shows that it is asked too much: nobody asks it for a while, longer each time it happens again soon after.
+    function pause(host, { stepMs = 20000, maxMs = 60000, budgetMs = 240000 } = {}) {
+        const p = paused.get(host) || { until: 0, streak: 0, total: 0 };
+        if (p.until > Date.now()) return true; // already resting; this answer was still on its way
+        if (p.total >= budgetMs) return false;
+        p.streak = Date.now() - p.until < 15000 ? p.streak + 1 : 1;
+        const ms = Math.min(stepMs * p.streak, maxMs); p.until = Date.now() + ms; p.total += ms; paused.set(host, p);
+        return true;
+    }
     const jar = new Map(); // host -> Map(name -> value); plain cookie handling like any HTTP client
     const cookieHeader = (host) => { const m = jar.get(host); return m && m.size ? [...m].map(([k, v]) => `${k}=${v}`).join('; ') : null; };
     const storeCookies = (host, res) => {
@@ -30,6 +40,11 @@ export async function createHttp({ useDatacenterProxy = false, minDelayMs = 400,
         const slot = Math.max(Date.now(), (hostNext.get(h) || 0));
         hostNext.set(h, slot + gap);
         if (slot > Date.now()) await sleep(slot - Date.now());
+        while ((paused.get(h)?.until || 0) > Date.now()) {
+            await sleep(paused.get(h).until - Date.now());
+            const again = Math.max(Date.now(), hostNext.get(h) || 0); hostNext.set(h, again + gap);
+            if (again > Date.now()) await sleep(again - Date.now());
+        }
         last = Date.now();
         let dispatcher;
         if (rotate && proxyConfig) dispatcher = new ProxyAgent(await proxyConfig.newUrl(`s${++session}`));
@@ -52,5 +67,5 @@ export async function createHttp({ useDatacenterProxy = false, minDelayMs = 400,
         let data = null; try { data = JSON.parse(text); } catch { /* html */ }
         return { status: res.status, text, data, url: res.url };
     }
-    return { request, hasProxy: !!proxyConfig };
+    return { request, pause, hasProxy: !!proxyConfig };
 }
