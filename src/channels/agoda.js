@@ -1,5 +1,5 @@
 // Agoda channel: reviews from Agoda (provider 332) and Booking.com via Agoda (provider 3038).
-// Plain HTTP via ctx.http (src/http.js). Datacenter rotation ONLY for Agoda empty-200 pages (owner-approved, max 4 extra tries).
+// Plain HTTP via ctx.http (src/http.js). Datacenter rotation ONLY for Agoda empty-200 pages (owner-approved, max 2 of 16 tries).
 import { makeReview } from '../schema.js';
 import { cutoffOf, stopRule } from './_paging.js';
 
@@ -10,7 +10,7 @@ export const REVIEWS_URL = `${BASE}/api/cronos/property/review/ReviewComments`;
 export const SUGGEST_URL = `${BASE}/api/cronos/search/GetUnifiedSuggestResult/3/16/1/0/en-us/`;
 export const PAGE_SIZE = 50;            // 100 returns empty
 export const SORT_MOST_RECENT = 1;      // reviewsSortOptions: 1 "Most recent", 2/3 rating, 7 helpful
-export const MAX_EXTRA_TRIES = 4;       // bounded re-ask for empty-200 pages
+export const MAX_EXTRA_TRIES = 2;       // bounded re-ask for empty-200 pages
 
 export const PROVIDERS = {
     agoda: { providerId: 332, source: 'agoda', via: 'agoda' },
@@ -171,22 +171,22 @@ export function mapComment(c, { hotelId, hotelUrl, hotelName, includeReviewerNam
  */
 // Agoda answers more than half of all calls with an empty page. Without cookies that is a coin toss for every call (30 Dec 2026: 290
 // calls), so asking again soon is enough; the pause between two calls to Agoda stays the same (hostDelays in main.js). Sometimes it
-// lasts for a minute or two (22 Dec): the later attempts wait longer. 16 attempts over about 1.5 minutes, 5th-8th via datacenter proxy.
+// lasts for a minute or two (22 Dec): the later attempts wait longer. 16 attempts over about 1.5 minutes, two of the last via datacenter proxy.
 export const MAX_TRIES = 16;
-const PROXY_FROM = 5;
+const PROXY_FROM = 13; // through the datacenter proxy a call often hangs (35 s each, 30 Dec 2026): last resort only, with a short time limit
 
 /** Fetch one mixed page (Agoda returns ~50 per provider per page regardless of providerIds). */
 async function fetchMixedPage(ctx, hotelId, page, stats, languages = ALL, gone = () => false, tries = MAX_TRIES) {
     const sleep = ctx.sleep || realSleep;
     let data = null; let hidden = 0;
     for (let attempt = 1; attempt <= tries; attempt++) {
-        if (attempt > 1) await sleep((attempt <= 8 ? 400 : 10000) + Math.floor(Math.random() * 1000)); // 7 quick ones, then 10 s apart
+        if (attempt > 1) await sleep((attempt <= 10 ? 400 : 10000) + Math.floor(Math.random() * 1000)); // 9 quick ones, then 10 s apart
         if (gone()) break;
         let res; const t0 = Date.now();
         try {
             res = await ctx.http.request(REVIEWS_URL, {
                 method: 'POST', headers: API_HEADERS, json: buildBody(hotelId, page, PROVIDERS.agoda.providerId, true, languages), cookies: false,
-                rotate: attempt >= PROXY_FROM && attempt < PROXY_FROM + MAX_EXTRA_TRIES,
+                ...(attempt >= PROXY_FROM && attempt < PROXY_FROM + MAX_EXTRA_TRIES ? { rotate: true, timeoutMs: 8000 } : { rotate: false }),
             });
         } catch (e) {
             if (e?.name === 'BlockedError') throw e; // never retry a block

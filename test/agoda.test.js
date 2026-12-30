@@ -289,11 +289,11 @@ test('booking only: providers filter yields only booking rows', async () => {
 });
 
 test('empty-200 re-ask: recovers, last tries rotate proxy', async () => {
-    const ctx = mockCtx((b, n) => (n < 7 ? empty(POOL) : structuredClone(POOL)));
+    const ctx = mockCtx((b, n) => (n < 13 ? empty(POOL) : structuredClone(POOL)));
     const rows = await collect(agoda.fetchReviews({ hotelId: '239394' }, { maxReviews: 10 }, ctx));
     assert.equal(rows.length, 10);
     assert.equal(ctx.calls[0].rotate, false);
-    assert.equal(ctx.calls[6].rotate, true);
+    assert.equal(ctx.calls[11].rotate, false); assert.equal(ctx.calls[12].rotate, true); assert.equal(ctx.calls[12].timeoutMs, 8000);
     assert.equal(ctx.partial, undefined);
 });
 
