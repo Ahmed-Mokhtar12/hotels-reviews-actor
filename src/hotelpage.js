@@ -44,18 +44,20 @@ export function secondProof(page, panel) {
 
 // Does the name on Google belong to the pasted link? For a home page every word that is the hotel's own must be there:
 // "Amwaj Rotana" may have rotana.com as its website, but rotana.com does not say Amwaj.
-function nameFits(url, page, name) {
+function nameFits(url, page, name, area) {
     const root = !segs(url).length;
     const said = [domainWords(url), ...linkNames(url), ...segs(url), page?.name, page?.siteName, page?.title, page?.ogTitle].filter(Boolean).join(' ');
     const words = new Set(tokens(said)); const run = tokens(said.replace(/\s+/g, '')).join('') + tokens(domainWords(url).replace(/\s+/g, '')).join('');
     const own = ownWords(headName(name)); const list = own.length ? own : tokens(headName(name));
     const has = (w) => words.has(w) || (w.length >= 3 && run.includes(w));
-    return list.length > 0 && (root ? list.every(has) : list.some(has));
+    if (list.length > 0 && (root ? list.every(has) : list.some(has))) return true;
+    // "fourseasons.com/istanbul" says the brand and the city, Google adds "At Sultanahmet". Fine for the hotel's own page, unless it gives another name.
+    return !root && !page?.name && tokens(headName(name)).some((w) => w.length > 4 && !isCommonWord(w) && !/^(hotels?|resorts?|suites?|palace|grand|inns?)$/.test(w) && !area.includes(w) && has(w));
 }
 
 /** What to ask Google, best first. Always with the city, its state and country as typed. */
 export function questions(url, page, city) {
-    const bits = page ? [page.siteName, ...`${page.ogTitle} | ${page.title}`.split(/\s+[|–—\-:•]\s+|\s*\|\s*/)].map(clean).filter((x) => x.length > 3 && x.length < 70 && LOOKS_HOTEL.test(x) && !/^(the )?(hotels?|resorts?)$/i.test(x)) : [];
+    const bits = page ? [page.siteName, ...`${page.ogTitle} | ${page.title}`.split(/\s+[|–—\-:•]\s+|\s*\|\s*/)].map(clean).filter((x) => x.length > 3 && x.length < 70 && LOOKS_HOTEL.test(x) && !/^(the )?(hotels?|resorts?)( (in|near|and|&) .*)?$/i.test(x)) : [];
     const place = city || [page?.city, page?.region].filter(Boolean).join(', ');
     const add = (n) => { const have = tokens(n); const rest = String(place).split(',').map((x) => x.trim()).filter((x) => x && !tokens(x).every((t) => have.includes(t))); return [n, ...rest].join(rest.length ? ', ' : ''); };
     const last = linkNames(url); const path = segs(url).map((x) => x.replace(/[-_+]+/g, ' ')).filter((x) => /[a-z]{4}/.test(x)).join(' ');
@@ -109,12 +111,15 @@ export async function findByPage({ url, city }, { http, resi, tape = null, log =
     const deep = urls.some((u) => segs(u).length); const best = urls.find((u) => segs(u).length) || urls[0];
     const g = google || openGoogle(resi, { tape });
     const cards = new Map(); let asked = 0; let answered = 0; let differs = null;
+    // Which hotels of a list to open: those that share most words with the link and the page, the city aside.
+    const clue = new Set(tokens([...segs(best), ...linkNames(best), domainWords(best), page?.name, page?.ogTitle].filter(Boolean).join(' ').replace(/[-_]+/g, ' ')).filter((t) => !tokens(city).includes(t) && !isCommonWord(t) && !/^(hotels?|resorts?|the)$/.test(t)));
+    const fit = (n) => tokens(n).filter((t) => clue.has(t)).length;
     const judge = (x) => {
         const link = same(x.p.site); const second = secondProof(page, x.p);
         let fits = cityFits(city, x.name, x.p.address);
         // Google writes the suburb; the hotel's page says which city that is. The spot must be proven then.
         if (fits !== 'yes' && city && second && cityFits(city, '', x.p.address, `${page.city || ''} ${page.region || ''}`) === 'yes') fits = 'yes';
-        const named = nameFits(best, page, x.name);
+        const named = nameFits(best, page, x.name, [...tokens(city), ...tokens(x.p.address)]);
         const exact = page?.name ? Math.max(matchScore(clean(page.name), x.name), matchScore(clean(page.name), x.name, areaOf(x.p.address).join(' '))) >= 0.9 : false;
         return { ...x, link, second, fits, named, exact };
     };
@@ -134,7 +139,6 @@ export async function findByPage({ url, city }, { http, resi, tape = null, log =
     for (const q of questions(best, page, city)) {
         let s = null;
         try { asked++; s = await g.search(q); answered++; } catch (e) { if (e?.name === 'BudgetError') throw e; log?.warning?.(`Google search for the hotel page: ${e.message}`); continue; }
-        const own = ownWords(q); const fit = (n) => tokens(n).filter((t) => own.includes(t)).length;
         const list = s.hotel ? [s.hotel] : s.list.map((c) => [fit(c.name), c]).sort((a, b) => b[0] - a[0]).map(([n, c], i) => (n || i < 2 ? c : null)).filter(Boolean).slice(0, 5);
         for (const c of list) {
             if (cards.has(c.entity) || cards.size >= MAX_CARDS) continue;
@@ -151,7 +155,7 @@ export async function findByPage({ url, city }, { http, resi, tape = null, log =
     if (!answered) return { status: 'unavailable' };
     const all = [...cards.values()].filter((x) => x.fits !== 'no');
     const group = !deep && (all.some((x) => x.link === 'host') || (page && page.hotels > 1));
-    const close = all.filter((x) => x.link === 'same' || (x.second && x.named) || (x.named && ['host', 'none'].includes(x.link) && (x.exact || fitsLink(best, page, x.name))));
+    const close = all.filter((x) => x.link === 'same' || (x.second && x.named) || (x.named && (x.exact || fitsLink(best, page, x.name))));
     if (group) return { status: 'not_one_hotel', choices: all.filter((x) => ['host', 'same'].includes(x.link)).slice(0, 5).map(offer) };
     if (close.length) return { status: 'choose', choices: close.slice(0, 5).map(offer) };
     if (opened.state === 'gone') return { status: 'not_found', gone: true };

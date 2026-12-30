@@ -97,6 +97,16 @@ test('a link that names only the brand is proven by the website button; a page G
     assert.deepEqual(g, { status: 'page_only', name: 'Gewan Hotel Cairo' }); assert.doesNotMatch(answerFor(g, { city: 'Cairo' }).message, /does not exist/);
 });
 
+test('own page that says brand and city only: found; a like hotel with another website is offered, never read', async () => {
+    const a = { name: 'Four Seasons Hotel Istanbul At The Bosphorus', entity: E1, address: 'Beşiktaş/İstanbul, Türkiye', site: 'https://www.fourseasons.com/bosphorus/?utm=1' }; const b = { name: 'Four Seasons Hotel Istanbul At Sultanahmet', entity: E2, address: 'Sultanahmet, 34122 Fatih/İstanbul, Türkiye', site: 'https://www.fourseasons.com/istanbul/?utm=1' };
+    const r = await find({ url: 'https://www.fourseasons.com/istanbul/', city: 'Istanbul' }, world([a, b])); assert.deepEqual([r.status, r.hotel?.entity], ['found', E2]);
+    const s = await find({ url: 'https://www.itchotels.com/in/en/sheraton-new-delhi', city: 'New Delhi' }, world([{ name: 'Sheraton New Delhi Hotel', entity: E1, address: 'Saket, New Delhi, Delhi 110017, India', site: 'https://www.marriott.com/en-us/hotels/delsn-sheraton-new-delhi-hotel/overview/' }]));
+    assert.equal(s.status, 'choose'); assert.equal(s.choices.length, 1);
+    const crowd = Array.from({ length: 12 }, (_, i) => ({ name: `Marriott Tower ${i}`, entity: `ChcIzzzzzzzzzzzzz${String(i).padStart(2, '0')}`, address: 'Dubai - United Arab Emirates', site: `https://www.marriott.com/en-us/hotels/dxba${i}-x/overview/` }));
+    const m = await find({ url: 'https://www.marriott.com/en-us/hotels/dxbsz-residence-inn-sheikh-zayed-road-dubai/overview/', city: 'Dubai' }, world([...crowd, { name: 'Residence Inn by Marriott Sheikh Zayed Road, Dubai', entity: E1, address: 'Sheikh Zayed Rd - Dubai - United Arab Emirates', site: 'https://www.marriott.com/en-us/hotels/dxbsz-residence-inn-sheikh-zayed-road-dubai/overview/?scid=1' }]));
+    assert.deepEqual([m.status, m.hotel?.entity], ['found', E1]);
+});
+
 test('a picked hotel is opened by its link, and its city is still checked', async () => {
     assert.equal((await openChosen(E1, 'Vienna', world([sacher]))).status, 'found');
     assert.equal((await openChosen(E1, 'Dubai', world([sacher]))).status, 'city_differs');
