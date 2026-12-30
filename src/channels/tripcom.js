@@ -65,9 +65,9 @@ export function parseTarget(input) {
 
 // repeatComment 1 hides what Ctrip folds away as "repeated": 150 of 292 reviews of one hotel, 87 of 762 of another, most of them
 // real ones (30 Dec 2026). With 0 the list holds every review the site counts.
-export function buildBody(hotelId, pageIndex, { pageSize = DEFAULT_PAGE_SIZE, orderBy = DEFAULT_ORDER_BY, locale = 'en-US' } = {}) {
+export function buildBody(hotelId, pageIndex, { pageSize = DEFAULT_PAGE_SIZE, orderBy = DEFAULT_ORDER_BY, locale = 'en-US', oldWay = false } = {}) {
     return {
-        hotelId: Number(hotelId), pageIndex, pageSize, repeatComment: 0, needStaticInfo: false,
+        hotelId: Number(hotelId), pageIndex, pageSize, repeatComment: oldWay ? 1 : 0, needStaticInfo: false,
         functionOptions: ['integratedTopComment'], orderBy,
         head: { platform: 'PC', cver: '0', bu: 'HBU', group: 'ctrip', locale, timezone: '8', currency: 'USD', pageId: '102003', isSSR: false },
     };
@@ -169,7 +169,7 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
     for (let page = 1; page <= Math.min(totalPages, MAX_PAGES); page++) {
         let res;
         try {
-            res = await ctx.http.request(API_URL, { method: 'POST', headers: API_HEADERS, json: buildBody(t.hotelId, page, { pageSize, orderBy, locale }) });
+            res = await ctx.http.request(API_URL, { method: 'POST', headers: API_HEADERS, json: buildBody(t.hotelId, page, { pageSize, orderBy, locale, oldWay: opts.oldWay === true }) });
             const ack = res.data?.ResponseStatus?.Ack;
             if (!res.data || (ack && ack !== 'Success') || !res.data.data) throw new Error(`ctrip API Ack=${ack || 'none'}`);
         } catch (err) {

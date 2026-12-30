@@ -132,3 +132,7 @@ test('fetchReviews: BlockedError on later page propagates without retry', async 
     await assert.rejects(async () => { for await (const r of ch.fetchReviews({ channel: 'tripcom', hotelId: '1', extra: {} }, {}, { http })) out.push(r); }, BlockedError);
     assert.equal(out.length, 10); assert.equal(http.calls.length, 2);
 });
+test('oldWay hides folded reviews again', async () => {
+    const { buildBody } = await import('../src/channels/tripcom.js');
+    assert.equal(buildBody('1', 1).repeatComment, 0); assert.equal(buildBody('1', 1, { oldWay: true }).repeatComment, 1);
+});

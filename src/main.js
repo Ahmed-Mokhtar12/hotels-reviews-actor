@@ -42,6 +42,9 @@ const channelConcurrency = Math.min(Math.max(Number(input.channelConcurrency) ||
 const autoMatchOn = input.autoMatch !== false;
 const matchOnly = input.matchOnly === true; // which hotel each site has for every line, free, no reviews
 const MATCH_ONLY_MAX = input.recordAnswers ? 250 : 25; // we pay for the searches
+// Switch back per site, without new code: the way of reading before v0.20, for "agoda" (one cached list) and "tripcom" (folded reviews hidden).
+// For everyone: environment variable OLD_WAY of the Actor version ("agoda,tripcom"), then build again. For one run: hidden input oldWay.
+const OLD_WAY = new Set([...String(process.env.OLD_WAY || '').split(','), ...[input.oldWay || []].flat()].map((x) => String(x).trim()).filter(Boolean));
 const tape = input.recordAnswers ? createTape() : null;
 const filter = makeFilter({ ...input, languages: settings.languages, language: undefined });
 const alertBelow = input.alertBelowRating != null && input.alertBelowRating !== '' ? Number(input.alertBelowRating) : null;
@@ -87,7 +90,7 @@ const free = offer?.status === 'active' ? offer : null;
 if (free) log.info(`Free offer: reviews in this run are not charged (${free.used} of ${free.maxReviews} used, until ${free.until}).`);
 else if (offer) log.warning(`Your free offer has ${offer.status === 'ended' ? `ended (${offer.until})` : `been used up (${offer.maxReviews} reviews)`}. Reviews in this run are charged at the normal price.`);
 let offerFull = false;
-const http = await createHttp({ useDatacenterProxy: input.useDatacenterProxy !== false, minDelayMs: 350, hostDelays: { 'www.agoda.com': Number(input.agodaDelayMs) || 800, 'www.hrs.de': 1500, 'tophotels.ru': 2000, 'www.votpusk.ru': 1500 } });
+const http = await createHttp({ useDatacenterProxy: input.useDatacenterProxy !== false, minDelayMs: 350, hostDelays: { 'www.agoda.com': Number(input.agodaDelayMs) || 500, 'www.hrs.de': 1500, 'tophotels.ru': 2000, 'www.votpusk.ru': 1500 } });
 
 let resi = null;
 const getResi = async () => (resi ||= await createResiHttp({ maxProxyMB: Number(input.maxProxyMB) > 0 ? Number(input.maxProxyMB) : 300 }));
@@ -260,7 +263,7 @@ async function processTarget(target, raw) {
         return;
     }
     const state = onlyNew ? await loadState(target.channel, hid, runId) : null;
-    const ctx = { http, resi: isResi ? await getResi() : null, log, partial: false, partialReason: null, hotelMeta: null };
+    const ctx = { http, trace: tape ? (m) => log.info(m) : null, resi: isResi ? await getResi() : null, log, partial: false, partialReason: null, hotelMeta: null };
     if (target.bookingUrl && !sources.length) {
         await pushInfo(makeError({ input: raw, source: 'booking', code: 'CHANNEL_DISABLED', message: 'Booking.com URL given but "booking" is not selected in channels' }));
         return;
@@ -273,7 +276,7 @@ async function processTarget(target, raw) {
     const stopAtDate = known.length ? new Date(Math.min(...known)) : null;
     const earlier = sources.flatMap((src) => ledger.earlierReviews(src, hid));
     const opts = { recheck: includeUpdates, maxReviews: (filter.active ? maxReviews * filter.scanFactor : maxReviews) + (includeUpdates ? state.ids.size : 0), sinceDate, stopAtDate, includeReviewerNames, knownIds: state?.ids || new Set(), onlyNew, resume: earlier.length > 0 || sources.some((src) => state?.open[src]),
-        providers: target.channel === 'agoda' ? sources : null, language: filter.languages[0] || null, agodaWarmup: input.agodaWarmup, tophotelsFullText: input.tophotelsFullText === true };
+        providers: target.channel === 'agoda' ? sources : null, language: filter.languages[0] || null, agodaWarmup: input.agodaWarmup, oldWay: OLD_WAY.has(target.channel), tophotelsFullText: input.tophotelsFullText === true };
     const got = [...earlier]; const perSource = {}; const scanned = {}; const filteredOut = {};
     const takenPer = {}; let taken = earlier.length; let pending = []; let pendingSince = 0;
     for (const row of earlier) { takenPer[row.source] = (takenPer[row.source] || 0) + 1; perSource[row.source] = (perSource[row.source] || 0) + 1; }
@@ -382,7 +385,7 @@ async function processTarget(target, raw) {
             partial: ctx.partial, partialReason: ctx.partialReason }));
     }
     await pushInfo(summaries);
-    log.info(`${raw}: ${got.length} reviews ${JSON.stringify(perSource)}${updates ? ` + ${updates} changed` : ''}${ctx.stats ? ` calls=${ctx.stats.calls} empty=${ctx.stats.empty}` : ''}${ctx.partial ? ` (partial: ${ctx.partialReason})` : ''}`);
+    log.info(`${raw}: ${got.length} reviews ${JSON.stringify(perSource)}${updates ? ` + ${updates} changed` : ''}${ctx.stats ? ` calls=${ctx.stats.calls} empty=${ctx.stats.empty}${ctx.stats.repeats ? ` limited=${ctx.stats.repeats}` : ''}` : ''}${ctx.partial ? ` (partial: ${ctx.partialReason})` : ''}`);
 }
 
 // What this run can cost at most, said before the first review is read.

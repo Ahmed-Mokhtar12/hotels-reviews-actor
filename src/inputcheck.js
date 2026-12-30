@@ -8,7 +8,7 @@ import { NAME_SEARCH, LOCAL_PARTNERS } from './match.js';
 export const FIELDS = ['hotelPages', 'hotels', 'searchLocation', 'maxHotels', 'onlyHotels', 'minHotelReviews', 'autoMatch', 'channels', 'matchOnly', 'maxReviewsPerHotel', 'sinceDate', 'untilDate', 'maxReviewsTotal',
     'includeReviewerNames', 'tophotelsFullText', 'minRating', 'maxRating', 'languages', 'keywords', 'excludeKeywords', 'travelerTypes', 'onlyWithText', 'onlyWithHotelReply', 'onlyNew', 'includeUpdates', 'stateKey', 'forgetSavedLinks',
     'alertBelowRating', 'slackWebhookUrl', 'webhookUrl', 'notifyOnlyIfNew', 'aiSummary', 'anthropicApiKey', 'resetState', 'filterScanFactor', 'maxConcurrency', 'channelConcurrency', 'useDatacenterProxy', 'maxProxyMB'];
-const HIDDEN = ['searchLocations', 'language', 'agodaDelayMs', 'agodaWarmup', 'healthCheck', 'recordAnswers'];
+const HIDDEN = ['searchLocations', 'language', 'agodaDelayMs', 'agodaWarmup', 'healthCheck', 'recordAnswers', 'oldWay'];
 // Names other scrapers use for the same thing. A wrong name would run with our default instead, and could cost more than meant.
 const ALIAS = {
     hotels: ['hotel', 'hotelname', 'hotelnames', 'hotelurl', 'hotelurls', 'url', 'urls', 'starturl', 'starturls', 'query', 'queries', 'search', 'searchterms', 'searchstrings', 'searchqueries', 'names', 'name', 'links', 'propertyurls', 'placeurls', 'hotelids', 'hotelid'],

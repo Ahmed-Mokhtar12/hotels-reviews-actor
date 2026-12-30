@@ -1,5 +1,5 @@
 // Agoda channel: reviews from Agoda (provider 332) and Booking.com via Agoda (provider 3038).
-// Plain HTTP via ctx.http (src/http.js). Datacenter rotation ONLY for Agoda empty-200 pages (owner-approved, max 4 extra tries).
+// Plain HTTP via ctx.http (src/http.js). Datacenter rotation ONLY for Agoda empty-200 pages (owner-approved, max 2 of 24 tries).
 import { makeReview } from '../schema.js';
 import { cutoffOf, stopRule } from './_paging.js';
 
@@ -10,7 +10,7 @@ export const REVIEWS_URL = `${BASE}/api/cronos/property/review/ReviewComments`;
 export const SUGGEST_URL = `${BASE}/api/cronos/search/GetUnifiedSuggestResult/3/16/1/0/en-us/`;
 export const PAGE_SIZE = 50;            // 100 returns empty
 export const SORT_MOST_RECENT = 1;      // reviewsSortOptions: 1 "Most recent", 2/3 rating, 7 helpful
-export const MAX_EXTRA_TRIES = 4;       // bounded re-ask for empty-200 pages
+export const MAX_EXTRA_TRIES = 2;       // bounded re-ask for empty-200 pages
 
 export const PROVIDERS = {
     agoda: { providerId: 332, source: 'agoda', via: 'agoda' },
@@ -169,23 +169,49 @@ export function mapComment(c, { hotelId, hotelUrl, hotelName, includeReviewerNam
  * Fetch one page for one provider with bounded re-ask on empty-200.
  * Returns { comments (only of this provider), data, empty:boolean, total }.
  */
-// Agoda answers about half of all calls with an empty page, in waves of up to a minute or two, whatever the request looks
-// like (22 Dec test, 8 request variants). Only asking again later helps: 16 attempts over ~2 minutes, 5th-8th via datacenter proxy.
-export const MAX_TRIES = 16;
-const PROXY_FROM = 5;
+// Agoda answers more than half of all calls with an empty page. Without cookies that is a coin toss for every call (30 Dec 2026: 290
+// calls), so asking again soon is enough; the pause between two calls to Agoda stays the same (hostDelays in main.js). Sometimes it
+// lasts for a minute or two (22 Dec): the later attempts wait longer. 24 attempts over about 1.5 minutes, two of the last via datacenter proxy.
+export const MAX_TRIES = 24;
+const PROXY_FROM = 20; // through the datacenter proxy a call often hangs (35 s each, 30 Dec 2026): last resort only, with a short time limit
 
-/** Fetch one mixed page (Agoda returns ~50 per provider per page regardless of providerIds). */
-async function fetchMixedPage(ctx, hotelId, page, stats, languages = ALL, gone = () => false) {
+const served = new WeakMap(); // reading of one hotel (its stats object) -> list -> page -> review ids
+/** True when this is another page of the same list once more, or the whole list in place of the language asked for. */
+function isRepeat(stats, languages, page, raw) {
+    if (!stats) return false;
+    if (!served.has(stats)) served.set(stats, new Map());
+    const lists = served.get(stats); const list = String(languages);
+    if (!lists.has(list)) lists.set(list, new Map());
+    const ids = raw.map((c) => `${c.providerId}:${c.hotelReviewId}`);
+    const like = (other) => other && ids.filter((x) => other.has(x)).length > 0.8 * Math.max(ids.length, other.size);
+    const front = !languages.includes(0) && !languages.includes(1) ? lists.get(String(ALL))?.get(1) : null; // the whole list starts with the English one
+    if (like(front) || [...lists.get(list)].some(([p, other]) => p !== page && like(other))) return true;
+    lists.get(list).set(page, new Set(ids));
+    return false;
+}
+
+/** For the call log: totals, and the languages in the order of Agoda's own reviews with the date each block starts and ends. */
+function outline(data, raw) {
+    const blocks = [];
+    for (const c of raw) if (Number(c.providerId) === PROVIDERS.agoda.providerId) {
+        const day = String(c.reviewDate).slice(2, 10); const b = blocks.at(-1);
+        if (b?.lang === c.translateSource) { b.n++; b.to = day; } else blocks.push({ lang: c.translateSource, n: 1, from: day, to: day });
+    }
+    return `totals ${(data?.providerList || []).map((x) => x.totalIndex)} ${blocks.length > 8 ? `${blocks.length} blocks ${blocks[0].from}..${blocks.at(-1).to}` : blocks.map((b) => `${b.lang}:${b.n}:${b.from}..${b.to}`).join(' ')}`;
+}
+
+/** want = provider ids the caller needs, known = their totals so far. Fetch one mixed page (Agoda returns ~50 per provider per page regardless of providerIds). */
+async function fetchMixedPage(ctx, hotelId, page, stats, languages = ALL, { gone = () => false, tries = MAX_TRIES, want = [], known = {} } = {}) {
     const sleep = ctx.sleep || realSleep;
-    let data = null;
-    for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
-        if (attempt > 1) await sleep(Math.min(1500 * 1.5 ** (attempt - 2), 10000) + Math.floor(Math.random() * 1500)); // backoff 1.5s→10s
+    let data = null; let hidden = 0; let half = null; let halves = 0; let repeats = 0;
+    for (let attempt = 1; attempt <= tries; attempt++) {
+        if (attempt > 1) await sleep((attempt <= 14 ? 400 : 4000) + Math.floor(Math.random() * 1000)); // 13 quick ones, then 4 s apart
         if (gone()) break;
-        let res;
+        let res; const t0 = Date.now();
         try {
             res = await ctx.http.request(REVIEWS_URL, {
-                method: 'POST', headers: API_HEADERS, json: buildBody(hotelId, page, PROVIDERS.agoda.providerId, true, languages),
-                rotate: attempt >= PROXY_FROM && attempt < PROXY_FROM + MAX_EXTRA_TRIES,
+                method: 'POST', headers: API_HEADERS, json: buildBody(hotelId, page, PROVIDERS.agoda.providerId, true, languages), cookies: false,
+                ...(attempt >= PROXY_FROM && attempt < PROXY_FROM + MAX_EXTRA_TRIES ? { rotate: true, timeoutMs: 8000 } : { rotate: false }),
             });
         } catch (e) {
             if (e?.name === 'BlockedError') throw e; // never retry a block
@@ -195,10 +221,27 @@ async function fetchMixedPage(ctx, hotelId, page, stats, languages = ALL, gone =
         if (stats) stats.calls++;
         data = res?.data || null;
         const raw = Array.isArray(data?.comments) ? data.comments : [];
-        if (raw.length) return { comments: raw, data, empty: false };
+        ctx.trace?.(`agoda ${hotelId} [${languages.length > 4 ? `${languages.slice(0, 3)}..${languages.length}` : languages}] page ${page} try ${attempt}: ${raw.length || '-'} ${Date.now() - t0} ms, ${outline(data, raw)}`);
+        // After some 250 calls from one address (30 Dec 2026) Agoda answers every later page with page 1, for at least 5 minutes; page 1 of
+        // any list stays right. Taken for real, that hides all reviews behind page 1. So: ask slower, and do without later pages.
+        if (raw.length && isRepeat(stats, languages, page, raw)) {
+            if (stats) stats.repeats = (stats.repeats || 0) + 1;
+            ctx.http.slower?.(new URL(REVIEWS_URL).hostname, 1000);
+            if (++repeats >= 3) return { comments: [], data, empty: true, limited: true };
+            continue;
+        }
+        const lacking = raw.length && data.providerList?.length ? want.filter((id) => {
+            const total = totalFor(data, id) || (languages === ALL ? known[id] : undefined) || 0;
+            return !raw.some((c) => Number(c.providerId) === id) && (total ? (page - 1) * PAGE_SIZE < total : known[id] !== 0);
+        }) : [];
+        if (raw.length && !lacking.length) return { comments: raw, data, empty: false };
+        // One source is missing although it should have reviews here: ask again, and believe it only when it is said again and again (Agoda's own total speaks against it), or twice when there is no total.
+        if (raw.length) { half = { comments: raw, data, empty: false }; if (++halves >= (lacking.some((id) => totalFor(data, id) || known[id]) ? 6 : 2)) return half; continue; }
+        // A failed answer has no totals at all. Totals without reviews, again and again: Agoda counts them but does not show them.
+        if (languages !== ALL && data?.providerList?.length && ++hidden >= 6) return { comments: raw, data, empty: false };
         if (stats) stats.empty++;
     }
-    return { comments: [], data, empty: true };
+    return (tries === MAX_TRIES && half) || { comments: [], data, empty: true };
 }
 
 export async function* fetchReviews(target, opts = {}, ctx = {}) {
@@ -218,7 +261,7 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
         // Normal page visit first (sets regular site cookies), like a browser opening the hotel's review page.
         try { await ctx.http.request(meta.url || `${BASE}/`, { headers: { accept: 'text/html' } }); } catch { /* ignore */ }
     }
-    if (cutoffOf(opts) != null || opts.onlyNew) {
+    if (!opts.oldWay && (cutoffOf(opts) != null || opts.onlyNew)) {
         yield* newestFirst({ hotelId, providers, opts, ctx, meta, stats, max, includeReviewerNames });
         return;
     }
@@ -231,7 +274,7 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
     for (let page = 1; ; page++) {
         const active = providers.filter((p) => !st.get(p.providerId).done);
         if (!active.length || emitted >= max) break;
-        const r = await fetchMixedPage(ctx, hotelId, page, stats);
+        const r = await fetchMixedPage(ctx, hotelId, page, stats, opts.oldWay ? [] : ALL, { want: active.map((p) => p.providerId), known: meta.totals });
         const data = r.data || {};
         if (data.reviewPageUrl && !meta.url) meta.url = `${BASE}${data.reviewPageUrl}`;
         if (Array.isArray(data.providerList) && data.providerList.length) {
@@ -292,6 +335,67 @@ const NEAR = [1, 2, 3, 4]; const FAR = [3, 8, 20];
 // These two tags stand for two blocks each (Hong Kong and Taiwan; English at the front and again at the end): never jump over them.
 const TWO_BLOCKS = new Set(['en', 'zh-TW']);
 export const MAX_TAIL_PAGES = 60; // other languages: at most 3,000 reviews per run and hotel; more is said in partialReason
+// Each language can also be asked for alone (checked on a hotel with 7,000 reviews, 30 Dec 2026): newest first, with its own total. For a
+// hotel with many pages of other languages that takes one or two pages per language instead of all of them.
+export const LANGUAGES_FROM = 12; // pages of other languages; below that, reading them in order is cheaper
+const OFTEN = [7, 20, 6, 9, 8, 22, 24, 26, 23, 2, 3, 4, 5, 12, 13, 16, 11, 39]; // Agoda's numbers: Chinese x3, Japanese, Korean, Thai, ...
+const SELDOM = Array.from({ length: 88 }, (_, i) => i + 2).filter((n) => !OFTEN.includes(n));
+/**
+ * Reads the other languages one by one. keep(comments) stores rows and returns Map source -> { old }.
+ * Returns false when this way does not fit (nothing answered, or most lists hold more than a page of new reviews): then the pages are read in order.
+ * A language without reviews gets the same empty answer as a failed call. So the silent ones are asked again together with a
+ * language that has reviews: if the total does not grow, there is nothing there. In small groups: the longer the list of languages,
+ * the more often Agoda fails (70 at once: never an answer in 5 tries).
+ */
+async function byLanguage({ ctx, meta, hotelId, stats, srcs, keep, full, lost, english = false }) {
+    let stop = false; let limited = english; const often = english ? [1, ...OFTEN] : OFTEN;
+    const get = (langs, page, tries) => fetchMixedPage(ctx, hotelId, page, stats, langs, { gone: () => stop, tries, want: srcs.map((s) => s.p.providerId), known: meta.totals });
+    const total = (r, s) => totalFor(r.data, s.p.providerId) || 0;
+    const pages = (r) => Math.max(...srcs.map((s) => Math.ceil(total(r, s) / PAGE_SIZE)));
+    const pool = async (jobs, fn) => {
+        const queue = [...jobs];
+        try { await Promise.all(Array.from({ length: TAIL_AHEAD }, async () => { while (queue.length && !stop) await fn(queue.shift()); })); } catch (e) { stop = true; throw e; }
+    };
+    const more = (r, page, seenOn, whole) => srcs.some((s) => page * PAGE_SIZE < total(r, s) && (whole || !seenOn.get(s).old));
+    const readList = async (langs, first) => {
+        const whole = langs.length > 1; let last = first; let dead = 0; // several languages in one list: old reviews of one say nothing about the next
+        for (let page = 1; page <= MAX_TAIL_PAGES && !full(); page++) {
+            const r = page === 1 ? first : await get(langs, page);
+            if (r.limited) { limited = true; if (!whole) lost(`language${langs[0]}/${page}+`); return 'limited'; }
+            if (r.empty) { lost(`${langs.length > 1 ? 'mixed' : `language${langs[0]}`}/${page}`); if (++dead >= 2 || page * PAGE_SIZE >= Math.max(...srcs.map((s) => total(last, s)))) return; continue; }
+            dead = 0; last = r;
+            if (!more(r, page, keep(r.comments), whole)) return;
+        }
+    };
+    const got = new Map();
+    await pool(often, async (l) => { const r = await get([l], 1, 4); if (!r.empty) got.set(l, r); });
+    // Agoda ignoring the filter would show as the same total for everything.
+    const same = [...got.values()].filter((r) => srcs.every((s) => total(r, s) >= (meta.totals[s.p.providerId] ?? 0)));
+    if (!got.size || (got.size > 1 && same.length === got.size && !limited)) return false;
+    if ([...got.values()].filter((r) => more(r, 1, keep(r.comments), false)).length > OFTEN.length * 0.75 && !limited) return false;
+    const [anchor, base] = [...got].sort(([, a], [, b]) => srcs.reduce((n, s) => n + total(a, s) - total(b, s), 0))[0];
+    /** Returns the totals of anchor + langs per source, or null when Agoda did not answer. */
+    const group = async (langs) => {
+        const r = await get([anchor, ...langs], 1, langs.length > 1 ? 8 : MAX_TRIES);
+        const sums = r.empty ? null : srcs.map((s) => total(r, s));
+        const split = async () => {
+            const half = langs.length >> 1; const left = await group(langs.slice(0, half));
+            if (!sums || !left || left.some((n, k) => n < sums[k])) await group(langs.slice(half)); // otherwise all of it is in the first half
+        };
+        if (r.empty) { if (langs.length > 1) await split(); else lost(`language${langs[0]}/1`); return null; }
+        if (srcs.every((s) => total(r, s) <= total(base, s))) return sums; // nothing there
+        if (langs.length === 1) {
+            const one = await get(langs, 1);
+            if (one.empty) lost(`language${langs[0]}/1`); else await readList(langs, one);
+        } else if (pages(r) > (limited ? 1 : pages(base) + 1) || await readList([anchor, ...langs], r) === 'limited') await split();
+        return sums;
+    };
+    const quiet = often.filter((l) => !got.has(l)); const groups = [];
+    for (const [langs, size] of [[quiet, 6], [SELDOM.filter((n) => n < 50), 8], [SELDOM.filter((n) => n >= 50), 40]]) for (let i = 0; i < langs.length; i += size) groups.push(langs.slice(i, i + size));
+    await pool([...[...got].map(([l, r]) => () => readList([l], r)), ...groups.map((g) => () => group(g))], (job) => job());
+    return true;
+}
+
 async function* newestFirst({ hotelId, providers, opts, ctx, meta, stats, max, includeReviewerNames }) {
     const cutoff = cutoffOf(opts);
     const st = new Map(providers.map((p) => [p.providerId, { p, seen: new Set(), rows: [], got: 0, tail: Infinity, end: Infinity, first: null, rule: stopRule(opts) }]));
@@ -305,7 +409,7 @@ async function* newestFirst({ hotelId, providers, opts, ctx, meta, stats, max, i
     const early = new Map(); const settled = new Map(); let pos = 0; let read_ = 0; // pages asked ahead; those answered; the page we are at; how many were read
     const ask = (page) => {
         if (!early.has(page)) {
-            const p = fetchMixedPage(ctx, hotelId, page, stats, ALL, () => page < pos);
+            const p = fetchMixedPage(ctx, hotelId, page, stats, ALL, { gone: () => page < pos, want: providers.map((p) => p.providerId), known: meta.totals });
             early.set(page, p);
             p.then((r) => { if (early.has(page)) settled.set(page, r); }, () => {});
         }
@@ -337,9 +441,10 @@ async function* newestFirst({ hotelId, providers, opts, ctx, meta, stats, max, i
             await Promise.race(pending); // a blocked site ends the reading here, as it would on that page
         }
     };
-    let lastPage = null;
+    let lastPage = null; let limited = false; // limited = Agoda gives no later pages any more
     const read = async (page, active) => {
         const r = await ask(page); forget(page); lastPage = r;
+        if (r.limited) { limited = true; return null; }
         const data = r.data || {};
         if (data.reviewPageUrl && !meta.url) meta.url = `${BASE}${data.reviewPageUrl}`;
         if (Array.isArray(data.providerList) && data.providerList.length) {
@@ -381,6 +486,7 @@ async function* newestFirst({ hotelId, providers, opts, ctx, meta, stats, max, i
     let active = all;
     for (let page = 1; !ended && active.length; page++) {
         const per = await read(page, active);
+        if (limited) { for (const s of active) s.tail = page; break; }
         if (page === 1 && per) for (const [s, rows] of per) s.first = rows.map((x) => x.reviewId);
         yield* ready();
         if (cutoff != null && full()) { yield* rest(); return; }
@@ -389,8 +495,18 @@ async function* newestFirst({ hotelId, providers, opts, ctx, meta, stats, max, i
     }
     // 2. the other languages
     const open = () => all.filter((s) => s.tail <= pagesOf(s));
-    if (!ended && open().length) {
-        const en = await fetchMixedPage(ctx, hotelId, 1, stats, ENGLISH);
+    const keep = (comments) => new Map(open().map((s) => {
+        const rows = comments.filter((c) => Number(c.providerId) === s.p.providerId).map((c) => mapComment(c, { hotelId, hotelUrl: meta.url, hotelName: meta.hotelName, includeReviewerNames }));
+        for (const row of rows) {
+            if (s.seen.has(row.reviewId)) continue;
+            s.seen.add(row.reviewId);
+            if (s.rule.take(row.reviewId, row.reviewDate)) s.rows.push(row);
+        }
+        return [s, { old: rows.slice(-5).every(isOld) }]; // newest first without exception in 33 lists of one language
+    }));
+    const lost = (what) => { missing.push(what); ctx.partial = true; ctx.partialReason = `agoda_pages_missing:${missing.join(',')}`; };
+    if (!ended && !limited && open().length) {
+        const en = await fetchMixedPage(ctx, hotelId, 1, stats, ENGLISH, { want: open().map((s) => s.p.providerId), known: meta.totals });
         for (const s of en.empty ? [] : open()) {
             const same = new Set(en.comments.filter((c) => Number(c.providerId) === s.p.providerId).map((c) => `${s.p.source}:${c.hotelReviewId}`));
             // Only if the whole list really starts with the English part; if not, every page is read.
@@ -398,6 +514,8 @@ async function* newestFirst({ hotelId, providers, opts, ctx, meta, stats, max, i
             const english = Number((en.data?.providerList || []).find((x) => Number(x.id) === s.p.providerId)?.totalIndex) || 0;
             s.tail = Math.max(s.tail, Math.floor(Math.max(0, english - 5) / PAGE_SIZE) + 1);
         }
+        const behind = Math.max(0, ...open().map((s) => pagesOf(s) - s.tail + 1));
+        if (cutoff != null && behind >= LANGUAGES_FROM && Number.isFinite(behind) && await byLanguage({ ctx, meta, hotelId, stats, srcs: open(), keep, full, lost })) ended = true;
         try {
             for (let page = Math.min(...open().map((s) => s.tail)); !ended;) {
                 pos = page;
@@ -409,11 +527,14 @@ async function* newestFirst({ hotelId, providers, opts, ctx, meta, stats, max, i
                 if (++read_ > MAX_TAIL_PAGES) { ctx.partial = true; ctx.partialReason ||= `agoda_other_languages_read_to_page_${page - 1}`; break; }
                 await read(page, now);
                 yield* ready();
+                if (limited) break;
                 if (cutoff != null && full()) break;
                 if (!ended) page = await nextAfter(page, lastPage);
             }
         } finally { pos = Infinity; } // nothing asked ahead goes on after this point
     }
+    // Page 1 of every language is still right and holds the reviews of the last weeks; a list that needs more is named in partialReason.
+    if (limited && !full() && !(cutoff != null && await byLanguage({ ctx, meta, hotelId, stats, srcs: open(), keep, full, lost, english: true }))) lost('later_pages');
     yield* rest();
 
     // 3. first run: newest first over all languages, the limit split evenly; then what one source leaves goes to the other
