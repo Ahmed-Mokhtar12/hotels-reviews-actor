@@ -19,11 +19,11 @@ export function createStatus({ set, log }) {
         /** Error rows about a whole line (no site in them) are what the customer has to change. */
         info(row) { if (row.rowType === 'hotelMatch') matched.set(row.input, (matched.get(row.input) || 0) + 1); if (row.rowType === 'error' && !row.source && row.input) problems.set(row.input, row); },
         done(input) { finished.add(input); progress(); },
-        async begin({ hotels, places = [], maxReviews, maxUsd }) {
+        async begin({ hotels, places = [], maxReviews, maxUsd, note = null }) {
             total = hotels; last = Date.now();
             const what = [hotels ? plural(hotels, 'hotel') : null, places.length ? `hotels in ${places.join(', ')}` : null].filter(Boolean).join(' and ');
             const cost = maxUsd > 0 ? `, at most $${maxUsd < 0.1 ? maxUsd.toFixed(3) : maxUsd.toFixed(2)}` : ', free of charge';
-            const message = maxReviews === 0 ? `Looking up ${what || 'the hotels'} on the sites. No reviews are read and nothing is charged for them.` : `Reading ${what || 'the hotels'}: up to ${plural(maxReviews, 'review')}${cost}. You pay only for the reviews you get.`;
+            const message = (maxReviews === 0 ? `Looking up ${what || 'the hotels'} on the sites. No reviews are read and nothing is charged for them.` : `Reading ${what || 'the hotels'}: up to ${plural(maxReviews, 'review')}${cost}. You pay only for the reviews you get.`) + (note ? ` ${note}` : '');
             log?.info?.(message); await say(message);
         },
         endMatch({ hotels }) {

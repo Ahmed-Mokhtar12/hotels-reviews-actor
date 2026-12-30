@@ -23,7 +23,7 @@ export async function createHttp({ useDatacenterProxy = false, minDelayMs = 400,
         for (const c of list) { const [kv] = c.split(';'); const i = kv.indexOf('='); if (i > 0) m.set(kv.slice(0, i).trim(), kv.slice(i + 1).trim()); }
         jar.set(host, m);
     };
-    async function request(url, { method = 'GET', headers = {}, json, body, rotate = false, timeoutMs = 30000 } = {}) {
+    async function request(url, { method = 'GET', headers = {}, json, body, rotate = false, timeoutMs = 30000, retry = true, maxBytes = 0 } = {}) {
         const h = new URL(url).hostname;
         // Per-host pacing shared by all parallel hotels (polite: one request per interval per host).
         const gap = hostDelays[h] ?? minDelayMs;
@@ -39,11 +39,14 @@ export async function createHttp({ useDatacenterProxy = false, minDelayMs = 400,
             const r = await fetch(url, { method, dispatcher, signal: AbortSignal.timeout(timeoutMs),
                 headers: { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9', ...(json ? { 'content-type': 'application/json' } : {}), ...(ck ? { cookie: ck } : {}), ...headers },
                 body: json ? JSON.stringify(json) : body });
-            return [r, Buffer.from(await r.arrayBuffer())];
+            if (!maxBytes) return [r, Buffer.from(await r.arrayBuffer())];
+            const parts = []; let size = 0; // a link typed by a customer may lead to anything: read the start only
+            if (r.body) for await (const c of r.body) { parts.push(c); size += c.length; if (size >= maxBytes) break; }
+            return [r, Buffer.concat(parts).subarray(0, maxBytes)];
         };
         // A dropped connection is not an answer from the site: ask once more after a short pause.
         let res; let buf;
-        try { [res, buf] = await send(); } catch { await sleep(1500); [res, buf] = await send(); }
+        try { [res, buf] = await send(); } catch (e) { if (!retry) throw e; await sleep(1500); [res, buf] = await send(); }
         storeCookies(host, res);
         const cs = ((res.headers.get('content-type') || '').match(/charset=([^;\s]+)/i) || [])[1] || 'utf-8';
         let text; try { text = new TextDecoder(/31j|sjis|shift/i.test(cs) ? 'shift_jis' : cs).decode(buf); } catch { text = buf.toString('utf8'); }

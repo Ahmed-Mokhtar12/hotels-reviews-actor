@@ -32,9 +32,9 @@ function account() {
         return { code, out, reviews, info, ids: reviews.map((r) => r.reviewId), errors: info.filter((r) => r.rowType === 'error'), summaries: info.filter((r) => r.rowType === 'hotelSummary'),
             digest: existsSync(digest) ? JSON.parse(readFileSync(digest, 'utf8')) : null };
     }
-    return { run, done: () => rmSync(dir, { recursive: true, force: true }) };
+    return { run, dir, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
-const it = (name, fn) => test(`e2e: ${name}`, { timeout: 120000 }, async () => { const a = account(); try { await fn(a.run); } finally { a.done(); } });
+const it = (name, fn) => test(`e2e: ${name}`, { timeout: 120000 }, async () => { const a = account(); try { await fn(a.run, a.dir); } finally { a.done(); } });
 const unique = (ids) => assert.equal(new Set(ids).size, ids.length, 'a review was delivered twice');
 const nums = (r) => r.ids.map((x) => Number(x) % 100000).sort((a, b) => a - b);
 
@@ -169,4 +169,27 @@ it('one wrong line does not stop the others, and the last message names it', asy
     assert.deepEqual(r.errors.map((x) => x.errorCode).sort(), ['BAD_ID', 'NOT_A_HOTEL_PAGE']);
     assert.match(r.out, /up to 10 reviews, at most \$0\.015/);
     assert.match(r.out, /CHECK FAILED: hostelworld \(10 of 11 reviews\)\. 10 reviews from 1 of 3 hotels\..*restaurant page/);
+});
+
+// ---- hotelPages ----
+it('hotelPages: a review-site link reads that site only, and says so; bad rows are free and do not stop the others', async (run) => {
+    const r = await run({ hotelPages: [{ url: 'https://www.hostelworld.com/hostels/p/1/x/', city: 'Vienna' }, { city: 'Dubai' }, { url: 'http://127.0.0.1/x', city: 'Dubai' }], maxReviewsPerHotel: 30 });
+    assert.equal(r.reviews.length, 30); assert.ok(r.reviews.every((x) => x.input === 'https://www.hostelworld.com/hostels/p/1/x/ (Vienna)'));
+    assert.deepEqual(r.errors.map((x) => x.errorCode).sort(), ['BAD_URL', 'NOT_ENOUGH_INFO', 'ONE_SITE_ONLY']);
+    assert.match(r.out, /up to 30 reviews.*One link is from a review site \(Hostelworld\): only that site is read/);
+    assert.match(r.out, /30 reviews from 1 of 3 hotels/);
+});
+
+it('hotelPages: a saved link is read without a search, with the correction of the customer', async (run, dir) => {
+    const { linkKey, LINK_STORE } = await import('../src/links.js');
+    const url = 'https://hotel-x-test.com/'; const now = new Date().toISOString();
+    const rec = { v: 1, url, city: 'Vienna', hotel: { name: 'Hotel X', address: 'Main St 1, Vienna, Austria', entity: 'ChcIabcdefghijkl' }, query: 'Hotel X Vienna', proof: 'website', searched: ['hostelworld'], names: {}, savedAt: now, checkedAt: now,
+        targets: [{ channel: 'hostelworld', hotelId: '1', extra: {}, hotelName: 'Hotel X', matchedHotelName: 'Hotel X', matchConfidence: 1, matchVia: 'x' }] };
+    mkdirSync(path.join(dir, 'key_value_stores', LINK_STORE), { recursive: true }); writeFileSync(path.join(dir, 'key_value_stores', LINK_STORE, `${linkKey(url, 'Vienna')}.json`), JSON.stringify(rec));
+    const input = { hotelPages: [{ url, city: 'Vienna' }], channels: ['hostelworld'], maxReviewsPerHotel: 20 };
+    const r = await run(input);
+    assert.equal(r.reviews.length, 20); assert.deepEqual(r.info.filter((x) => x.rowType === 'hotelFound').map((x) => [x.hotelName, x.hotelAddress, x.matchEvidence]), [['Hotel X', 'Main St 1, Vienna, Austria', 'saved']]);
+    const f = await run({ ...input, hotelPages: [{ url, city: 'Vienna', fix: 'hostelworld:2' }] });
+    assert.deepEqual([...new Set(f.reviews.map((x) => x.hotelId))], ['2']);
+    const m = await run({ ...input, matchOnly: true }); assert.equal(m.reviews.length, 0); assert.deepEqual(m.info.map((x) => x.rowType), ['hotelFound', 'hotelMatch']);
 });

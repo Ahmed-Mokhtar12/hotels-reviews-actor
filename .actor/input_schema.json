@@ -3,18 +3,53 @@
   "type": "object",
   "schemaVersion": 1,
   "properties": {
-    "hotels": {
-      "title": "Hotels",
+    "hotelPages": {
+      "title": "Hotel link and city",
       "type": "array",
-      "editor": "stringList",
-      "description": "One hotel per line. Easiest: the hotel name with its city, e.g. \"Atlantis The Palm Dubai\". The hotel is then looked up on Google, TripAdvisor, Booking.com, Expedia/Hotels.com, Trip.com, Agoda, HolidayCheck, Ostrovok and Hostelworld (in Japan also Rakuten Travel, Jalan and Traveloka). Or paste the link of a hotel page on any supported site, or a channel:id value such as booking:263509, tripadvisor:302457, agoda:239394, airbnb:20669368, jalan:325862. A link or id reads that one site. Airbnb, Vrbo, Naver, Yanolja, Traveloka, HRS, TopHotels and Votpusk need a link or id. Up to 50 hotels per run is what we test; for longer lists start several runs.",
+      "editor": "schemaBased",
+      "description": "Paste the page of the hotel on its own website and write its city next to it. The hotel is found first (name and address, free) and then read on every selected review site. If it cannot be proven which hotel the link belongs to, nothing is read and nothing is charged: you get a clear message and, where possible, links to choose from. Note: a link from a review site (a Booking.com link, for example) reads only that site for now.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "title": "Hotel link",
+            "type": "string",
+            "editor": "textfield",
+            "description": "The hotel's own page, e.g. https://www.atlantis.com/dubai/atlantis-the-palm. For a chain, the page of this one hotel, not the home page of the chain."
+          },
+          "city": {
+            "title": "City",
+            "type": "string",
+            "editor": "textfield",
+            "description": "City of the hotel. Add the state or country if several cities have this name, e.g. Springfield, Missouri."
+          },
+          "fix": {
+            "title": "Correct a site (optional)",
+            "type": "string",
+            "editor": "textfield",
+            "description": "Only if one site shows the wrong hotel: write the right one as site:id, e.g. booking:263509, or leave a site out, e.g. agoda:none. Separate several with commas."
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": true
+      },
       "prefill": [
-        "Atlantis The Palm Dubai",
-        "booking:263509"
+        {
+          "url": "https://www.atlantis.com/dubai/atlantis-the-palm",
+          "city": "Dubai"
+        }
       ]
     },
+    "hotels": {
+      "title": "Or hotel name",
+      "type": "array",
+      "editor": "stringList",
+      "description": "One hotel per line. Easiest: the hotel name with its city, e.g. \"Atlantis The Palm Dubai\". The hotel is then looked up on Google, TripAdvisor, Booking.com, Expedia/Hotels.com, Trip.com, Agoda, HolidayCheck, Ostrovok and Hostelworld (in Japan also Rakuten Travel, Jalan and Traveloka). Or paste the link of a hotel page on any supported site, or a channel:id value such as booking:263509, tripadvisor:302457, agoda:239394, airbnb:20669368, jalan:325862. A link or id reads that one site. Airbnb, Vrbo, Naver, Yanolja, Traveloka, HRS, TopHotels and Votpusk need a link or id. Up to 50 hotels per run is what we test; for longer lists start several runs."
+    },
     "searchLocation": {
-      "title": "Or: all hotels in a place",
+      "title": "Or all hotels in a place",
       "type": "string",
       "editor": "textfield",
       "description": "A city, area or landmark, e.g. \"Dubai Marina\" or \"Paris\". The actor lists its hotels (Booking.com's list, most popular first) and reads their reviews on every selected site, like typed hotel names. Works together with \"hotels\"."
@@ -118,9 +153,9 @@
       ]
     },
     "matchOnly": {
-      "title": "Only find the hotels (no reviews)",
+      "title": "Show the hotel first, free (no reviews)",
       "type": "boolean",
-      "description": "A free check before a big run: shows which hotel each site has for your lines (name, city, address, id, link) and reads no reviews. Up to 25 hotels per run; the rows are in the table \"summaries\". You can put your own code in front of a hotel, e.g. HOTEL-17 | Atlantis The Palm Dubai; it comes back as yourCode.",
+      "description": "A free check before a big run: shows the name and address of the hotel your link belongs to, and which hotel each site has for your lines (name, city, address, id, link) and reads no reviews. Up to 25 hotels per run and 50 free hotel searches a day; the rows are in the table \"summaries\". You can put your own code in front of a hotel, e.g. HOTEL-17 | Atlantis The Palm Dubai; it comes back as yourCode.",
       "default": false
     },
     "maxReviewsPerHotel": {
@@ -249,6 +284,12 @@
       "type": "string",
       "editor": "textfield",
       "description": "Name for the onlyNew memory. Give each scheduled task its own (e.g. client name) so two tasks with the same hotel don't share \"already seen\" reviews."
+    },
+    "forgetSavedLinks": {
+      "title": "Forget saved hotel links",
+      "type": "boolean",
+      "default": false,
+      "description": "Links from \"Hotel link and city\" that were proven once are saved in your account (store hotels-reviews-links), so later runs always read the same hotel without searching again. Turn this on for one run to search the links of this run again."
     },
     "alertBelowRating": {
       "title": "Alert below rating (/10)",

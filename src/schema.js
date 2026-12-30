@@ -1,5 +1,5 @@
 // Normalized row schema (frozen v1, + optional v1.2 fields). Do not add required fields without updating CONTRACT.md.
-export const ROW_TYPES = { REVIEW: 'review', SUMMARY: 'hotelSummary', ERROR: 'error', MATCH: 'hotelMatch' };
+export const ROW_TYPES = { REVIEW: 'review', SUMMARY: 'hotelSummary', ERROR: 'error', MATCH: 'hotelMatch', FOUND: 'hotelFound' };
 import { stateName } from './identity.js';
 
 const num = (v) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
@@ -99,6 +99,12 @@ export function makeReview(f, { includeReviewerNames = true } = {}) {
 // address (same street and number), city, google (Google's own link for that hotel), name_only (nothing but the name).
 const matchedPlace = ({ place, matchEvidence, distanceKm }) => ({ matchedCity: str(place?.city), matchedState: place?.state ? stateName(place.state) : null, matchedCountry: str(place?.country), matchedAddress: str(place?.address),
     distanceKm: typeof distanceKm === 'number' ? Math.round(distanceKm * 100) / 100 : null, matchEvidence: str(matchEvidence) });
+
+/** Which hotel a pasted page belongs to: shown before any review is read. Free. */
+export function makeHotelFound(f) {
+    return { rowType: ROW_TYPES.FOUND, source: null, input: f.input, hotelId: String(f.entity), hotelName: str(f.hotelName), hotelAddress: str(f.address), hotelUrl: str(f.website), pasteLine: `https://www.google.com/travel/hotels/entity/${f.entity}`,
+        matchEvidence: f.saved ? 'saved' : str(f.proof), scrapedAt: new Date().toISOString() };
+}
 
 /** Input matchOnly: which hotel each site has for a line, without its reviews. */
 export function makeMatch(f) {

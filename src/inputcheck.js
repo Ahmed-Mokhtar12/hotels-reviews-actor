@@ -5,13 +5,14 @@ import { CHANNELS, isNameInput } from './resolve.js';
 import { NAME_SEARCH, LOCAL_PARTNERS } from './match.js';
 
 // Fields of .actor/input_schema.json (a test keeps the two lists equal) and the ones only support uses.
-export const FIELDS = ['hotels', 'searchLocation', 'maxHotels', 'onlyHotels', 'minHotelReviews', 'autoMatch', 'channels', 'matchOnly', 'maxReviewsPerHotel', 'sinceDate', 'untilDate', 'maxReviewsTotal',
-    'includeReviewerNames', 'tophotelsFullText', 'minRating', 'maxRating', 'languages', 'keywords', 'excludeKeywords', 'travelerTypes', 'onlyWithText', 'onlyWithHotelReply', 'onlyNew', 'includeUpdates', 'stateKey',
+export const FIELDS = ['hotelPages', 'hotels', 'searchLocation', 'maxHotels', 'onlyHotels', 'minHotelReviews', 'autoMatch', 'channels', 'matchOnly', 'maxReviewsPerHotel', 'sinceDate', 'untilDate', 'maxReviewsTotal',
+    'includeReviewerNames', 'tophotelsFullText', 'minRating', 'maxRating', 'languages', 'keywords', 'excludeKeywords', 'travelerTypes', 'onlyWithText', 'onlyWithHotelReply', 'onlyNew', 'includeUpdates', 'stateKey', 'forgetSavedLinks',
     'alertBelowRating', 'slackWebhookUrl', 'webhookUrl', 'notifyOnlyIfNew', 'aiSummary', 'anthropicApiKey', 'resetState', 'filterScanFactor', 'maxConcurrency', 'channelConcurrency', 'useDatacenterProxy', 'maxProxyMB'];
 const HIDDEN = ['searchLocations', 'language', 'agodaDelayMs', 'agodaWarmup', 'healthCheck', 'recordAnswers'];
 // Names other scrapers use for the same thing. A wrong name would run with our default instead, and could cost more than meant.
 const ALIAS = {
     hotels: ['hotel', 'hotelname', 'hotelnames', 'hotelurl', 'hotelurls', 'url', 'urls', 'starturl', 'starturls', 'query', 'queries', 'search', 'searchterms', 'searchstrings', 'searchqueries', 'names', 'name', 'links', 'propertyurls', 'placeurls', 'hotelids', 'hotelid'],
+    hotelPages: ['hotelpage', 'hotellinks', 'hotelwebsite', 'hotelwebsites', 'website'],
     searchLocation: ['location', 'locations', 'city', 'place', 'destination', 'area'],
     channels: ['sites', 'site', 'platforms', 'platform', 'sources', 'source', 'channel', 'providers', 'websites'],
     maxReviewsPerHotel: ['maxreviews', 'maxitems', 'limit', 'maxresults', 'reviewslimit', 'maxreviewscount', 'maxreviewsperplace', 'maxitemsperquery', 'numberofreviews', 'reviewscount', 'maxreviewsperproperty', 'count', 'resultslimit'],
@@ -66,7 +67,7 @@ const EXAMPLE = {
     naver: 'https://map.naver.com/p/entry/place/11583194', yanolja: 'https://nol.yanolja.com/stay/domestic/10054831', ostrovok: 'https://ostrovok.ru/hotel/russia/moscow/mid8662967/florinn/', jalan: 'https://www.jalan.net/yad325862/', vrbo: 'the Vrbo link that contains ?expediaPropertyId=<id>',
     traveloka: 'https://www.traveloka.com/en-id/hotel/...-2000000113168', hrs: 'hrs:393', tophotels: 'https://tophotels.ru/hotel/al73035', votpusk: 'https://www.votpusk.ru/hotels/<country>/<city>/<hotel>',
 };
-const LABEL = { booking: 'Booking.com', agoda: 'Agoda', tripadvisor: 'TripAdvisor', google: 'Google', expedia: 'Expedia', tripcom: 'Trip.com', hostelworld: 'Hostelworld', airbnb: 'Airbnb', holidaycheck: 'HolidayCheck', rakuten: 'Rakuten Travel',
+export const LABEL = { booking: 'Booking.com', agoda: 'Agoda', tripadvisor: 'TripAdvisor', google: 'Google', expedia: 'Expedia', tripcom: 'Trip.com', hostelworld: 'Hostelworld', airbnb: 'Airbnb', holidaycheck: 'HolidayCheck', rakuten: 'Rakuten Travel',
     naver: 'Naver', yanolja: 'Yanolja', ostrovok: 'Ostrovok', jalan: 'Jalan', vrbo: 'Vrbo', traveloka: 'Traveloka', hrs: 'HRS', tophotels: 'TopHotels', votpusk: 'Votpusk' };
 const SITE_OF = [
     ['booking', /(^|\.)booking\.com$/], ['agoda', /(^|\.)agoda\.com$/], ['tripadvisor', /(^|\.)tripadvisor\.[a-z.]+$/], ['tripcom', /(^|\.)(trip\.com|ctrip\.com)$/], ['hostelworld', /(^|\.)hostelworld\.com$/],
@@ -76,6 +77,11 @@ const SITE_OF = [
     ['hrs', /(^|\.)hrs\.[a-z]+$/], ['tophotels', /(^|\.)tophotels\.ru$/], ['votpusk', /(^|\.)votpusk\.ru$/],
 ];
 const PREFIX = { 'booking.com': 'booking', bookingcom: 'booking', 'trip.com': 'tripcom', trip: 'tripcom', ctrip: 'tripcom', 'hotels.com': 'expedia', hotelscom: 'expedia', googlemaps: 'google', ta: 'tripadvisor', 'agoda.com': 'agoda', 'tripadvisor.com': 'tripadvisor', 'expedia.com': 'expedia', nol: 'yanolja', 'airbnb.com': 'airbnb' };
+/** The review site of a link or of site:id; null for a hotel's own website and for names. */
+export function siteOf(s) {
+    if (/^https?:/i.test(s)) { try { const h = new URL(s).hostname.toLowerCase(); return SITE_OF.find(([, re]) => re.test(h))?.[0] || null; } catch { return null; } }
+    const w = /^([a-z][a-z. ]*?)\s*:/i.exec(s)?.[1].toLowerCase().replace(/\s+/g, ''); return w ? (CHANNELS[w] ? w : PREFIX[w] || null) : null;
+}
 const bad = (code, message) => ({ code, message });
 const known = (s) => { for (const m of Object.values(CHANNELS)) if (m.parseTarget(s)) return true; return false; };
 
@@ -168,15 +174,15 @@ export function checkSettings(input, now = Date.now()) {
         const code = languageCode(l);
         if (code) languages.push(code); else stop.push(`Language "${l}" is not known. Use a language name or a 2-letter code, e.g. English or en.`);
     }
-    if (!hotelLines(input.hotels).length && ![input.searchLocation, input.searchLocations].flat().some((x) => String(x ?? '').trim()) && !stop.some((x) => /Use "(hotels|searchLocation)"/.test(x))) stop.push('The list "hotels" is empty. Add hotel names with their city, hotel links or channel:id values, or a place in "searchLocation".');
+    if (!hotelLines(input.hotels).length && ![input.hotelPages].flat().some((r) => (r && typeof r === 'object' ? Object.values(r) : [r]).some((x) => String(x ?? '').trim())) && ![input.searchLocation, input.searchLocations].flat().some((x) => String(x ?? '').trim()) && !stop.some((x) => /Use "(hotels|searchLocation)"/.test(x))) stop.push('The list "hotels" is empty, and so is "hotelPages". Add the link and city of a hotel, hotel names with their city, hotel links or channel:id values, or a place in "searchLocation".');
     return { stop, notes, languages: [...new Set(languages)] };
 }
 
 /** The most this run can return: a name can be read on every selected site with a name search, a link on one. */
-export function maxReviewsOf({ lines, places = 0, maxHotels = 20, channels, perHotel, total = Infinity, filtered = false, autoMatch = true }) {
+export function maxReviewsOf({ lines, pages = 0, places = 0, maxHotels = 20, channels, perHotel, total = Infinity, filtered = false, autoMatch = true }) {
     const sites = autoMatch ? [...NAME_SEARCH, ...LOCAL_PARTNERS].filter((c) => channels.has(c)).length : 1;
     const agoda = filtered && channels.has('booking') ? 2 : 1; // with filters Agoda's own and its Booking.com reviews are counted apart
-    const n = lines.map((l) => checkLine(l).value).filter(Boolean).reduce((a, l) => a + (isNameInput(l) ? sites : /agoda/i.test(l) ? agoda : 1), 0) + places * maxHotels * Math.max(sites, 1);
+    const n = lines.map((l) => checkLine(l).value).filter(Boolean).reduce((a, l) => a + (isNameInput(l) ? sites : /agoda/i.test(l) ? agoda : 1), 0) + pages * [...NAME_SEARCH, ...LOCAL_PARTNERS].filter((c) => channels.has(c)).length + places * maxHotels * Math.max(sites, 1);
     return Math.min(n * perHotel, total);
 }
 

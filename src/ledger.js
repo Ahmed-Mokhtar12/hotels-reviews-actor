@@ -43,7 +43,7 @@ export async function openLedger({ onReview = () => {}, onUpdate = () => {}, onI
     for await (const r of readAll(info)) {
         if (r.rowType === 'review') continue;
         infoKeys.add(infoKey(r));
-        if (r.hotelId && !NOT_A_RESULT.has(r.errorCode)) { finished.add(hotelKey(r.source, r.hotelId)); readInputs.add(r.input); }
+        if (r.hotelId && r.source && !NOT_A_RESULT.has(r.errorCode)) { finished.add(hotelKey(r.source, r.hotelId)); readInputs.add(r.input); }
         onInfo(r);
     }
     return {

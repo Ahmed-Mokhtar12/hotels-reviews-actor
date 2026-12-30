@@ -1,6 +1,10 @@
 # STATUS — Hotels Reviews Scraper (DigitLab)
 Updated: 2026-12-30 (Dubai)
 
+- **v0.21 (input page: hotel link + city) CODE READY, NOT PUBLISHED: branch `claude/project-thread-yf9cta`, own test version 0.11, tag `page`.** Plan approved by Ahmed 30 Dec 16:54 Dubai; publishing needs his own OK. Never use 0.10 / `beta` for it (frozen for the TrustYou comparison).
+  - Flow: `src/pages.js` (rows, messages, saved links, limit) -> `src/hotelpage.js` (`findByPage`: search, proof) + `src/site.js` (pasted page, website button) -> `matchHub()` in `src/match.js`. `src/links.js`, `src/freelookups.js` = named stores in the customer's account.
+  - Known limits: the daily limit is counted in the customer's own store, so deleting it resets the count; Booking.com / TripAdvisor / Google / Expedia links are not turned into all sites.
+  - Next: 40 new hotels + 10 that do not exist after 5 Jan (right answers written first; >= 36 right, 0 wrong), profit at 10 / 50 / 100 / 500 reviews.
 - **v0.20 (parity with TrustYou) READY ON BETA, NOT PUBLISHED: beta 0.10.67 RASZYKiGxzJBTG9ht, branch `claude/project-thread-6rz7km`.** Live stays 0.8.19. Target set by Ahmed 30 Dec: the Actor performs the same as the TrustYou platform. Publish needs his OK; he asked for one plan that also covers a new input page (hotel link or website, plus city, plus a clear "hotel not found").
   - What changed: CHANGELOG 0.20. Tests 198/198.
   - One hotel, reviews dated 1 Oct to 29 Dec 2026, TrustYou 253: live 242 (95.7%), beta 247 (97.6%). Trip.com 13/13 (live 12), Agoda 10/10 (live 6), TripAdvisor 12/12, Google 111/112, Booking.com 100/101 (matched by date + score), Expedia 1/5. The 4 Expedia reviews are never in its public list (22 request variants). One hotel is no proof for others.

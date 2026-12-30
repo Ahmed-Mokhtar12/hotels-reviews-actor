@@ -8,11 +8,12 @@
         "type": "string",
         "enum": [
           "hotelSummary",
+          "hotelFound",
           "hotelMatch",
           "aiSummary",
           "error"
         ],
-        "description": "hotelSummary (one per hotel and site), hotelMatch (one per hotel and site when \"matchOnly\" is on), aiSummary (one per hotel, when asked) or error. All free."
+        "description": "hotelSummary (one per hotel and site), hotelFound (one per link of \"hotelPages\": which hotel it is), hotelMatch (one per hotel and site when \"matchOnly\" is on), aiSummary (one per hotel, when asked) or error. All free."
       },
       "source": {
         "type": [
@@ -284,6 +285,13 @@
           "null"
         ],
         "description": "For a hotel that was not found, or when several fit: lines you can put in \"hotels\"."
+      },
+      "hotelAddress": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "hotelFound rows: the address of the hotel the pasted link belongs to."
       }
     },
     "required": [
@@ -419,6 +427,59 @@
           "hotelId": {
             "label": "Hotel id",
             "format": "text"
+          }
+        }
+      }
+    },
+    "hotelsFound": {
+      "title": "Hotels found",
+      "description": "The hotel each pasted link belongs to, and a clear message for every link that was not proven.",
+      "transformation": {
+        "fields": [
+          "input",
+          "rowType",
+          "hotelName",
+          "hotelAddress",
+          "hotelUrl",
+          "matchEvidence",
+          "message",
+          "suggestions"
+        ]
+      },
+      "display": {
+        "component": "table",
+        "properties": {
+          "input": {
+            "label": "Your link",
+            "format": "text"
+          },
+          "rowType": {
+            "label": "Row",
+            "format": "text"
+          },
+          "hotelName": {
+            "label": "Hotel",
+            "format": "text"
+          },
+          "hotelAddress": {
+            "label": "Address",
+            "format": "text"
+          },
+          "hotelUrl": {
+            "label": "Website",
+            "format": "link"
+          },
+          "matchEvidence": {
+            "label": "Proof",
+            "format": "text"
+          },
+          "message": {
+            "label": "Message",
+            "format": "text"
+          },
+          "suggestions": {
+            "label": "Choose one",
+            "format": "array"
           }
         }
       }

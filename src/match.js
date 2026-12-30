@@ -4,7 +4,8 @@
 // Strict: a channel is used only when its best hit scores >= MATCH_MIN (0.7) against the input name or Google's name.
 // Rakuten / Jalan / Traveloka come from Google's Japanese partner offers (hotels in Japan). Airbnb, Naver, Yanolja, Vrbo need a URL or channel:id.
 import { searchAgoda } from './channels/agoda.js';
-import { cidFromEntity } from './channels/google.js';
+import { cidFromEntity, parseHotelPage } from './channels/google.js';
+import { panelSite } from './site.js';
 import { searchBooking } from './channels/bookingdirect.js';
 import { againstTyped, compare, countryCode, lineFor, oneHotel, placeOf, readAddress, stateName, typedPlace } from './identity.js';
 
@@ -53,6 +54,9 @@ const BRAND = new Set([...CHAIN, 'managed', 'collection', 'autograph', 'curio', 
 const SIBLING = new Set(['budget', 'styles', 'express', 'annex', 'annexe', 'bay', 'garden', 'gardens', 'residence', 'residences', 'suites', 'villas', 'club', 'park', 'tower', 'towers', 'royal', 'east', 'west', 'north', 'south']);
 // Typed but missing in the hit = the sister hotel ("ibis budget Berlin X" is not "ibis Berlin X").
 const SUBBRAND = new Set(['budget', 'styles', 'express', 'annex', 'annexe', 'bay', 'garden', 'suites', 'villas', 'residences', 'airport']);
+/** Words that are this hotel's own: not its type, its owner, a well-known city or a word half of all hotels use. */
+export const ownWords = (name) => tokens(name).filter((t) => !/^\d+$/.test(t) && t.length > 1 && !TYPE.has(t) && !CHAIN.includes(t) && !GENERIC.has(t) && !PLACES.has(t));
+export const isCommonWord = (t) => COMMON.has(t);
 const TAIL = /\s+[-–—|]\s+.*$|\s*\([^)]*\)\s*$|,\s+an?\s+.*$|,\s+[^,]*\b(?:collection|portfolio)\b.*$/i;
 // "Rufi's Hotel & Apartments" is Rufi's Hotel: the apartments are an addition, not another house.
 const ANNEX = /(\bhotel\b.*?)\s*(?:\b(?:convention|conference)(?:\s+cent(?:er|re))?\s*)?(?:&|\+|\band\b|\bund\b)\s*(?:serviced\s+)?(?:casino|apartments?|suites?|residences?|villas?|rooms|spa|conference cent(?:er|re))\s*$/i;
@@ -339,7 +343,7 @@ export function parseGoogleSearch(html) {
         rakutenIds: counts(/rakuten\.co\.jp\/hotelinfo\/plan\/(\d+)/gi, u),
         jalanIds: counts(/jalan\.net\/yad(\d+)/gi, u),
         travelokaIds: counts(/traveloka\.com\/[^"\s]*?hotelId=(\d+)/gi, u),
-        geo: panelGeo(html),
+        geo: panelGeo(html), site: panelSite(html), title: parseHotelPage(html).hotelName || null,
         address: (html.match(/address is ([^"<>]{5,250})"/) || [])[1] ? decode(html.match(/address is ([^"<>]{5,250})"/)[1]) : null,
     }));
 }
@@ -443,6 +447,34 @@ export async function googleHub(name, resi, { near = null, brief = false, tape =
     if (!pick || wrongCity || pick.score < MATCH_MIN) return { ok: false, candidate: pick && wrongCity ? { ...pick, score: Math.min(pick.score, 0.65) } : pick, http, page: pg };
     return { ok: true, geo: pg.detail ? pg.geo : null, place: tokens(pg.detail ? pg.address : ''), names: [...new Set([pick.name, matchScore(name, headName(pick.name)) >= 0.9 ? headName(pick.name) : null].filter(Boolean))], name: pick.name, entity: pick.entity, cid: cidFromEntity(pick.entity), score: pick.score, page: pg, http, query: name };
 }
+
+// Google pages for a pasted hotel link (hotelpage.js): a search, and one hotel's own page.
+export function openGoogle(resi, { tape = null } = {}) {
+    const get = async (path, ok) => {
+        let last = null; let error = null; // some sessions get an empty page: once more on a new one, then from another country
+        for (const country of ['US', 'US', 'GB']) {
+            const http = resi.client({ country });
+            try {
+                const p = await asked(tape, `google ${path}`, async () => parseGoogleSearch((await http.request(`${G}${path}`, { headers: { accept: 'text/html,application/xhtml+xml', 'accept-language': 'en-US,en;q=0.9', cookie: CONSENT } })).text));
+                last = { p, http }; if (ok(p)) return last;
+            } catch (e) { if (e?.name === 'BudgetError') throw e; error = e; }
+        }
+        if (!last) throw error;
+        return last;
+    };
+    return {
+        async search(q) {
+            const { p, http } = await get(`/travel/search?q=${encodeURIComponent(q)}&hl=en&gl=us`, (x) => x.pairs.length || x.list.length);
+            return { hotel: p.pairs[0] ? { ...p.pairs[0], p, http } : null, list: p.list };
+        },
+        async hotel(entity, name = null) {
+            const { p, http } = await get(`/travel/hotels/entity/${entity}?hl=en&gl=us`, (x) => x.address);
+            return p.address ? { name: name || p.pairs.find((x) => x.entity === entity)?.name || p.title, entity, p, http } : null;
+        },
+    };
+}
+/** The same hotel on every site, when its page on Google is already known. */
+export async function matchHub(query, opts, hub) { const seen = {}; return settle(query, await matchOnce(query, { ...opts, givenHub: { ...hub, query }, seen }), seen); }
 
 // Google lists Rakuten Travel, Jalan and Traveloka offers only for Japanese visitors. For a hotel in Japan, open the same
 // Google search as a Japanese visitor (gl=jp, JP residential IP). The ids are used only when Google opened the SAME hotel's
