@@ -196,7 +196,7 @@ async function fetchMixedPage(ctx, hotelId, page, stats, languages = ALL, gone =
         if (stats) stats.calls++;
         data = res?.data || null;
         const raw = Array.isArray(data?.comments) ? data.comments : [];
-        ctx.trace?.(`agoda ${hotelId} [${languages.length > 4 ? `${languages.slice(0, 3)}..${languages.length}` : languages}] page ${page} try ${attempt}: ${raw.length || '-'} ${Date.now() - t0} ms`);
+        ctx.trace?.(`agoda ${hotelId} [${languages.length > 4 ? `${languages.slice(0, 3)}..${languages.length}` : languages}] page ${page} try ${attempt}: ${raw.length || '-'} ${Date.now() - t0} ms, totals ${(data?.providerList || []).map((x) => x.totalIndex)}`);
         if (raw.length) return { comments: raw, data, empty: false };
         // A failed answer has no totals at all. Totals without reviews, twice: Agoda counts them but does not show them.
         if (languages !== ALL && data?.providerList?.length && ++hidden >= 2) return { comments: raw, data, empty: false };
