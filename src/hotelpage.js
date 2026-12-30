@@ -46,7 +46,7 @@ export function secondProof(page, panel) {
 // "Amwaj Rotana" may have rotana.com as its website, but rotana.com does not say Amwaj.
 function nameFits(url, page, name) {
     const root = !segs(url).length;
-    const said = [domainWords(url), ...linkNames(url), page?.name, page?.siteName, page?.title, page?.ogTitle].filter(Boolean).join(' ');
+    const said = [domainWords(url), ...linkNames(url), ...segs(url), page?.name, page?.siteName, page?.title, page?.ogTitle].filter(Boolean).join(' ');
     const words = new Set(tokens(said)); const run = tokens(said.replace(/\s+/g, '')).join('') + tokens(domainWords(url).replace(/\s+/g, '')).join('');
     const own = ownWords(headName(name)); const list = own.length ? own : tokens(headName(name));
     const has = (w) => words.has(w) || (w.length >= 3 && run.includes(w));
@@ -100,7 +100,7 @@ export async function openChosen(entity, city, { resi, tape = null, google = nul
 /**
  * -> { status: 'found', proof, hub, query, hotel }  the one hotel, proven
  *  | { status: 'city_differs', hotel } | { status: 'choose', choices } | { status: 'not_one_hotel', choices }
- *  | { status: 'not_found', gone } | { status: 'unavailable' }
+ *  | { status: 'page_only', name } the page names a hotel that Google does not show | { status: 'not_found', gone } | { status: 'unavailable' }
  */
 export async function findByPage({ url, city }, { http, resi, tape = null, log = null, google = null }) {
     const opened = await openPage(url, http); const { page } = opened;
@@ -157,6 +157,8 @@ export async function findByPage({ url, city }, { http, resi, tape = null, log =
     if (opened.state === 'gone') return { status: 'not_found', gone: true };
     if (opened.state === 'down') return { status: 'unavailable', site: host(url) };
     if (!deep && !page?.name) return { status: 'not_one_hotel', choices: [] };
+    // The page is there and names its hotel: then "does not exist" would be wrong. Google shows some hotels only now and then.
+    if (page?.name) return { status: 'page_only', name: tokens(city).every((t) => tokens(page.name).includes(t)) ? clean(page.name) : `${clean(page.name)}, ${city}` };
     return { status: 'not_found' };
 }
 // All own words of the listed hotel are in the link or on the page: near enough to be offered, never to be read.

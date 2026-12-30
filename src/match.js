@@ -450,10 +450,10 @@ export async function googleHub(name, resi, { near = null, brief = false, tape =
 
 // Google pages for a pasted hotel link (hotelpage.js): a search, and one hotel's own page.
 export function openGoogle(resi, { tape = null } = {}) {
-    const get = async (path, ok) => {
+    const get = async (path, ok, again = path) => {
         let last = null; let error = null; // some sessions get an empty page: once more on a new one, then from another country
-        for (const country of ['US', 'US', 'GB']) {
-            const http = resi.client({ country });
+        for (const [i, country] of ['US', 'US', 'GB'].entries()) {
+            const http = resi.client({ country }); if (i) path = again;
             try {
                 const p = await asked(tape, `google ${path}`, async () => parseGoogleSearch((await http.request(`${G}${path}`, { headers: { accept: 'text/html,application/xhtml+xml', 'accept-language': 'en-US,en;q=0.9', cookie: CONSENT } })).text));
                 last = { p, http }; if (ok(p)) return last;
@@ -464,7 +464,7 @@ export function openGoogle(resi, { tape = null } = {}) {
     };
     return {
         async search(q) {
-            const { p, http } = await get(`/travel/search?q=${encodeURIComponent(q)}&hl=en&gl=us`, (x) => x.pairs.length || x.list.length);
+            const { p, http } = await get(`/travel/search?q=${encodeURIComponent(q)}&hl=en&gl=us`, (x) => x.pairs.length || x.list.length, `/travel/search?q=${encodeURIComponent(q.toLowerCase())}&hl=en&gl=us`); // other letters sometimes bring an answer
             return { hotel: p.pairs[0] ? { ...p.pairs[0], p, http } : null, list: p.list };
         },
         async hotel(entity, name = null) {

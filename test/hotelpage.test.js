@@ -89,6 +89,14 @@ test('not found, not there and could not check are three answers', async () => {
     assert.equal((await find({ url: 'https://www.bigchain.com/', city: 'Vienna' }, world([]))).status, 'not_one_hotel');
 });
 
+test('a link that names only the brand is proven by the website button; a page Google does not show is not called missing', async () => {
+    const ihg = 'https://www.ihg.com/intercontinental/hotels/gb/en/cairo/crohc/hoteldetail';
+    const r = await find({ url: ihg, city: 'Cairo' }, world([{ name: 'InterContinental Cairo Semiramis by IHG', entity: E2, address: 'Nile Corniche, Cairo Governorate 4272047, Egypt', site: ihg.replace('crohc', 'croha') }, { name: 'InterContinental Citystars Cairo by IHG', entity: E1, address: 'Nasr City, Cairo Governorate 11737, Egypt', site: `${ihg}?cm_mmc=x` }], { fail: new Error('HTTP 403') }));
+    assert.deepEqual([r.status, r.hotel?.entity], ['found', E1]);
+    const g = await find({ url: 'https://gewanhotels.com/hotels/gewan-hotel-cairo/', city: 'Cairo' }, world([], { page: ld({ name: 'Gewan Hotel Cairo' }) }));
+    assert.deepEqual(g, { status: 'page_only', name: 'Gewan Hotel Cairo' }); assert.doesNotMatch(answerFor(g, { city: 'Cairo' }).message, /does not exist/);
+});
+
 test('a picked hotel is opened by its link, and its city is still checked', async () => {
     assert.equal((await openChosen(E1, 'Vienna', world([sacher]))).status, 'found');
     assert.equal((await openChosen(E1, 'Dubai', world([sacher]))).status, 'city_differs');
