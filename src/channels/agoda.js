@@ -175,6 +175,16 @@ export function mapComment(c, { hotelId, hotelUrl, hotelName, includeReviewerNam
 export const MAX_TRIES = 16;
 const PROXY_FROM = 13; // through the datacenter proxy a call often hangs (35 s each, 30 Dec 2026): last resort only, with a short time limit
 
+/** For the call log: totals, and the languages in the order of Agoda's own reviews with the date each block starts and ends. */
+function outline(data, raw) {
+    const blocks = [];
+    for (const c of raw) if (Number(c.providerId) === PROVIDERS.agoda.providerId) {
+        const day = String(c.reviewDate).slice(2, 10); const b = blocks.at(-1);
+        if (b?.lang === c.translateSource) { b.n++; b.to = day; } else blocks.push({ lang: c.translateSource, n: 1, from: day, to: day });
+    }
+    return `totals ${(data?.providerList || []).map((x) => x.totalIndex)} ${blocks.length > 8 ? `${blocks.length} blocks ${blocks[0].from}..${blocks.at(-1).to}` : blocks.map((b) => `${b.lang}:${b.n}:${b.from}..${b.to}`).join(' ')}`;
+}
+
 /** Fetch one mixed page (Agoda returns ~50 per provider per page regardless of providerIds). */
 async function fetchMixedPage(ctx, hotelId, page, stats, languages = ALL, gone = () => false, tries = MAX_TRIES) {
     const sleep = ctx.sleep || realSleep;
@@ -196,7 +206,7 @@ async function fetchMixedPage(ctx, hotelId, page, stats, languages = ALL, gone =
         if (stats) stats.calls++;
         data = res?.data || null;
         const raw = Array.isArray(data?.comments) ? data.comments : [];
-        ctx.trace?.(`agoda ${hotelId} [${languages.length > 4 ? `${languages.slice(0, 3)}..${languages.length}` : languages}] page ${page} try ${attempt}: ${raw.length || '-'} ${Date.now() - t0} ms, totals ${(data?.providerList || []).map((x) => x.totalIndex)}`);
+        ctx.trace?.(`agoda ${hotelId} [${languages.length > 4 ? `${languages.slice(0, 3)}..${languages.length}` : languages}] page ${page} try ${attempt}: ${raw.length || '-'} ${Date.now() - t0} ms, ${outline(data, raw)}`);
         if (raw.length) return { comments: raw, data, empty: false };
         // A failed answer has no totals at all. Totals without reviews, twice: Agoda counts them but does not show them.
         if (languages !== ALL && data?.providerList?.length && ++hidden >= 2) return { comments: raw, data, empty: false };
