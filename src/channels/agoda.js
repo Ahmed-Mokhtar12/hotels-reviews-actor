@@ -374,16 +374,21 @@ async function byLanguage({ ctx, meta, hotelId, stats, srcs, keep, full, lost, e
     if (!got.size || (got.size > 1 && same.length === got.size && !limited)) return false;
     if ([...got.values()].filter((r) => more(r, 1, keep(r.comments), false)).length > OFTEN.length * 0.75 && !limited) return false;
     const [anchor, base] = [...got].sort(([, a], [, b]) => srcs.reduce((n, s) => n + total(a, s) - total(b, s), 0))[0];
+    /** Returns the totals of anchor + langs per source, or null when Agoda did not answer. */
     const group = async (langs) => {
         const r = await get([anchor, ...langs], 1, langs.length > 1 ? 8 : MAX_TRIES);
-        const split = async () => { const half = langs.length >> 1; await group(langs.slice(0, half)); await group(langs.slice(half)); };
-        if (r.empty) { if (langs.length > 1) await split(); else lost(`language${langs[0]}/1`); return; }
-        if (srcs.every((s) => total(r, s) <= total(base, s))) return; // nothing there
-        if (pages(r) <= (limited ? 1 : pages(base) + 3)) { if (await readList([anchor, ...langs], r) !== 'limited') return; }
-        if (langs.length > 1) await split(); else {
+        const sums = r.empty ? null : srcs.map((s) => total(r, s));
+        const split = async () => {
+            const half = langs.length >> 1; const left = await group(langs.slice(0, half));
+            if (!sums || !left || left.some((n, k) => n < sums[k])) await group(langs.slice(half)); // otherwise all of it is in the first half
+        };
+        if (r.empty) { if (langs.length > 1) await split(); else lost(`language${langs[0]}/1`); return null; }
+        if (srcs.every((s) => total(r, s) <= total(base, s))) return sums; // nothing there
+        if (langs.length === 1) {
             const one = await get(langs, 1);
             if (one.empty) lost(`language${langs[0]}/1`); else await readList(langs, one);
-        }
+        } else if (pages(r) > (limited ? 1 : pages(base) + 1) || await readList([anchor, ...langs], r) === 'limited') await split();
+        return sums;
     };
     const quiet = often.filter((l) => !got.has(l)); const groups = [];
     for (const [langs, size] of [[quiet, 6], [SELDOM.filter((n) => n < 50), 8], [SELDOM.filter((n) => n >= 50), 40]]) for (let i = 0; i < langs.length; i += size) groups.push(langs.slice(i, i + size));
