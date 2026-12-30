@@ -3,6 +3,7 @@
 ## 0.20 – not published yet (beta)
 - **Trip.com: the whole list.** The site folds away reviews it calls repeated; most are real ones. They are read now: 292 instead of 142 for one hotel, 762 instead of 675 for another.
 - **Agoda: new reviews in every language.** Agoda lists all English reviews first, then the other languages. With `sinceDate` or `onlyNew` the other languages were missed; now they are read too and come newest first. The list is also asked for in a way that is answered live: the old way came from Agoda's cache, days behind.
+- Agoda with a date is faster again: pages of the other languages are asked four at a time, and long blocks of old reviews in one language are jumped over.
 - **`onlyNew` waits longer for late reviews**: 30 days instead of 3 (Google 6, because it gives only "2 weeks ago"). A site sometimes shows a review weeks after its date.
 - **New: `includeUpdates`.** With `onlyNew`, a delivered review comes once more when the hotel has replied since, or its text or rating changed (`changeType: updated`, `changedFields`). Free of charge. The digest counts them.
 - New fields: `changeType`, `changedFields`, `datePrecision` (`estimated` when Google says only "2 weeks ago").

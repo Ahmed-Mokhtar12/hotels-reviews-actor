@@ -1,7 +1,13 @@
 # STATUS — Hotels Reviews Scraper (DigitLab)
 Updated: 2026-12-30 (Dubai)
 
-- **v0.20 (parity with TrustYou) READY ON BETA, NOT PUBLISHED: beta 0.10.67 RASZYKiGxzJBTG9ht, branch `claude/project-thread-6rz7km`.** Live stays 0.8.19. Target set by Ahmed 30 Dec: the Actor performs the same as the TrustYou platform. Publish needs his OK; he asked for one plan that also covers a new input page (hotel link or website, plus city, plus a clear "hotel not found").
+- **v0.20 (parity with TrustYou) ON BETA, NOT PUBLISHED, branch `claude/project-thread-6rz7km`.** Live stays 0.8.19. Plan approved by Ahmed 30 Dec 16:54 Dubai (https://claude.ai/artifact/5quVSZnyKjaDAUL7Eh7C6f); every publish still needs his own OK.
+  - Gate before publishing: 3 clean days (31 Dec, 1 and 2 Jan), no site worse than live on 10 hotels, no double, no other hotel's review, no failed run, at most 6 minutes for 8 hotels in 3 runs in a row.
+  - Test material: `/mnt/project-files/trustyou-study/compare10/` (start.py, cmp.py, rollback.py). Apify schedules: `reviews-compare10` W7LAlU93H2QzqOzKR (08:00 Dubai, switch off after 2 Jan), `reviews-parity-watch` GmfeUiUMRpbSCIb1V (every 6 hours, memory `parity-14d`, until 15 Jan). Builds are fixed by number there.
+  - First comparison (30 Dec, 10 hotels, reviews since 1 Dec): nothing missing against live; more on Agoda and Trip.com. **0.10.67 took 576 s for 8 hotels: over the limit.** Agoda reader changed after that (0.10.68: 388 s, 0.10.69: see CHANGELOG).
+  - Going back works: memory written by 0.10.67 was read by 0.8.19 and again by 0.10.67, no review twice (qNvzajJPSqSa0MBoD, Lc7AcPPfpQTMvQ0JT, Gz12fdEbiQIAaLJRL).
+  - TrustYou's terms do not settle automated reading, so there is none: Ahmed exports one file from the TrustYou Inbox after the 14 days. Notes: `/mnt/project-files/trustyou-study/terms.md`.
+  - The input page (field `hotelPages`) is built in its own thread on version 0.11, tag `page`.
   - What changed: CHANGELOG 0.20. Tests 198/198.
   - One hotel, reviews dated 1 Oct to 29 Dec 2026, TrustYou 253: live 242 (95.7%), beta 247 (97.6%). Trip.com 13/13 (live 12), Agoda 10/10 (live 6), TripAdvisor 12/12, Google 111/112, Booking.com 100/101 (matched by date + score), Expedia 1/5. The 4 Expedia reviews are never in its public list (22 request variants). One hotel is no proof for others.
   - Full lists: Trip.com 292 of 292 (was 142), Agoda 830 of 830. Agoda on 8 other hotels since 15 Nov: beta 58 reviews, live 25; slower (297 s against 83 s).
