@@ -336,7 +336,7 @@ async function processTarget(target, raw) {
             partial: ctx.partial, partialReason: ctx.partialReason }));
     }
     await pushInfo(summaries);
-    log.info(`${raw}: ${got.length} reviews ${JSON.stringify(perSource)}${updates ? ` + ${updates} changed` : ''}${ctx.stats ? ` calls=${ctx.stats.calls} empty=${ctx.stats.empty}${ctx.stats.repeats ? ` repeats=${ctx.stats.repeats}` : ''}` : ''}${ctx.partial ? ` (partial: ${ctx.partialReason})` : ''}`);
+    log.info(`${raw}: ${got.length} reviews ${JSON.stringify(perSource)}${updates ? ` + ${updates} changed` : ''}${ctx.stats ? ` calls=${ctx.stats.calls} empty=${ctx.stats.empty}${ctx.stats.repeats ? ` limited=${ctx.stats.repeats}` : ''}` : ''}${ctx.partial ? ` (partial: ${ctx.partialReason})` : ''}`);
 }
 
 // What this run can cost at most, said before the first review is read.

@@ -345,13 +345,23 @@ test('oldWay: one cached list, read from the top, as before v0.20', async () => 
     await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'], sinceDate: new Date('2026-12-01'), oldWay: true }, ctx));
     assert.ok(ctx.calls.every((c) => c.json.filters.language.length === 0)); assert.equal(ctx.calls.length, 2);
 });
-test('page 1 as the answer to a later page is asked again, not taken as "nothing new behind"', async () => {
-    for (const wrong of [3, Infinity]) {
-        const since = new Date('2026-12-01T00:00:00Z'); const { ctx, all } = byLanguage({ en: 97, others: [30, 60, 45] });
-        const real = ctx.http.request; const asked = {};
-        ctx.http.request = async (u, o) => { const p = o.json.page; const n = (asked[p] = (asked[p] || 0) + 1); return real(u, p > 1 && n <= wrong ? { ...o, json: { ...o.json, page: 1 } } : o); };
+test('Agoda stops giving later pages (page 1 instead): the new reviews come from page 1 of every language; what is out of reach is said', async () => {
+    const since = new Date('2026-12-01T00:00:00Z'); let no = 0; let seed = 5; const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return (seed >> 8) % n; };
+    const block = (n, step) => Array.from({ length: n }, (_, i) => ({ providerId: 332, hotelReviewId: ++no, rating: 8, reviewDate: new Date(Date.UTC(2026, 11, 29) - i * step * 864e5).toISOString() }));
+    for (const from of [1, 3, 5, 9, 14, 40]) for (const busy of [false, true]) {
+        const lists = new Map([[1, block(130, 3)], [5, block(60, 2)], [9, block(400, busy ? 0.2 : 2)], [20, block(700, 1)], [40, block(9, 1)], [88, block(3, 1)]]); const all = [...lists.values()].flat();
+        const ctx = languageHotel({ sources: new Map([[332, { all, lists }]]), rnd });
+        const real = ctx.http.request; let n = 0; let slow = 0; ctx.http.slower = () => { slow++; };
+        ctx.http.request = async (u, o) => real(u, ++n > from && o.json.page > 1 ? { ...o, json: { ...o.json, page: 1 } } : o);
         const rows = await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'], sinceDate: since }, ctx));
-        if (wrong === 3) assert.equal(rows.length, all.filter((c) => new Date(c.reviewDate) >= since).length);
-        else assert.match(ctx.partialReason, /agoda_pages_missing/); // and never silently
+        const want = all.filter((c) => new Date(c.reviewDate) >= since).length;
+        if (rows.length < want || busy) assert.match(ctx.partialReason, /language9\/2\+/, `${from} ${rows.length}/${want}`); else assert.ok(!ctx.partial, ctx.partialReason);
+        if (!busy) assert.equal(rows.length, want); else assert.ok(rows.length > want * 0.5);
+        assert.ok(slow);
     }
+    // Without a date there is no such way round: said, never silent.
+    const { ctx } = byLanguage({ en: 200, others: [60] }); const real = ctx.http.request;
+    ctx.http.request = async (u, o) => real(u, { ...o, json: { ...o.json, page: 1 } });
+    assert.equal((await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'] }, ctx))).length, 50);
+    assert.match(ctx.partialReason, /agoda_pages_missing:2/); assert.ok(ctx.calls.length < 10);
 });
