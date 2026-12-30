@@ -156,6 +156,21 @@ test('sinceDate: new reviews in other languages are found behind the English par
     assert.deepEqual(rows.map((r) => r.reviewId).sort(), want.sort());
     assert.deepEqual(ctx.calls.map((c) => (c.json.filters.language.includes(1) ? 'en' : c.json.page)), [1, 2, 'en', 20, 21, 22, 23, 24]);
 });
+test('sinceDate: pages of other languages are asked ahead; empty answers in between lose nothing', async () => {
+    const since = new Date('2026-12-01T00:00:00Z');
+    const { ctx, all } = byLanguage({ en: 400, others: [130, 260, 90, 70, 30] });
+    const real = ctx.http.request; const asked = {}; let open = 0; let most = 0;
+    ctx.http.request = async (u, o) => {
+        open++; most = Math.max(most, open);
+        const n = (asked[o.json.page] = (asked[o.json.page] || 0) + 1); const r = await real(u, o);
+        await new Promise((f) => setImmediate(f)); open--;
+        return o.json.page % 2 && n < 4 ? { data: { comments: [] } } : r;
+    };
+    const rows = await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'], sinceDate: since }, ctx));
+    assert.deepEqual(rows.map((r) => r.reviewId).sort(), all.filter((c) => new Date(c.reviewDate) >= since).map((c) => `agoda:${c.hotelReviewId}`).sort());
+    assert.ok(most > 1 && most <= agoda.TAIL_AHEAD, `open at once: ${most}`);
+    assert.ok(!ctx.partial);
+});
 test('sinceDate: a list that does not start with the English part is read to the end', async () => {
     const { ctx } = byLanguage({ en: 200, others: [30], english: false });
     await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'], sinceDate: new Date('2026-12-20T00:00:00Z') }, ctx));
