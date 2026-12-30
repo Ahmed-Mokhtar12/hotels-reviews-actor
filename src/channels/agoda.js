@@ -102,7 +102,11 @@ export async function searchAgoda(name, http) {
 
 // ---------- reviews ----------
 
-export function buildBody(hotelId, page, providerId, mixed = false, languages = []) {
+// Agoda's language filter. 0 = every language, answered live; an empty filter gives the same list from a cache that was 4 days
+// and more behind (30 Dec 2026: newest 8 Dec instead of 25 Dec, 828 instead of 830 reviews, the same in every try).
+export const ALL = [0];
+const ENGLISH = [1];
+export function buildBody(hotelId, page, providerId, mixed = false, languages = ALL) {
     return {
         hotelId: Number(hotelId),
         ...(mixed ? {} : { providerId }),
@@ -171,7 +175,7 @@ export const MAX_TRIES = 16;
 const PROXY_FROM = 5;
 
 /** Fetch one mixed page (Agoda returns ~50 per provider per page regardless of providerIds). */
-async function fetchMixedPage(ctx, hotelId, page, stats, languages = []) {
+async function fetchMixedPage(ctx, hotelId, page, stats, languages = ALL) {
     const sleep = ctx.sleep || realSleep;
     let data = null;
     for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
@@ -271,7 +275,6 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
     for (const s of st.values()) while (s.held.length && emitted < max) { yield s.held.shift(); emitted++; }
 }
 
-const ENGLISH = [1]; // Agoda's language filter: 1 = English
 /**
  * Agoda's "Most recent" list is newest first inside each language only: all English reviews, then all French ones, and so on
  * (30 Dec 2026: 534 English ones in front of 294 others). "Newer than a date" therefore means: the front of the English part,

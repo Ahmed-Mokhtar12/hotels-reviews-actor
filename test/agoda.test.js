@@ -145,7 +145,7 @@ function byLanguage({ en, others, english = true }) {
     const day = (n) => new Date(Date.UTC(2026, 11, 29) - n * 864e5).toISOString();
     const mk = (n, base, step) => Array.from({ length: n }, (_, i) => ({ providerId: 332, hotelReviewId: base + i, rating: 8, reviewDate: day(i * step) }));
     const en1 = mk(en, 1e6, 2); const all = [...en1, ...others.flatMap((n, k) => mk(n, (k + 2) * 1e6, 5))];
-    const ctx = mockCtx((b) => { const l = b.filters.language.length ? (english ? en1 : mk(en, 9e6, 2)) : all; return { comments: l.slice((b.page - 1) * 50, b.page * 50), providerList: [{ id: 332, totalIndex: l.length }] }; });
+    const ctx = mockCtx((b) => { const l = b.filters.language.includes(1) ? (english ? en1 : mk(en, 9e6, 2)) : all; return { comments: l.slice((b.page - 1) * 50, b.page * 50), providerList: [{ id: 332, totalIndex: l.length }] }; });
     return { ctx, all };
 }
 test('sinceDate: new reviews in other languages are found behind the English part, newest first, without reading all pages', async () => {
@@ -155,12 +155,12 @@ test('sinceDate: new reviews in other languages are found behind the English par
     const want = all.filter((c) => new Date(c.reviewDate) >= since).map((c) => `agoda:${c.hotelReviewId}`);
     assert.deepEqual(rows.map((r) => r.reviewId).sort(), want.sort());
     assert.ok(rows.every((r, i) => !i || r.reviewDate <= rows[i - 1].reviewDate));
-    assert.deepEqual(ctx.calls.map((c) => (c.json.filters.language.length ? 'en' : c.json.page)), [1, 2, 'en', 20, 21, 22, 23, 24]);
+    assert.deepEqual(ctx.calls.map((c) => (c.json.filters.language.includes(1) ? 'en' : c.json.page)), [1, 2, 'en', 20, 21, 22, 23, 24]);
 });
 test('sinceDate: a list that does not start with the English part is read to the end', async () => {
     const { ctx } = byLanguage({ en: 200, others: [30], english: false });
     await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'], sinceDate: new Date('2026-12-20T00:00:00Z') }, ctx));
-    assert.deepEqual(ctx.calls.filter((c) => !c.json.filters.language.length).map((c) => c.json.page), [1, 2, 3, 4, 5]);
+    assert.deepEqual(ctx.calls.filter((c) => !c.json.filters.language.includes(1)).map((c) => c.json.page), [1, 2, 3, 4, 5]);
 });
 test('first onlyNew run with a limit: the newest of all languages, so that the rest does not come as new later', async () => {
     const { ctx, all } = byLanguage({ en: 300, others: [60] });
@@ -176,7 +176,7 @@ test('includeReviewerNames false nulls names', async () => {
 });
 
 test('mixed paging: one request per page, both providers split maxReviews, hotelMeta set', async () => {
-    const ctx = mockCtx((body) => { assert.equal(body.isReviewPage, false); assert.equal(body.pageSize, 50); assert.deepEqual(body.providerIds, []); return structuredClone(POOL); });
+    const ctx = mockCtx((body) => { assert.equal(body.isReviewPage, false); assert.equal(body.pageSize, 50); assert.deepEqual(body.providerIds, []); assert.deepEqual(body.filters.language, [0], 'an empty filter gives an old cached list'); return structuredClone(POOL); });
     const rows = await collect(agoda.fetchReviews({ hotelId: '239394' }, { maxReviews: 60 }, ctx));
     assert.equal(rows.length, 60);
     assert.equal(rows.filter((r) => r.source === 'agoda').length, 30);
