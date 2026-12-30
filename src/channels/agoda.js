@@ -169,8 +169,9 @@ export function mapComment(c, { hotelId, hotelUrl, hotelName, includeReviewerNam
  * Fetch one page for one provider with bounded re-ask on empty-200.
  * Returns { comments (only of this provider), data, empty:boolean, total }.
  */
-// Agoda answers about half of all calls with an empty page, in waves of up to a minute or two, whatever the request looks
-// like (22 Dec test, 8 request variants). Only asking again later helps: 16 attempts over ~2 minutes, 5th-8th via datacenter proxy.
+// Agoda answers more than half of all calls with an empty page. Without cookies that is a coin toss for every call (30 Dec 2026: 290
+// calls), so asking again soon is enough; the pause between two calls to Agoda stays the same (hostDelays in main.js). Sometimes it
+// lasts for a minute or two (22 Dec): the later attempts wait longer. 16 attempts over about 1.5 minutes, 5th-8th via datacenter proxy.
 export const MAX_TRIES = 16;
 const PROXY_FROM = 5;
 
@@ -179,12 +180,12 @@ async function fetchMixedPage(ctx, hotelId, page, stats, languages = ALL, gone =
     const sleep = ctx.sleep || realSleep;
     let data = null; let hidden = 0;
     for (let attempt = 1; attempt <= tries; attempt++) {
-        if (attempt > 1) await sleep(Math.min(1500 * 1.5 ** (attempt - 2), 10000) + Math.floor(Math.random() * 1500)); // backoff 1.5s→10s
+        if (attempt > 1) await sleep((attempt <= 8 ? 400 : 10000) + Math.floor(Math.random() * 1000)); // 7 quick ones, then 10 s apart
         if (gone()) break;
         let res;
         try {
             res = await ctx.http.request(REVIEWS_URL, {
-                method: 'POST', headers: API_HEADERS, json: buildBody(hotelId, page, PROVIDERS.agoda.providerId, true, languages),
+                method: 'POST', headers: API_HEADERS, json: buildBody(hotelId, page, PROVIDERS.agoda.providerId, true, languages), cookies: false,
                 rotate: attempt >= PROXY_FROM && attempt < PROXY_FROM + MAX_EXTRA_TRIES,
             });
         } catch (e) {
