@@ -243,7 +243,7 @@ test('sinceDate: a hotel with 5,000 reviews in other languages needs few calls',
     const since = new Date('2026-12-01T00:00:00Z');
     const rows = await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'], sinceDate: since }, ctx));
     assert.equal(rows.length, all.filter((c) => new Date(c.reviewDate) >= since).length);
-    assert.ok(ctx.calls.length < 60, `${ctx.calls.length} calls`);
+    assert.ok(ctx.calls.length < 75, `${ctx.calls.length} calls`);
 });
 test('a site that blocks while languages are read ends the reading with that error', async () => {
     const lists = new Map([[1, 100], [20, 1500]].map(([l, n]) => [l, Array.from({ length: n }, (_, i) => ({ providerId: 332, hotelReviewId: l * 1e5 + i, rating: 8, reviewDate: new Date(Date.UTC(2026, 11, 29) - i * 864e5).toISOString() }))]));

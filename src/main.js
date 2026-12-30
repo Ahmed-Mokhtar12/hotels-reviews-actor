@@ -214,7 +214,7 @@ async function processTarget(target, raw) {
         return;
     }
     const state = onlyNew ? await loadState(target.channel, hid, runId) : null;
-    const ctx = { http, resi: isResi ? await getResi() : null, log, partial: false, partialReason: null, hotelMeta: null };
+    const ctx = { http, trace: tape ? (m) => log.info(m) : null, resi: isResi ? await getResi() : null, log, partial: false, partialReason: null, hotelMeta: null };
     if (target.bookingUrl && !sources.length) {
         await pushInfo(makeError({ input: raw, source: 'booking', code: 'CHANNEL_DISABLED', message: 'Booking.com URL given but "booking" is not selected in channels' }));
         return;

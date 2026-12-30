@@ -182,7 +182,7 @@ async function fetchMixedPage(ctx, hotelId, page, stats, languages = ALL, gone =
     for (let attempt = 1; attempt <= tries; attempt++) {
         if (attempt > 1) await sleep((attempt <= 8 ? 400 : 10000) + Math.floor(Math.random() * 1000)); // 7 quick ones, then 10 s apart
         if (gone()) break;
-        let res;
+        let res; const t0 = Date.now();
         try {
             res = await ctx.http.request(REVIEWS_URL, {
                 method: 'POST', headers: API_HEADERS, json: buildBody(hotelId, page, PROVIDERS.agoda.providerId, true, languages), cookies: false,
@@ -196,6 +196,7 @@ async function fetchMixedPage(ctx, hotelId, page, stats, languages = ALL, gone =
         if (stats) stats.calls++;
         data = res?.data || null;
         const raw = Array.isArray(data?.comments) ? data.comments : [];
+        ctx.trace?.(`agoda ${hotelId} [${languages.length > 4 ? `${languages.slice(0, 3)}..${languages.length}` : languages}] page ${page} try ${attempt}: ${raw.length || '-'} ${Date.now() - t0} ms`);
         if (raw.length) return { comments: raw, data, empty: false };
         // A failed answer has no totals at all. Totals without reviews, twice: Agoda counts them but does not show them.
         if (languages !== ALL && data?.providerList?.length && ++hidden >= 2) return { comments: raw, data, empty: false };
@@ -298,13 +299,14 @@ export const MAX_TAIL_PAGES = 60; // other languages: at most 3,000 reviews per 
 // Each language can also be asked for alone (checked on a hotel with 7,000 reviews, 30 Dec 2026): newest first, with its own total. For a
 // hotel with many pages of other languages that takes one or two pages per language instead of all of them.
 export const LANGUAGES_FROM = 12; // pages of other languages; below that, reading them in order is cheaper
-const OFTEN = [7, 20, 6, 9, 8, 22, 24, 26, 23, 2, 3, 4, 5, 12, 13, 16, 11]; // Agoda's numbers: Chinese x3, Japanese, Korean, Thai, ...
+const OFTEN = [7, 20, 6, 9, 8, 22, 24, 26, 23, 2, 3, 4, 5, 12, 13, 16, 11, 39]; // Agoda's numbers: Chinese x3, Japanese, Korean, Thai, ...
 const SELDOM = Array.from({ length: 88 }, (_, i) => i + 2).filter((n) => !OFTEN.includes(n));
 /**
  * Reads the other languages one by one. keep(comments) stores rows and returns Map source -> { any, old }.
  * Returns false when this way does not fit (nothing answered, or most lists hold more than a page of new reviews): then the pages are read in order.
  * A language without reviews gets the same empty answer as a failed call. So the silent ones are asked again together with a
- * language that has reviews: if the total does not grow, there is nothing there.
+ * language that has reviews: if the total does not grow, there is nothing there. In small groups: the longer the list of languages,
+ * the more often Agoda fails (70 at once: never an answer in 5 tries).
  */
 async function byLanguage({ ctx, meta, hotelId, stats, srcs, keep, full, lost }) {
     let stop = false;
@@ -332,20 +334,21 @@ async function byLanguage({ ctx, meta, hotelId, stats, srcs, keep, full, lost })
     if (!got.size || (got.size > 1 && same.length === got.size)) return false;
     if ([...got.values()].filter((r) => more(r, 1, keep(r.comments), false)).length > 8) return false;
     const [anchor, base] = [...got].sort(([, a], [, b]) => srcs.reduce((n, s) => n + total(a, s) - total(b, s), 0))[0];
-    let silent = false;
     const group = async (langs) => {
-        const r = await get([anchor, ...langs], 1);
-        if (r.empty) { silent = true; return; }
+        const r = await get([anchor, ...langs], 1, langs.length > 1 ? 8 : MAX_TRIES);
+        const split = async () => { const half = langs.length >> 1; await group(langs.slice(0, half)); await group(langs.slice(half)); };
+        if (r.empty) { if (langs.length > 1) await split(); else lost(`language${langs[0]}/1`); return; }
         if (srcs.every((s) => total(r, s) <= total(base, s))) return; // nothing there
         if (pages(r) <= pages(base) + 3) await readList([anchor, ...langs], r);
-        else if (langs.length > 1) { const half = langs.length >> 1; await group(langs.slice(0, half)); await group(langs.slice(half)); } else {
+        else if (langs.length > 1) await split(); else {
             const one = await get(langs, 1);
             if (one.empty) lost(`language${langs[0]}/1`); else await readList(langs, one);
         }
     };
-    const quiet = OFTEN.filter((l) => !got.has(l));
-    await pool([...[...got].map(([l, r]) => () => readList([l], r)), ...(quiet.length ? [() => group(quiet)] : []), () => group(SELDOM)], (job) => job());
-    return !silent;
+    const quiet = OFTEN.filter((l) => !got.has(l)); const groups = [];
+    for (const [langs, size] of [[quiet, 6], [SELDOM.filter((n) => n < 50), 8], [SELDOM.filter((n) => n >= 50), 40]]) for (let i = 0; i < langs.length; i += size) groups.push(langs.slice(i, i + size));
+    await pool([...[...got].map(([l, r]) => () => readList([l], r)), ...groups.map((g) => () => group(g))], (job) => job());
+    return true;
 }
 
 async function* newestFirst({ hotelId, providers, opts, ctx, meta, stats, max, includeReviewerNames }) {
