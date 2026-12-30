@@ -232,6 +232,27 @@
         ],
         "description": "Site's own review type (TopHotels: review, claim, serviceRating)."
       },
+      "changeType": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "onlyNew runs: new, or updated (includeUpdates: a review delivered before that changed; free of charge)."
+      },
+      "changedFields": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "description": "Updated rows: what changed (rating, text, hotelReply)."
+      },
+      "datePrecision": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "estimated when the site says only '2 weeks ago' (Google), day when it says days or hours; empty when the site gives the date itself."
+      },
       "inputSite": {
         "type": [
           "string",

@@ -13,7 +13,7 @@ export function parseTarget(input) {
     let m = /^hrs:(\d+)$/i.exec(s);
     if (m) return { channel: id, hotelId: m[1], extra: {} };
     let u; try { u = new URL(s); } catch { return null; }
-    if (!/(^|\.)hrs\.(de|com|at|ch|it|fr|es|nl|pl|cz)$/i.test(u.hostname)) return null;
+    if (!/(^|\.)(?:hrs\.(?:de|com|at|ch|it|fr|es|nl|pl|cz)|hotel\.de)$/i.test(u.hostname)) return null; // hotel.de = the same hotels, ids and reviews (30 Dec 2026)
     m = /\/hotel\/(?:[^/]*?[-_])?(\d{2,})(?:[/?#.]|$)/i.exec(u.pathname + '/') || /[?&]hotelnumber=(\d+)/i.exec(u.search);
     return m ? { channel: id, hotelId: m[1], extra: { url: s } } : null;
 }

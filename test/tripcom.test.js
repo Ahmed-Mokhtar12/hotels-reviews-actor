@@ -63,7 +63,7 @@ test('fetchReviews: request shape, paging, maxReviews, meta', async () => {
     assert.equal(c0.url, 'https://m.ctrip.com/restapi/soa2/33278/getHotelCommentList');
     assert.equal(c0.method, 'POST');
     assert.equal(c0.headers.origin, 'https://hotels.ctrip.com');
-    assert.equal(c0.json.hotelId, 984964); assert.equal(c0.json.pageIndex, 1); assert.equal(http.calls[1].json.pageIndex, 2);
+    assert.equal(c0.json.hotelId, 984964); assert.equal(c0.json.pageIndex, 1); assert.equal(c0.json.repeatComment, 0, 'folded reviews must be in the list'); assert.equal(http.calls[1].json.pageIndex, 2);
     assert.equal(ctx.hotelMeta.totalReviews, 25);
     assert.equal(ctx.hotelMeta.hotelName, 'Atlantis The Palm Dubai');
     assert.ok(!ctx.partial);

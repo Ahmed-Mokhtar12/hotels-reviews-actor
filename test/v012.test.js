@@ -152,3 +152,9 @@ test('votpusk: a check page is asked again, then reported as blocked, never solv
     assert.deepEqual((await read([check, hotel])).slice(0, 2), [2, 'ok']);
     assert.deepEqual((await read([check])).slice(0, 2), [3, 'BlockedError']);
 });
+
+test('hrs: a hotel.de link is the same hotel on HRS', async () => {
+    const hrs = await import('../src/channels/hrs.js');
+    assert.equal(hrs.parseTarget('https://www.hotel.de/de/hotel/64587').hotelId, '64587');
+    assert.equal(hrs.parseTarget('https://www.nothotel.de/de/hotel/64587'), null);
+});

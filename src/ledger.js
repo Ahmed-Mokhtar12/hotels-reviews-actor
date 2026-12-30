@@ -31,7 +31,9 @@ export async function openLedger({ onReview = () => {}, onInfo = () => {} } = {}
         if (r.rowType !== 'review') continue;
         const k = reviewKey(r);
         if (reviews.has(k)) continue;
-        reviews.add(k); count++;
+        reviews.add(k);
+        if (r.changeType === 'updated') continue; // free, and not a new review
+        count++;
         const h = hotelKey(r.source, r.hotelId);
         if (!earlier.has(h)) earlier.set(h, []);
         // Only what a summary row needs: a big run must fit in memory again.

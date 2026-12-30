@@ -8,7 +8,7 @@ import { makeSummary, makeError, makeMatch } from './schema.js';
 import { resolveInput, CHANNELS, InputError, TRIPADVISOR_ENABLED, isNameInput } from './resolve.js';
 import { autoMatch } from './match.js';
 import { makeFilter } from './filters.js';
-import { openState, loadState, saveState, resetState, setStateKey, cutoffFor } from './state.js';
+import { openState, loadState, saveState, resetState, setStateKey, cutoffFor, recheckFrom, signature, changesOf } from './state.js';
 import { openLedger } from './ledger.js';
 import { fillLanguage } from './langdetect.js';
 import { createDigest, sendDigest } from './digest.js';
@@ -31,6 +31,7 @@ const maxReviews = Number(input.maxReviewsPerHotel) > 0 ? Number(input.maxReview
 const settings = checkSettings(input);
 const sinceDate = readDate(input.sinceDate) ? new Date(input.sinceDate) : null;
 const onlyNew = !!input.onlyNew;
+const includeUpdates = onlyNew && input.includeUpdates === true;
 const includeReviewerNames = input.includeReviewerNames !== false;
 const concurrency = Math.min(Math.max(Number(input.maxConcurrency) || 3, 1), 5);
 const channelConcurrency = Math.min(Math.max(Number(input.channelConcurrency) || 4, 1), 8);
@@ -219,10 +220,12 @@ async function processTarget(target, raw) {
     }
     // onlyNew: new = not delivered before and not older than what the last complete run had reached (see state.js).
     const cutoffs = state ? Object.fromEntries(sources.map((src) => [src, cutoffFor(state, src)])) : {};
-    const known = Object.values(cutoffs).filter((x) => x != null);
+    // includeUpdates: delivered reviews of the last weeks are read again and compared; changed ones come back, free of charge.
+    const recheck = state && includeUpdates ? sources.map((src) => recheckFrom(state, src)) : [];
+    const known = [...Object.values(cutoffs), ...recheck].filter((x) => x != null);
     const stopAtDate = known.length ? new Date(Math.min(...known)) : null;
     const earlier = sources.flatMap((src) => ledger.earlierReviews(src, hid));
-    const opts = { maxReviews: filter.active ? maxReviews * filter.scanFactor : maxReviews, sinceDate, stopAtDate, includeReviewerNames, knownIds: state?.ids || new Set(), onlyNew, resume: earlier.length > 0 || sources.some((src) => state?.open[src]),
+    const opts = { recheck: includeUpdates, maxReviews: (filter.active ? maxReviews * filter.scanFactor : maxReviews) + (includeUpdates ? state.ids.size : 0), sinceDate, stopAtDate, includeReviewerNames, knownIds: state?.ids || new Set(), onlyNew, resume: earlier.length > 0 || sources.some((src) => state?.open[src]),
         providers: target.channel === 'agoda' ? sources : null, language: filter.languages[0] || null, agodaWarmup: input.agodaWarmup, tophotelsFullText: input.tophotelsFullText === true };
     const got = [...earlier]; const perSource = {}; const scanned = {}; const filteredOut = {};
     const takenPer = {}; let taken = earlier.length; let pending = []; let pendingSince = 0;
@@ -232,7 +235,15 @@ async function processTarget(target, raw) {
     // With filters each site gets its own maxReviews (Agoda also carries Booking.com reviews); without, the hotel page does.
     const satisfied = () => (filter.active ? sources.every((src) => (takenPer[src] || 0) >= maxReviews) : taken >= maxReviews);
     // Until the end is reached the state says "unfinished", so a run that dies here loses nothing and repeats nothing.
-    const remember = async (complete) => { if (state && (got.length || Object.keys(state.open).length)) await saveState(target.channel, hid, state, got, { complete, runId, sources }); };
+    const sigs = {}; let changed = []; let updates = 0; // sigs: fingerprints of the reviews seen in this run
+    const remember = async (complete) => { if (state && (got.length || Object.keys(state.open).length || Object.keys(sigs).length)) await saveState(target.channel, hid, state, got, { complete, runId, sources, sigs }); };
+    const flushUpdates = async () => {
+        const rows = changed; changed = [];
+        if (!rows.length) return;
+        await Actor.pushData(rows); // no charge: the review itself was paid for when it was new
+        updates += rows.length;
+        for (const row of rows) { sigs[row.reviewId] = signature(row); digest.update(row, raw); }
+    };
     const flush = async () => {
         const rows = pending; pending = [];
         if (!rows.length) return;
@@ -242,9 +253,14 @@ async function processTarget(target, raw) {
             status.review(raw); health?.add(row);
             digest.add(row, raw);
             addForSummary(row, raw);
-            got.push(row); perSource[row.source] = (perSource[row.source] || 0) + 1;
+            got.push(row); if (state) sigs[row.reviewId] = signature(row); perSource[row.source] = (perSource[row.source] || 0) + 1;
         }
         await remember(() => false);
+    };
+    const complete = (row) => {
+        if (target.bookingUrl && row.source === 'booking') row.hotelUrl = row.hotelUrl || target.bookingUrl;
+        if (!row.hotelName) row.hotelName = ctx.hotelMeta?.hotelName || target.hotelName || target.matchedHotelName || null;
+        row.input = raw;
     };
     try {
         try {
@@ -258,19 +274,27 @@ async function processTarget(target, raw) {
                 if (!filter.pass(row)) { filteredOut[row.source] = (filteredOut[row.source] || 0) + 1; continue; }
                 if ((takenPer[row.source] || 0) >= maxReviews) { cutSources.add(row.source); continue; }
             }
-            if (state && state.ids.has(row.reviewId)) continue;
+            if (state && state.ids.has(row.reviewId)) {
+                if (!includeUpdates) continue;
+                const now = signature(row); const what = changesOf(state.sigs[row.reviewId], now);
+                if (!what.length) { sigs[row.reviewId] = now; continue; }
+                if (!ledger.addReview(row)) { sigs[row.reviewId] = now; continue; } // an earlier start of this run gave it already
+                complete(row); row.changeType = 'updated'; row.changedFields = what;
+                changed.push(row);
+                if (changed.length >= BATCH) await flushUpdates();
+                continue;
+            }
             if (cutoffs[row.source] != null && row.reviewDate && Date.parse(row.reviewDate) < cutoffs[row.source]) continue;
             if (!ledger.addReview(row)) continue;
-            if (target.bookingUrl && row.source === 'booking') row.hotelUrl = row.hotelUrl || target.bookingUrl;
-            if (!row.hotelName) row.hotelName = ctx.hotelMeta?.hotelName || target.hotelName || target.matchedHotelName || null;
-            row.input = raw;
+            complete(row);
+            if (onlyNew) row.changeType = 'new';
             taken++; takenPer[row.source] = (takenPer[row.source] || 0) + 1;
             if (!pending.length) pendingSince = Date.now();
             pending.push(row);
             if (pending.length >= BATCH || Date.now() - pendingSince > BATCH_MS || charged + pending.length >= maxTotal) await flush();
             if (satisfied()) { cut = true; break; }
         }
-        } finally { await flush(); } // rows read before an error are kept
+        } finally { await flush(); await flushUpdates(); } // rows read before an error are kept
     } catch (e) {
         cut = true;
         const blocked = e instanceof BlockedError;
@@ -307,7 +331,7 @@ async function processTarget(target, raw) {
             partial: ctx.partial, partialReason: ctx.partialReason }));
     }
     await pushInfo(summaries);
-    log.info(`${raw}: ${got.length} reviews ${JSON.stringify(perSource)}${ctx.stats ? ` calls=${ctx.stats.calls} empty=${ctx.stats.empty}` : ''}${ctx.partial ? ` (partial: ${ctx.partialReason})` : ''}`);
+    log.info(`${raw}: ${got.length} reviews ${JSON.stringify(perSource)}${updates ? ` + ${updates} changed` : ''}${ctx.stats ? ` calls=${ctx.stats.calls} empty=${ctx.stats.empty}` : ''}${ctx.partial ? ` (partial: ${ctx.partialReason})` : ''}`);
 }
 
 // What this run can cost at most, said before the first review is read.

@@ -124,6 +124,34 @@ it('onlyNew: the first run is the starting point, older reviews never come as ne
     assert.deepEqual(nums(await run(input, { fake: { extra: 2 } })), [201, 202]);
 });
 
+it('onlyNew: a review the site publishes three weeks late still arrives', async (run) => {
+    const input = { hotels: ['hostelworld:1'], maxReviewsPerHotel: 300, onlyNew: true };
+    assert.equal((await run(input, { fake: { hidden: [160] } })).reviews.length, 199);
+    const late = await run(input); // 160 = 20 days older than the newest, below 40 reviews that are known
+    assert.deepEqual(nums(late), [160]); assert.equal(late.reviews[0].changeType, 'new');
+    assert.equal((await run(input)).reviews.length, 0);
+});
+
+it('includeUpdates: a late hotel reply comes once more, once, and is not charged', async (run) => {
+    const input = { hotels: ['hostelworld:1'], maxReviewsPerHotel: 300, onlyNew: true, includeUpdates: true };
+    assert.equal((await run(input, { fake: { replied: [199] } })).reviews.length, 200);
+    assert.equal((await run(input, { fake: { replied: [199] } })).reviews.length, 0);
+    const r = await run(input, { fake: { replied: [199, 180, 100], extra: 1 } }); // 100 is older than 30 days
+    assert.deepEqual(r.reviews.map((x) => [Number(x.reviewId) % 100000, x.changeType, x.changedFields]).sort(), [[180, 'updated', ['hotelReply']], [201, 'new', null]]);
+    assert.equal(r.digest.totalNewReviews, 1); assert.equal(r.digest.totalUpdatedReviews, 1);
+    assert.match(r.out, /Review rows pushed: 1\./);
+    assert.equal((await run(input, { fake: { replied: [199, 180, 100], extra: 1 } })).reviews.length, 0);
+    const off = await run({ ...input, includeUpdates: false }, { fake: { replied: [199, 180, 179], extra: 1 } });
+    assert.equal(off.reviews.length, 0);
+});
+
+it('includeUpdates: the limit counts new reviews, not the ones compared again', async (run) => {
+    const input = { hotels: ['hostelworld:1'], maxReviewsPerHotel: 59, onlyNew: true, includeUpdates: true };
+    assert.equal((await run(input)).reviews.length, 59);
+    const r = await run(input, { fake: { extra: 20, replied: [150] } });
+    assert.deepEqual(r.reviews.filter((x) => x.changeType === 'new').length, 20); assert.deepEqual(r.reviews.filter((x) => x.changeType === 'updated').map((x) => Number(x.reviewId) % 100000), [150]);
+});
+
 it('filters: stops reading when the hotel has enough matches', async (run) => {
     const r = await run({ hotels: ['hostelworld:1'], maxReviewsPerHotel: 10, minRating: 8 }, { fake: { total: 5000 } });
     assert.equal(r.reviews.length, 10); assert.ok(r.summaries[0].scanned <= 50, `read ${r.summaries[0].scanned}`);

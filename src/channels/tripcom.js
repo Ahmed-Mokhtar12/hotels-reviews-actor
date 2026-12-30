@@ -63,9 +63,11 @@ export function parseTarget(input) {
     return null;
 }
 
+// repeatComment 1 hides what Ctrip folds away as "repeated": 150 of 292 reviews of one hotel, 87 of 762 of another, most of them
+// real ones (30 Dec 2026). With 0 the list holds every review the site counts.
 export function buildBody(hotelId, pageIndex, { pageSize = DEFAULT_PAGE_SIZE, orderBy = DEFAULT_ORDER_BY, locale = 'en-US' } = {}) {
     return {
-        hotelId: Number(hotelId), pageIndex, pageSize, repeatComment: 1, needStaticInfo: false,
+        hotelId: Number(hotelId), pageIndex, pageSize, repeatComment: 0, needStaticInfo: false,
         functionOptions: ['integratedTopComment'], orderBy,
         head: { platform: 'PC', cver: '0', bu: 'HBU', group: 'ctrip', locale, timezone: '8', currency: 'USD', pageId: '102003', isSSR: false },
     };

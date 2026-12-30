@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.20 – not published yet (beta)
+- **Trip.com: the whole list.** The site folds away reviews it calls repeated; most are real ones. They are read now: 292 instead of 142 for one hotel, 762 instead of 675 for another.
+- **Agoda: new reviews in every language.** Agoda lists all English reviews first, then the other languages. With `sinceDate` or `onlyNew` the other languages were missed; now they are read too and come newest first.
+- **`onlyNew` waits longer for late reviews**: 30 days instead of 3 (Google 6, because it gives only "2 weeks ago"). A site sometimes shows a review weeks after its date.
+- **New: `includeUpdates`.** With `onlyNew`, a delivered review comes once more when the hotel has replied since, or its text or rating changed (`changeType: updated`, `changedFields`). Free of charge. The digest counts them.
+- New fields: `changeType`, `changedFields`, `datePrecision` (`estimated` when Google says only "2 weeks ago").
+- hotel.de links are read as HRS (same hotels and reviews).
+
 ## 0.19 – 28 December 2026
 - **One result, one hotel.** Country, state, city, street and coordinates that the sites give are compared before anything is read. A site that has another hotel of the same name is left out. "Gulf Hotel Bahrain" no longer brings the "Jumeirah Gulf of Bahrain".
 - **It asks instead of guessing.** When a name fits several hotels ("Hampton Inn Springfield", two branches of a chain in one town), nothing is read or charged. The free row `SEVERAL_HOTELS_FIT` lists the choices as lines to paste. Some short names that were read before now get this question: add the state or the district once.

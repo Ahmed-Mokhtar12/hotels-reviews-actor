@@ -1,7 +1,7 @@
 // Agoda channel: reviews from Agoda (provider 332) and Booking.com via Agoda (provider 3038).
 // Plain HTTP via ctx.http (src/http.js). Datacenter rotation ONLY for Agoda empty-200 pages (owner-approved, max 4 extra tries).
 import { makeReview } from '../schema.js';
-import { stopRule } from './_paging.js';
+import { cutoffOf, stopRule } from './_paging.js';
 
 export const id = 'agoda';
 
@@ -102,7 +102,7 @@ export async function searchAgoda(name, http) {
 
 // ---------- reviews ----------
 
-export function buildBody(hotelId, page, providerId, mixed = false) {
+export function buildBody(hotelId, page, providerId, mixed = false, languages = []) {
     return {
         hotelId: Number(hotelId),
         ...(mixed ? {} : { providerId }),
@@ -113,7 +113,7 @@ export function buildBody(hotelId, page, providerId, mixed = false) {
         providerIds: mixed ? [] : [providerId],
         isReviewPage: false,
         isCrawlablePage: true,
-        filters: { language: [], room: [] },
+        filters: { language: languages, room: [] },
         searchKeyword: '',
         searchFilters: [],
     };
@@ -171,7 +171,7 @@ export const MAX_TRIES = 16;
 const PROXY_FROM = 5;
 
 /** Fetch one mixed page (Agoda returns ~50 per provider per page regardless of providerIds). */
-async function fetchMixedPage(ctx, hotelId, page, stats) {
+async function fetchMixedPage(ctx, hotelId, page, stats, languages = []) {
     const sleep = ctx.sleep || realSleep;
     let data = null;
     for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
@@ -179,7 +179,7 @@ async function fetchMixedPage(ctx, hotelId, page, stats) {
         let res;
         try {
             res = await ctx.http.request(REVIEWS_URL, {
-                method: 'POST', headers: API_HEADERS, json: buildBody(hotelId, page, PROVIDERS.agoda.providerId, true),
+                method: 'POST', headers: API_HEADERS, json: buildBody(hotelId, page, PROVIDERS.agoda.providerId, true, languages),
                 rotate: attempt >= PROXY_FROM && attempt < PROXY_FROM + MAX_EXTRA_TRIES,
             });
         } catch (e) {
@@ -212,6 +212,10 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
     if (opts.agodaWarmup === true) {
         // Normal page visit first (sets regular site cookies), like a browser opening the hotel's review page.
         try { await ctx.http.request(meta.url || `${BASE}/`, { headers: { accept: 'text/html' } }); } catch { /* ignore */ }
+    }
+    if (cutoffOf(opts) != null || opts.onlyNew) {
+        yield* newestFirst({ hotelId, providers, opts, ctx, meta, stats, max, includeReviewerNames });
+        return;
     }
     // Per-provider quota: max is split evenly. Reviews above a provider's quota wait in `held` until the other provider is
     // finished; what it did not use is then filled from there.
@@ -265,4 +269,87 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
         }
     }
     for (const s of st.values()) while (s.held.length && emitted < max) { yield s.held.shift(); emitted++; }
+}
+
+const ENGLISH = [1]; // Agoda's language filter: 1 = English
+/**
+ * Agoda's "Most recent" list is newest first inside each language only: all English reviews, then all French ones, and so on
+ * (30 Dec 2026: 534 English ones in front of 294 others). "Newer than a date" therefore means: the front of the English part,
+ * then everything behind it. Where the English part ends comes from Agoda's own count for that language.
+ */
+async function* newestFirst({ hotelId, providers, opts, ctx, meta, stats, max, includeReviewerNames }) {
+    const cutoff = cutoffOf(opts);
+    const st = new Map(providers.map((p) => [p.providerId, { rows: new Map(), front: true, tail: Infinity, first: null }]));
+    const missing = []; let dead = 0; let ended = false; let last = 0;
+    const pagesOf = (p) => { const t = meta.totals[p.providerId]; return t === undefined ? 0 : Math.ceil(t / PAGE_SIZE); };
+    // false = nothing came
+    const read = async (page) => {
+        last = page;
+        const r = await fetchMixedPage(ctx, hotelId, page, stats);
+        const data = r.data || {};
+        if (data.reviewPageUrl && !meta.url) meta.url = `${BASE}${data.reviewPageUrl}`;
+        if (Array.isArray(data.providerList) && data.providerList.length) {
+            for (const p of data.providerList) meta.totals[p.id] = Number(p.totalIndex) || 0;
+            meta.totalReviews = providers.reduce((s, p) => s + (meta.totals[p.providerId] || 0), 0);
+        }
+        if (r.empty) {
+            missing.push(page); dead++;
+            ctx.partial = true; ctx.partialReason = page === 1 ? 'agoda_no_response' : `agoda_pages_missing:${missing.join(',')}`;
+            ctx.log?.warning?.(`agoda ${hotelId}: page ${page} empty after ${MAX_TRIES} tries; skipping`);
+            if (page === 1 || dead >= 2) ended = true;
+            return null;
+        }
+        dead = 0;
+        const per = new Map(providers.map((p) => [p.providerId, []]));
+        for (const c of r.comments) {
+            const s = st.get(Number(c.providerId));
+            if (!s) continue;
+            const row = mapComment(c, { hotelId, hotelUrl: meta.url, hotelName: meta.hotelName, includeReviewerNames });
+            per.get(Number(c.providerId)).push(row);
+            s.rows.set(row.reviewId, row);
+        }
+        return per;
+    };
+    const isOld = (row) => cutoff != null && Date.parse(row.reviewDate || '') < cutoff;
+    // 1. the front, until a page holds only old reviews (or the limit is full)
+    for (let page = 1; !ended; page++) {
+        const active = providers.filter((p) => st.get(p.providerId).front && (page === 1 || page <= pagesOf(p)));
+        if (!active.length) break;
+        const per = await read(page);
+        if (!per) continue;
+        for (const p of active) {
+            const s = st.get(p.providerId); const rows = per.get(p.providerId);
+            if (page === 1) s.first = rows.map((r) => r.reviewId);
+            if (!rows.length || rows.every(isOld) || s.rows.size >= max) { s.front = false; s.tail = page + 1; }
+        }
+    }
+    // 2. the other languages
+    const open = () => providers.filter((p) => st.get(p.providerId).tail <= pagesOf(p));
+    if (!ended && open().length) {
+        const en = await fetchMixedPage(ctx, hotelId, 1, stats, ENGLISH);
+        for (const p of en.empty ? [] : open()) {
+            const s = st.get(p.providerId);
+            const same = new Set(en.comments.filter((c) => Number(c.providerId) === p.providerId).map((c) => `${p.source}:${c.hotelReviewId}`));
+            // Only if the whole list really starts with the English part; if not, every page is read.
+            if (!s.first?.length || s.first.filter((x) => same.has(x)).length < Math.min(s.first.length, same.size) * 0.9) continue;
+            const english = Number((en.data?.providerList || []).find((x) => Number(x.id) === p.providerId)?.totalIndex) || 0;
+            s.tail = Math.max(s.tail, Math.floor(Math.max(0, english - 5) / PAGE_SIZE) + 1);
+        }
+        const from = Math.min(...open().map((p) => st.get(p.providerId).tail));
+        for (let page = from; !ended && open().some((p) => page <= pagesOf(p)); page++) {
+            if (open().some((p) => page >= st.get(p.providerId).tail && page <= pagesOf(p))) await read(page);
+        }
+    }
+    ctx.log?.debug?.(`agoda ${hotelId}: newest first, last page ${last}`);
+    // 3. newest first over all languages; the limit is split evenly, what one source leaves goes to the other
+    const lists = providers.map((p) => {
+        const rule = stopRule(opts);
+        const date = (r) => Date.parse(r.reviewDate || '') || 0;
+        return [...st.get(p.providerId).rows.values()].sort((a, b) => date(b) - date(a)).filter((r) => rule.take(r.reviewId, r.reviewDate));
+    });
+    let left = max;
+    const quota = max === Infinity ? Infinity : Math.ceil(max / providers.length);
+    for (const part of [...lists.map((l) => l.slice(0, quota)), ...lists.map((l) => (quota === Infinity ? [] : l.slice(quota)))]) {
+        for (const row of part) { if (left-- <= 0) return; yield row; }
+    }
 }
