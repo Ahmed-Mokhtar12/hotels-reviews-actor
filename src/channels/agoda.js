@@ -1,5 +1,5 @@
 // Agoda channel: reviews from Agoda (provider 332) and Booking.com via Agoda (provider 3038).
-// Plain HTTP via ctx.http (src/http.js). Datacenter rotation ONLY for Agoda empty-200 pages (owner-approved, max 2 of 16 tries).
+// Plain HTTP via ctx.http (src/http.js). Datacenter rotation ONLY for Agoda empty-200 pages (owner-approved, max 2 of 24 tries).
 import { makeReview } from '../schema.js';
 import { cutoffOf, stopRule } from './_paging.js';
 
@@ -171,9 +171,24 @@ export function mapComment(c, { hotelId, hotelUrl, hotelName, includeReviewerNam
  */
 // Agoda answers more than half of all calls with an empty page. Without cookies that is a coin toss for every call (30 Dec 2026: 290
 // calls), so asking again soon is enough; the pause between two calls to Agoda stays the same (hostDelays in main.js). Sometimes it
-// lasts for a minute or two (22 Dec): the later attempts wait longer. 16 attempts over about 1.5 minutes, two of the last via datacenter proxy.
-export const MAX_TRIES = 16;
-const PROXY_FROM = 13; // through the datacenter proxy a call often hangs (35 s each, 30 Dec 2026): last resort only, with a short time limit
+// lasts for a minute or two (22 Dec): the later attempts wait longer. 24 attempts over about 1.5 minutes, two of the last via datacenter proxy.
+export const MAX_TRIES = 24;
+const PROXY_FROM = 20; // through the datacenter proxy a call often hangs (35 s each, 30 Dec 2026): last resort only, with a short time limit
+
+const served = new WeakMap(); // reading of one hotel (its stats object) -> list -> page -> review ids
+/** True when this is another page of the same list once more, or the whole list in place of the language asked for. */
+function isRepeat(stats, languages, page, raw) {
+    if (!stats) return false;
+    if (!served.has(stats)) served.set(stats, new Map());
+    const lists = served.get(stats); const list = String(languages);
+    if (!lists.has(list)) lists.set(list, new Map());
+    const ids = raw.map((c) => `${c.providerId}:${c.hotelReviewId}`);
+    const like = (other) => other && ids.filter((x) => other.has(x)).length > 0.8 * Math.max(ids.length, other.size);
+    const front = !languages.includes(0) && !languages.includes(1) ? lists.get(String(ALL))?.get(1) : null; // the whole list starts with the English one
+    if (like(front) || [...lists.get(list)].some(([p, other]) => p !== page && like(other))) return true;
+    lists.get(list).set(page, new Set(ids));
+    return false;
+}
 
 /** For the call log: totals, and the languages in the order of Agoda's own reviews with the date each block starts and ends. */
 function outline(data, raw) {
@@ -190,7 +205,7 @@ async function fetchMixedPage(ctx, hotelId, page, stats, languages = ALL, { gone
     const sleep = ctx.sleep || realSleep;
     let data = null; let hidden = 0; let half = null; let halves = 0;
     for (let attempt = 1; attempt <= tries; attempt++) {
-        if (attempt > 1) await sleep((attempt <= 10 ? 400 : 10000) + Math.floor(Math.random() * 1000)); // 9 quick ones, then 10 s apart
+        if (attempt > 1) await sleep((attempt <= 14 ? 400 : 4000) + Math.floor(Math.random() * 1000)); // 13 quick ones, then 4 s apart
         if (gone()) break;
         let res; const t0 = Date.now();
         try {
@@ -207,6 +222,8 @@ async function fetchMixedPage(ctx, hotelId, page, stats, languages = ALL, { gone
         data = res?.data || null;
         const raw = Array.isArray(data?.comments) ? data.comments : [];
         ctx.trace?.(`agoda ${hotelId} [${languages.length > 4 ? `${languages.slice(0, 3)}..${languages.length}` : languages}] page ${page} try ${attempt}: ${raw.length || '-'} ${Date.now() - t0} ms, ${outline(data, raw)}`);
+        // Seen 30 Dec 2026, for one hotel and some seconds: page 1 as the answer to every page. Taken for real, it hides all that lies behind.
+        if (raw.length && isRepeat(stats, languages, page, raw)) { if (stats) stats.empty++; continue; }
         const lacking = raw.length && data.providerList?.length ? want.filter((id) => {
             const total = totalFor(data, id) || (languages === ALL ? known[id] : undefined) || 0;
             return !raw.some((c) => Number(c.providerId) === id) && (total ? (page - 1) * PAGE_SIZE < total : known[id] !== 0);
@@ -238,7 +255,7 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
         // Normal page visit first (sets regular site cookies), like a browser opening the hotel's review page.
         try { await ctx.http.request(meta.url || `${BASE}/`, { headers: { accept: 'text/html' } }); } catch { /* ignore */ }
     }
-    if (cutoffOf(opts) != null || opts.onlyNew) {
+    if (!opts.oldWay && (cutoffOf(opts) != null || opts.onlyNew)) {
         yield* newestFirst({ hotelId, providers, opts, ctx, meta, stats, max, includeReviewerNames });
         return;
     }
@@ -251,7 +268,7 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
     for (let page = 1; ; page++) {
         const active = providers.filter((p) => !st.get(p.providerId).done);
         if (!active.length || emitted >= max) break;
-        const r = await fetchMixedPage(ctx, hotelId, page, stats, ALL, { want: active.map((p) => p.providerId), known: meta.totals });
+        const r = await fetchMixedPage(ctx, hotelId, page, stats, opts.oldWay ? [] : ALL, { want: active.map((p) => p.providerId), known: meta.totals });
         const data = r.data || {};
         if (data.reviewPageUrl && !meta.url) meta.url = `${BASE}${data.reviewPageUrl}`;
         if (Array.isArray(data.providerList) && data.providerList.length) {

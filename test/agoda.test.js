@@ -293,11 +293,11 @@ test('booking only: providers filter yields only booking rows', async () => {
 });
 
 test('empty-200 re-ask: recovers, last tries rotate proxy', async () => {
-    const ctx = mockCtx((b, n) => (n < 13 ? empty(POOL) : structuredClone(POOL)));
+    const ctx = mockCtx((b, n) => (n < 20 ? empty(POOL) : structuredClone(POOL)));
     const rows = await collect(agoda.fetchReviews({ hotelId: '239394' }, { maxReviews: 10 }, ctx));
     assert.equal(rows.length, 10);
     assert.equal(ctx.calls[0].rotate, false);
-    assert.equal(ctx.calls[11].rotate, false); assert.equal(ctx.calls[12].rotate, true); assert.equal(ctx.calls[12].timeoutMs, 8000);
+    assert.equal(ctx.calls[18].rotate, false); assert.equal(ctx.calls[19].rotate, true); assert.equal(ctx.calls[19].timeoutMs, 8000);
     assert.equal(ctx.partial, undefined);
 });
 
@@ -339,4 +339,19 @@ test('newest first without totals from Agoda: reads on until a page is not full'
     const list = Array.from({ length: 201 }, (_, i) => ({ providerId: 332, hotelReviewId: 1 + i, rating: 8, reviewDate: '2026-12-01' }));
     const ctx = mockCtx((b) => ({ comments: list.slice((b.page - 1) * 50, b.page * 50), providerList: [] }));
     assert.equal((await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'], sinceDate: new Date('2026-01-01') }, ctx))).length, 201);
+});
+test('oldWay: one cached list, read from the top, as before v0.20', async () => {
+    const { ctx } = byLanguage({ en: 200, others: [600] });
+    await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'], sinceDate: new Date('2026-12-01'), oldWay: true }, ctx));
+    assert.ok(ctx.calls.every((c) => c.json.filters.language.length === 0)); assert.equal(ctx.calls.length, 2);
+});
+test('page 1 as the answer to a later page is asked again, not taken as "nothing new behind"', async () => {
+    for (const wrong of [3, Infinity]) {
+        const since = new Date('2026-12-01T00:00:00Z'); const { ctx, all } = byLanguage({ en: 97, others: [30, 60, 45] });
+        const real = ctx.http.request; const asked = {};
+        ctx.http.request = async (u, o) => { const p = o.json.page; const n = (asked[p] = (asked[p] || 0) + 1); return real(u, p > 1 && n <= wrong ? { ...o, json: { ...o.json, page: 1 } } : o); };
+        const rows = await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'], sinceDate: since }, ctx));
+        if (wrong === 3) assert.equal(rows.length, all.filter((c) => new Date(c.reviewDate) >= since).length);
+        else assert.match(ctx.partialReason, /agoda_pages_missing/); // and never silently
+    }
 });

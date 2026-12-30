@@ -38,6 +38,9 @@ const channelConcurrency = Math.min(Math.max(Number(input.channelConcurrency) ||
 const autoMatchOn = input.autoMatch !== false;
 const matchOnly = input.matchOnly === true; // which hotel each site has for every line, free, no reviews
 const MATCH_ONLY_MAX = input.recordAnswers ? 250 : 25; // we pay for the searches
+// Switch back per site, without new code: the way of reading before v0.20, for "agoda" (one cached list) and "tripcom" (folded reviews hidden).
+// For everyone: environment variable OLD_WAY of the Actor version ("agoda,tripcom"), then build again. For one run: hidden input oldWay.
+const OLD_WAY = new Set([...String(process.env.OLD_WAY || '').split(','), ...[input.oldWay || []].flat()].map((x) => String(x).trim()).filter(Boolean));
 const tape = input.recordAnswers ? createTape() : null;
 const filter = makeFilter({ ...input, languages: settings.languages, language: undefined });
 const alertBelow = input.alertBelowRating != null && input.alertBelowRating !== '' ? Number(input.alertBelowRating) : null;
@@ -227,7 +230,7 @@ async function processTarget(target, raw) {
     const stopAtDate = known.length ? new Date(Math.min(...known)) : null;
     const earlier = sources.flatMap((src) => ledger.earlierReviews(src, hid));
     const opts = { recheck: includeUpdates, maxReviews: (filter.active ? maxReviews * filter.scanFactor : maxReviews) + (includeUpdates ? state.ids.size : 0), sinceDate, stopAtDate, includeReviewerNames, knownIds: state?.ids || new Set(), onlyNew, resume: earlier.length > 0 || sources.some((src) => state?.open[src]),
-        providers: target.channel === 'agoda' ? sources : null, language: filter.languages[0] || null, agodaWarmup: input.agodaWarmup, tophotelsFullText: input.tophotelsFullText === true };
+        providers: target.channel === 'agoda' ? sources : null, language: filter.languages[0] || null, agodaWarmup: input.agodaWarmup, oldWay: OLD_WAY.has(target.channel), tophotelsFullText: input.tophotelsFullText === true };
     const got = [...earlier]; const perSource = {}; const scanned = {}; const filteredOut = {};
     const takenPer = {}; let taken = earlier.length; let pending = []; let pendingSince = 0;
     for (const row of earlier) { takenPer[row.source] = (takenPer[row.source] || 0) + 1; perSource[row.source] = (perSource[row.source] || 0) + 1; }
