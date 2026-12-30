@@ -40,8 +40,10 @@ export async function createHttp({ useDatacenterProxy = false, minDelayMs = 400,
                 headers: { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9', ...(json ? { 'content-type': 'application/json' } : {}), ...(ck ? { cookie: ck } : {}), ...headers },
                 body: json ? JSON.stringify(json) : body });
             if (!maxBytes) return [r, Buffer.from(await r.arrayBuffer())];
-            const parts = []; let size = 0; // a link typed by a customer may lead to anything: read the start only
-            if (r.body) for await (const c of r.body) { parts.push(c); size += c.length; if (size >= maxBytes) break; }
+            // A link typed by a customer may lead to anything: read the start only, and never wait longer than the time limit.
+            const parts = []; let size = 0; const reader = r.body?.getReader(); let timer;
+            const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error(`${h} did not answer in time`)), timeoutMs); });
+            try { while (reader && size < maxBytes) { const { done, value } = await Promise.race([reader.read(), late]); if (done) break; parts.push(value); size += value.length; } } finally { clearTimeout(timer); late.catch(() => {}); reader?.cancel().catch(() => {}); }
             return [r, Buffer.concat(parts).subarray(0, maxBytes)];
         };
         // A dropped connection is not an answer from the site: ask once more after a short pause.

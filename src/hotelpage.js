@@ -153,9 +153,20 @@ export async function findByPage({ url, city }, { http, resi, tape = null, log =
     }
     if (differs) return { status: 'city_differs', hotel: differs };
     if (!answered) return { status: 'unavailable' };
+    // Nothing in this city: is the link of a hotel somewhere else? One search without the city tells.
+    const bare = page?.name ? clean(page.name) : linkNames(best)[0] || domainWords(best);
+    if (city && asked < MAX_SEARCHES && !tokens(bare).some((t) => tokens(city).includes(t)) && ![...cards.values()].some((x) => ['same', 'host'].includes(x.link)) && cards.size < MAX_CARDS && opened.state !== 'gone') {
+        try {
+            const s = await g.search(bare); const c = s.hotel || s.list.find((x) => fit(x.name)); const x = c && !cards.has(c.entity) ? (c.p ? c : await g.hotel(c.entity, c.name)) : null;
+            if (x) { cards.set(x.entity, judge(x)); const r = decide(); if (r) return r; if (differs) return { status: 'city_differs', hotel: differs }; }
+        } catch (e) { if (e?.name === 'BudgetError') throw e; }
+    }
     const all = [...cards.values()].filter((x) => x.fits !== 'no');
     const group = !deep && (all.some((x) => x.link === 'host') || (page && page.hotels > 1));
-    const close = all.filter((x) => x.link === 'same' || (x.second && x.named) || (x.named && (x.exact || fitsLink(best, page, x.name))));
+    const like = all.filter((x) => x.link === 'same' || (x.second && x.named) || (x.named && (x.exact || fitsLink(best, page, x.name))));
+    // The hotels of the same website before those of another, and of these the ones closest to the link.
+    const near = like.some((x) => x.link !== 'no') ? like.filter((x) => x.link !== 'no') : like; const top = Math.max(0, ...near.map((x) => fit(x.name)));
+    const close = near.filter((x) => x.link === 'same' || fit(x.name) === top);
     if (group) return { status: 'not_one_hotel', choices: all.filter((x) => ['host', 'same'].includes(x.link)).slice(0, 5).map(offer) };
     if (close.length) return { status: 'choose', choices: close.slice(0, 5).map(offer) };
     if (opened.state === 'gone') return { status: 'not_found', gone: true };
@@ -166,5 +177,5 @@ export async function findByPage({ url, city }, { http, resi, tape = null, log =
     return { status: 'not_found' };
 }
 // All own words of the listed hotel are in the link or on the page: near enough to be offered, never to be read.
-const fitsLink = (url, page, name) => { const own = ownWords(headName(name)); const have = tokens([...linkNames(url), domainWords(url), page?.name, page?.title].filter(Boolean).join(' ')); return own.length > 0 && own.every((w) => have.includes(w)); };
+const fitsLink = (url, page, name) => { const own = ownWords(headName(name)); const have = tokens([...linkNames(url), domainWords(url), page?.name, page?.title].filter(Boolean).join(' ')); return (own.length > 0 && own.every((w) => have.includes(w))) || linkNames(url).some((n) => matchScore(n, name) >= 0.85); };
 export const siteOfLink = (url) => domain(host(url));

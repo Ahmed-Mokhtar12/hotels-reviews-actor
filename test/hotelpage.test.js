@@ -151,6 +151,22 @@ test('saved link: later runs do not search; a new site is searched alone; 30 day
     assert.equal(linkKey('https://www.sacher.com/en/vienna/?utm_source=x', 'vienna '), linkKey('http://sacher.com/en/vienna', 'Vienna'));
 });
 
+test('a search that hangs ends as "could not check"', async () => {
+    const links = await openLinks({ openStore: async () => store() }); const lookups = await openLookups({ openStore: async () => store(), runId: 'x' });
+    const r = await createPages({ channels: new Set(['google']), http: {}, getResi: async () => ({}), links, lookups, find: () => new Promise(() => {}), lookupMs: 20 })(row);
+    assert.equal(r.answer.code, 'COULD_NOT_CHECK');
+    const { createServer } = await import('node:http'); const { createHttp } = await import('../src/http.js');
+    const srv = createServer((q, a) => { a.write('<title>slow'); }); await new Promise((ok) => { srv.listen(0, ok); });
+    const http = await createHttp({ useDatacenterProxy: false, minDelayMs: 0 }); const t = Date.now();
+    await assert.rejects(http.request(`http://127.0.0.1:${srv.address().port}/`, { timeoutMs: 300, retry: false, maxBytes: 1000 })); assert.ok(Date.now() - t < 2000); srv.closeAllConnections(); srv.close();
+});
+
+test('right hotel, wrong city: said even when the search in that city shows nothing', async () => {
+    const w = world([]); const cl = { name: "Claridge's", entity: E1, address: 'Brook St, London W1K 4HR, United Kingdom', site: 'https://www.claridges.co.uk/' };
+    w.google = { async search(q) { return { hotel: null, list: /paris/i.test(q) ? [] : [{ name: cl.name, entity: E1 }] }; }, async hotel() { return { name: cl.name, entity: E1, p: { address: cl.address, site: cl.site, pairs: [] }, http: {} }; } };
+    const r = await find({ url: 'https://www.claridges.co.uk', city: 'Paris' }, w); assert.equal(r.status, 'city_differs');
+});
+
 test('nothing unproven is saved', async () => {
     const a = setup({ found: { status: 'choose', choices: [{ name: 'A', address: 'B', link: 'C' }] } }); const r = await (await a.open()).resolve(row);
     assert.equal(r.answer.code, 'HOTEL_NOT_PROVEN'); assert.equal(a.s.m.size, 0); assert.equal(a.calls.match.length, 0);

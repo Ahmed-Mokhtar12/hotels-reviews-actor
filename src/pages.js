@@ -60,9 +60,11 @@ export function answerFor(f, p) {
     return say('HOTEL_NOT_FOUND', `${NOT_FOUND}${f.gone ? ' The page of this link does not exist either.' : ''} Check the link and the city, or type the hotel name with its city in "hotels".${noCity}`);
 }
 
+const LOOKUP_MS = 150000; // one search takes 5 to 60 seconds
+const within = (ms, p) => { let t; return Promise.race([p, new Promise((ok) => { t = setTimeout(() => ok({ status: 'unavailable' }), ms); })]).finally(() => clearTimeout(t)); };
 const HUB_ONLY = ['google', 'tripadvisor', 'tripcom'];
 /** deps: find, chosen and match are replaced in tests. */
-export function createPages({ channels, http, getResi, links, lookups, log, tape = null, find = findByPage, chosen = openChosen, match = matchHub }) {
+export function createPages({ channels, http, getResi, links, lookups, log, tape = null, find = findByPage, chosen = openChosen, match = matchHub, lookupMs = LOOKUP_MS }) {
     const lean = (t) => { const { input, providersOnly, ...rest } = t; return rest; }; // eslint-disable-line no-unused-vars
     async function matchAll(f, want) {
         const opts = { channels: new Set(want), http, getResi, log, tape };
@@ -86,11 +88,11 @@ export function createPages({ channels, http, getResi, links, lookups, log, tape
         }
         const resi = await getResi(); let f = null; let look = want; let before = null;
         if (rec && !rec.recheck) {
-            const c = await chosen(rec.hotel.entity, p.city, { resi, tape });
+            const c = await within(lookupMs, chosen(rec.hotel.entity, p.city, { resi, tape }));
             if (c.status === 'found' && sameDetails(rec.hotel, c.hotel)) { f = { ...c, proof: rec.proof }; before = rec; if (links.isFresh(rec)) look = missing; }
             else if (c.status === 'unavailable') { log?.warning?.(`${p.raw}: the saved hotel could not be checked again now, so it is used as saved.`); return use(rec); }
         }
-        f ||= p.kind === 'chosen' ? await chosen(p.entity, p.city, { resi, tape }) : await find(p, { http, resi, tape, log });
+        f ||= await within(lookupMs, p.kind === 'chosen' ? chosen(p.entity, p.city, { resi, tape }) : find(p, { http, resi, tape, log }));
         if (f.status !== 'found') return { answer: answerFor(f, p) };
         const m = await matchAll(f, look);
         const failed = m.report.filter((r) => r.status === 'error').map((r) => r.channel);
