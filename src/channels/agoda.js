@@ -173,6 +173,9 @@ export function mapComment(c, { hotelId, hotelUrl, hotelName, includeReviewerNam
 // calls), so asking again soon is enough; the pause between two calls to Agoda stays the same (hostDelays in main.js). Sometimes it
 // lasts for a minute or two (22 Dec): the later attempts wait longer. 24 attempts over about 1.5 minutes, two of the last via datacenter proxy.
 export const MAX_TRIES = 24;
+// Failed connections in a row, over all pages of the hotel: Agoda takes no more calls from this address. Going on would only cost time
+// (30 Dec 2026: 800 failed calls, 15 minutes for one review), so the reading ends there and the hotel is marked partial.
+export const REFUSED_AFTER = 20;
 const PROXY_FROM = 20; // through the datacenter proxy a call often hangs (35 s each, 30 Dec 2026): last resort only, with a short time limit
 
 const served = new WeakMap(); // reading of one hotel (its stats object) -> list -> page -> review ids
@@ -206,7 +209,7 @@ async function fetchMixedPage(ctx, hotelId, page, stats, languages = ALL, { gone
     let data = null; let hidden = 0; let half = null; let halves = 0; let repeats = 0;
     for (let attempt = 1; attempt <= tries; attempt++) {
         if (attempt > 1) await sleep((attempt <= 14 ? 400 : 4000) + Math.floor(Math.random() * 1000)); // 13 quick ones, then 4 s apart
-        if (gone()) break;
+        if (gone() || stats?.refused >= REFUSED_AFTER) break;
         let res; const t0 = Date.now();
         try {
             res = await ctx.http.request(REVIEWS_URL, {
@@ -215,10 +218,12 @@ async function fetchMixedPage(ctx, hotelId, page, stats, languages = ALL, { gone
             });
         } catch (e) {
             if (e?.name === 'BlockedError') throw e; // never retry a block
-            if (stats) { stats.calls++; stats.netErrors = (stats.netErrors || 0) + 1; }
+            const direct = attempt < PROXY_FROM || attempt >= PROXY_FROM + MAX_EXTRA_TRIES;
+            if (stats) { stats.calls++; stats.netErrors = (stats.netErrors || 0) + 1; if (direct) stats.refused = (stats.refused || 0) + 1; }
+            ctx.trace?.(`agoda ${hotelId} page ${page} try ${attempt}: failed after ${Date.now() - t0} ms, ${e?.cause?.code || e?.message}`);
             continue; // transient network error counts as one attempt
         }
-        if (stats) stats.calls++;
+        if (stats) { stats.calls++; if (stats.refused < REFUSED_AFTER) stats.refused = 0; }
         data = res?.data || null;
         const raw = Array.isArray(data?.comments) ? data.comments : [];
         ctx.trace?.(`agoda ${hotelId} [${languages.length > 4 ? `${languages.slice(0, 3)}..${languages.length}` : languages}] page ${page} try ${attempt}: ${raw.length || '-'} ${Date.now() - t0} ms, ${outline(data, raw)}`);
@@ -263,6 +268,7 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
     }
     if (!opts.oldWay && (cutoffOf(opts) != null || opts.onlyNew)) {
         yield* newestFirst({ hotelId, providers, opts, ctx, meta, stats, max, includeReviewerNames });
+        if (stats.refused >= REFUSED_AFTER) { ctx.partial = true; ctx.partialReason = 'agoda_stopped_answering'; }
         return;
     }
     // Per-provider quota: max is split evenly. Reviews above a provider's quota wait in `held` until the other provider is

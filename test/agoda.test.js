@@ -365,3 +365,9 @@ test('Agoda stops giving later pages (page 1 instead): the new reviews come from
     assert.equal((await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'] }, ctx))).length, 50);
     assert.match(ctx.partialReason, /agoda_pages_missing:2/); assert.ok(ctx.calls.length < 10);
 });
+test('Agoda refuses the connection halfway: the reading ends soon, keeps what it has and says so', async () => {
+    const { ctx } = byLanguage({ en: 200, others: [900] }); const real = ctx.http.request; let n = 0;
+    ctx.http.request = async (u, o) => { if (++n > 6) throw new Error('fetch failed'); return real(u, o); };
+    const rows = await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'], sinceDate: new Date('2026-12-01') }, ctx));
+    assert.ok(rows.length); assert.equal(ctx.partialReason, 'agoda_stopped_answering'); assert.ok(n < 6 + agoda.REFUSED_AFTER + 10, `${n} calls`);
+});
