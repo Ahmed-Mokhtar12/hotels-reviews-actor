@@ -1,6 +1,12 @@
 # STATUS — Hotels Reviews Scraper (DigitLab)
-Updated: 2026-12-28 (Dubai)
+Updated: 2026-12-30 (Dubai)
 
+- **v0.20 (parity with TrustYou) READY ON BETA, NOT PUBLISHED: beta 0.10.67 RASZYKiGxzJBTG9ht, branch `claude/project-thread-6rz7km`.** Live stays 0.8.19. Target set by Ahmed 30 Dec: the Actor performs the same as the TrustYou platform. Publish needs his OK; he asked for one plan that also covers a new input page (hotel link or website, plus city, plus a clear "hotel not found").
+  - What changed: CHANGELOG 0.20. Tests 198/198.
+  - One hotel, reviews dated 1 Oct to 29 Dec 2026, TrustYou 253: live 242 (95.7%), beta 247 (97.6%). Trip.com 13/13 (live 12), Agoda 10/10 (live 6), TripAdvisor 12/12, Google 111/112, Booking.com 100/101 (matched by date + score), Expedia 1/5. The 4 Expedia reviews are never in its public list (22 request variants). One hotel is no proof for others.
+  - Full lists: Trip.com 292 of 292 (was 142), Agoda 830 of 830. Agoda on 8 other hotels since 15 Nov: beta 58 reviews, live 25; slower (297 s against 83 s).
+  - Runs: sinceDate zhvEkz8Es8uj0ckHp (266 reviews, 111 s), onlyNew + includeUpdates 3Q2TpNxjNmlI5efcg (1 new, 9 late replies found, none false), onlyNew alone CEOqwOy1XBfezgmxB (1 new), 19-site check hDj8ioWH1pImWgNks (on 0.10.66).
+  - Known gaps: an edited HRS review comes as a new one; a reply later than 30 days is not seen; HolidayCheck replies are not requested; Booking.com replies have no date.
 - **v0.19 (step 2 of the 10/10 plan, "always the right hotel") LIVE since 28 Dec 15:10 Dubai (Ahmed OK on card): latest = 0.8.19 qXZEUDgsdIrxSZjZf. Roll back = 0.8.18 51W8jjoV7IwQFk9kl.** Same code as beta 0.10.64. After the publish: daily check 7GHm9c4rmYIqMQSTo (CHECK OK, 19 sites, 195 rows), default input QjU17MuSQ1bnGbD2k (90), names 0tYZZFF1nX62NE8BU (29), matchOnly UB9YOa2CydyYJhJin (0 charged), onlyNew xZaIi37yuesgRa090 (70), mistakes pLPnfOc40BOSaHDXp (3); charged = saved everywhere.
   - What changed: CHANGELOG 0.19. Design: `src/identity.js` (one place per listing; keep / drop / ask), called from `settle()` in `src/match.js`; `matchOnly`, `yourCode`; `src/tape.js` + `tools/replay.mjs` replay saved site answers offline (hidden input `recordAnswers`), so a rule can be tried on old answers for free.
   - Checked in eight paid rounds of new names, mostly on purpose hard (US chains and towns that exist in several states). Round 1 (100 names): 1 mix, 1 wrong town. Rounds 2 to 4 (about 290 names) found 5 wrong hotels, rounds 5 to 7 (283 names) 2, 3 and 5, and the last one (100 names, build 0.10.62) 1 bad result ("Hotel Central Ghent" -> an apartment). Each was fixed, then all saved answers (about 1,200 names) were replayed to see what else moved.
