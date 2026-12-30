@@ -10,13 +10,16 @@ export function createDigest({ alertBelowRating = null, maxAlerts = 30 } = {}) {
     const missedSite = (input, source, reason) => { missed.set(`${input}|${source || ''}`, { input, source: source || null, reason: reason || null }); };
     const firstRun = (input, source) => { first.add(`${input}|${source}`); };
     const updated = new Map(); // input -> reviews that changed after they were delivered
-    const update = (row, input) => { updated.set(input, (updated.get(input) || 0) + 1); };
+    const update = (row, input) => { updated.set(input, (updated.get(input) || 0) + 1); if (row.changedFields?.includes('rating')) alert(row, input); };
     function add(row, input) {
         const h = hotels.get(input) || { input, hotelName: row.hotelName || null, sources: {} };
         h.hotelName = h.hotelName || row.hotelName;
         const s = (h.sources[row.source] ||= { count: 0, sum: 0, n: 0, hotelUrl: row.hotelUrl || null });
         s.count++; if (row.rating10 != null) { s.sum += row.rating10; s.n++; }
         hotels.set(input, h);
+        alert(row, input);
+    }
+    function alert(row, input) {
         if (alertBelowRating != null && row.rating10 != null && row.rating10 < alertBelowRating && alerts.length < maxAlerts) {
             alerts.push({ input, hotelName: row.hotelName, source: row.source, rating10: row.rating10, reviewDate: row.reviewDate,
                 text: (row.textTranslated && !row.text ? row.textTranslated : row.text || row.negatives || row.title || '').slice(0, 300), reviewUrl: row.reviewUrl || row.hotelUrl || null });

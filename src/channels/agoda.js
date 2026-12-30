@@ -277,25 +277,33 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
 
 /**
  * Agoda's "Most recent" list is newest first inside each language only: all English reviews, then all French ones, and so on
- * (30 Dec 2026: 534 English ones in front of 294 others). "Newer than a date" therefore means: the front of the English part,
+ * (30 Dec 2026: 535 English ones in front of 295 others). "Newer than a date" therefore means: the front of the English part,
  * then everything behind it. Where the English part ends comes from Agoda's own count for that language.
+ * With a date to stop at, reviews are handed out page by page, and a full limit ends the reading (the next onlyNew run goes on).
+ * Without one (first onlyNew run) all are collected first: the newest over all languages are the starting point.
  */
+export const MAX_TAIL_PAGES = 60; // other languages: at most 3,000 reviews per run and hotel; more is said in partialReason
 async function* newestFirst({ hotelId, providers, opts, ctx, meta, stats, max, includeReviewerNames }) {
     const cutoff = cutoffOf(opts);
-    const st = new Map(providers.map((p) => [p.providerId, { rows: new Map(), front: true, tail: Infinity, first: null }]));
-    const missing = []; let dead = 0; let ended = false; let last = 0;
-    const pagesOf = (p) => { const t = meta.totals[p.providerId]; return t === undefined ? 0 : Math.ceil(t / PAGE_SIZE); };
-    // false = nothing came
-    const read = async (page) => {
-        last = page;
+    const st = new Map(providers.map((p) => [p.providerId, { p, seen: new Set(), rows: [], got: 0, tail: Infinity, end: Infinity, first: null, rule: stopRule(opts) }]));
+    const all = [...st.values()];
+    const missing = []; let dead = 0; let ended = false; let emitted = 0;
+    const quota = Math.ceil(max / providers.length);
+    // No total from Agoda: the list goes on until a page is not full.
+    const pagesOf = (s) => { const t = meta.totals[s.p.providerId]; return t === undefined ? s.end : Math.ceil(t / PAGE_SIZE); };
+    const isOld = (row) => cutoff != null && Date.parse(row.reviewDate || '') < cutoff;
+    /** Reads a page for the given sources. Returns Map source -> all its rows on the page, or null when nothing came. */
+    const read = async (page, active) => {
         const r = await fetchMixedPage(ctx, hotelId, page, stats);
         const data = r.data || {};
         if (data.reviewPageUrl && !meta.url) meta.url = `${BASE}${data.reviewPageUrl}`;
         if (Array.isArray(data.providerList) && data.providerList.length) {
             for (const p of data.providerList) meta.totals[p.id] = Number(p.totalIndex) || 0;
-            meta.totalReviews = providers.reduce((s, p) => s + (meta.totals[p.providerId] || 0), 0);
+            for (const p of providers) meta.totals[p.providerId] ??= 0; // not in the list = no reviews
+            meta.totalReviews = providers.reduce((n, p) => n + meta.totals[p.providerId], 0);
         }
         if (r.empty) {
+            if (!active.some((s) => meta.totals[s.p.providerId] === undefined || page <= pagesOf(s))) { ended = true; return null; }
             missing.push(page); dead++;
             ctx.partial = true; ctx.partialReason = page === 1 ? 'agoda_no_response' : `agoda_pages_missing:${missing.join(',')}`;
             ctx.log?.warning?.(`agoda ${hotelId}: page ${page} empty after ${MAX_TRIES} tries; skipping`);
@@ -303,56 +311,69 @@ async function* newestFirst({ hotelId, providers, opts, ctx, meta, stats, max, i
             return null;
         }
         dead = 0;
-        const per = new Map(providers.map((p) => [p.providerId, []]));
-        for (const c of r.comments) {
-            const s = st.get(Number(c.providerId));
-            if (!s) continue;
-            const row = mapComment(c, { hotelId, hotelUrl: meta.url, hotelName: meta.hotelName, includeReviewerNames });
-            per.get(Number(c.providerId)).push(row);
-            s.rows.set(row.reviewId, row);
+        const per = new Map();
+        for (const s of active) {
+            const rows = r.comments.filter((c) => Number(c.providerId) === s.p.providerId).map((c) => mapComment(c, { hotelId, hotelUrl: meta.url, hotelName: meta.hotelName, includeReviewerNames }));
+            if (rows.length < PAGE_SIZE) s.end = page;
+            for (const row of rows) {
+                if (s.seen.has(row.reviewId)) continue;
+                s.seen.add(row.reviewId);
+                if (cutoff == null || s.rule.take(row.reviewId, row.reviewDate)) s.rows.push(row);
+            }
+            per.set(s, rows);
         }
         return per;
     };
-    const isOld = (row) => cutoff != null && Date.parse(row.reviewDate || '') < cutoff;
-    // 1. the front, until a page holds only old reviews (or the limit is full)
-    for (let page = 1; !ended; page++) {
-        const active = providers.filter((p) => st.get(p.providerId).front && (page === 1 || page <= pagesOf(p)));
-        if (!active.length) break;
-        const per = await read(page);
-        if (!per) continue;
-        for (const p of active) {
-            const s = st.get(p.providerId); const rows = per.get(p.providerId);
-            if (page === 1) s.first = rows.map((r) => r.reviewId);
-            if (!rows.length || rows.every(isOld) || s.rows.size >= max) { s.front = false; s.tail = page + 1; }
-        }
+    // What can go out now: every source its share; what is above it waits for the end.
+    function* ready() {
+        if (cutoff == null) return;
+        for (const s of all) while (s.rows.length && s.got < quota && emitted < max) { s.got++; emitted++; yield s.rows.shift(); }
+    }
+    const waiting = () => all.reduce((n, s) => n + s.rows.length, 0);
+    const full = () => emitted + waiting() >= max;
+
+    // 1. the front, until a page holds only old reviews
+    let active = all;
+    for (let page = 1; !ended && active.length; page++) {
+        const per = await read(page, active);
+        if (page === 1 && per) for (const [s, rows] of per) s.first = rows.map((x) => x.reviewId);
+        yield* ready();
+        if (cutoff != null && full()) { yield* rest(); return; }
+        for (const [s, rows] of per || []) if (!rows.length || rows.every(isOld) || (cutoff == null && s.rows.length >= max)) s.tail = page + 1;
+        active = active.filter((s) => s.tail === Infinity && page < pagesOf(s));
     }
     // 2. the other languages
-    const open = () => providers.filter((p) => st.get(p.providerId).tail <= pagesOf(p));
+    const open = () => all.filter((s) => s.tail <= pagesOf(s));
     if (!ended && open().length) {
         const en = await fetchMixedPage(ctx, hotelId, 1, stats, ENGLISH);
-        for (const p of en.empty ? [] : open()) {
-            const s = st.get(p.providerId);
-            const same = new Set(en.comments.filter((c) => Number(c.providerId) === p.providerId).map((c) => `${p.source}:${c.hotelReviewId}`));
+        for (const s of en.empty ? [] : open()) {
+            const same = new Set(en.comments.filter((c) => Number(c.providerId) === s.p.providerId).map((c) => `${s.p.source}:${c.hotelReviewId}`));
             // Only if the whole list really starts with the English part; if not, every page is read.
             if (!s.first?.length || s.first.filter((x) => same.has(x)).length < Math.min(s.first.length, same.size) * 0.9) continue;
-            const english = Number((en.data?.providerList || []).find((x) => Number(x.id) === p.providerId)?.totalIndex) || 0;
+            const english = Number((en.data?.providerList || []).find((x) => Number(x.id) === s.p.providerId)?.totalIndex) || 0;
             s.tail = Math.max(s.tail, Math.floor(Math.max(0, english - 5) / PAGE_SIZE) + 1);
         }
-        const from = Math.min(...open().map((p) => st.get(p.providerId).tail));
-        for (let page = from; !ended && open().some((p) => page <= pagesOf(p)); page++) {
-            if (open().some((p) => page >= st.get(p.providerId).tail && page <= pagesOf(p))) await read(page);
+        let read_ = 0;
+        for (let page = Math.min(...open().map((s) => s.tail)); !ended; page++) {
+            const left = open().filter((s) => page <= pagesOf(s));
+            if (!left.length) break;
+            const now = left.filter((s) => page >= s.tail);
+            if (!now.length) continue;
+            if (++read_ > MAX_TAIL_PAGES) { ctx.partial = true; ctx.partialReason ||= `agoda_other_languages_read_to_page_${page - 1}`; break; }
+            await read(page, now);
+            yield* ready();
+            if (cutoff != null && full()) break;
         }
     }
-    ctx.log?.debug?.(`agoda ${hotelId}: newest first, last page ${last}`);
-    // 3. newest first over all languages; the limit is split evenly, what one source leaves goes to the other
-    const lists = providers.map((p) => {
-        const rule = stopRule(opts);
-        const date = (r) => Date.parse(r.reviewDate || '') || 0;
-        return [...st.get(p.providerId).rows.values()].sort((a, b) => date(b) - date(a)).filter((r) => rule.take(r.reviewId, r.reviewDate));
-    });
-    let left = max;
-    const quota = max === Infinity ? Infinity : Math.ceil(max / providers.length);
-    for (const part of [...lists.map((l) => l.slice(0, quota)), ...lists.map((l) => (quota === Infinity ? [] : l.slice(quota)))]) {
-        for (const row of part) { if (left-- <= 0) return; yield row; }
+    yield* rest();
+
+    // 3. first run: newest first over all languages, the limit split evenly; then what one source leaves goes to the other
+    function* rest() {
+        if (cutoff == null) {
+            const date = (r) => Date.parse(r.reviewDate || '') || 0;
+            for (const s of all) s.rows = s.rows.sort((a, b) => date(b) - date(a)).filter((r) => s.rule.take(r.reviewId, r.reviewDate));
+        }
+        for (const s of all) for (const row of s.rows.splice(0, Math.max(0, quota - s.got))) { if (emitted >= max) return; emitted++; yield row; }
+        for (const s of all) for (const row of s.rows) { if (emitted >= max) return; emitted++; yield row; }
     }
 }

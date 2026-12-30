@@ -19,7 +19,7 @@ async function* readAll(dataset) {
 }
 
 // onReview / onInfo see every row of an earlier start of this run, oldest first.
-export async function openLedger({ onReview = () => {}, onInfo = () => {} } = {}) {
+export async function openLedger({ onReview = () => {}, onUpdate = () => {}, onInfo = () => {} } = {}) {
     let info;
     try { info = await Actor.openDataset({ alias: INFO_DATASET }); } catch (e) {
         log.warning(`Summary dataset not available (${e.message}); summary and error rows go to the main dataset.`);
@@ -32,7 +32,7 @@ export async function openLedger({ onReview = () => {}, onInfo = () => {} } = {}
         const k = reviewKey(r);
         if (reviews.has(k)) continue;
         reviews.add(k);
-        if (r.changeType === 'updated') continue; // free, and not a new review
+        if (r.changeType === 'updated') { onUpdate(r); continue; } // free, and not a new review
         count++;
         const h = hotelKey(r.source, r.hotelId);
         if (!earlier.has(h)) earlier.set(h, []);

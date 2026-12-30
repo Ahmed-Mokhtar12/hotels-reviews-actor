@@ -57,6 +57,7 @@ const status = createStatus({ set: (m) => Actor.setStatusMessage(m), log });
 const health = createHealth(input.healthCheck);
 const ledger = await openLedger({
     onReview: (row) => { status.review(row.input); health?.add(row); digest.add(row, row.input); addForSummary(row, row.input); },
+    onUpdate: (row) => digest.update(row, row.input),
     onInfo: (row) => {
         status.info(row); health?.info(row);
         if (NOT_READ.has(row.errorCode)) digest.missed(row.input, row.source, row.message);
@@ -235,14 +236,14 @@ async function processTarget(target, raw) {
     // With filters each site gets its own maxReviews (Agoda also carries Booking.com reviews); without, the hotel page does.
     const satisfied = () => (filter.active ? sources.every((src) => (takenPer[src] || 0) >= maxReviews) : taken >= maxReviews);
     // Until the end is reached the state says "unfinished", so a run that dies here loses nothing and repeats nothing.
-    const sigs = {}; let changed = []; let updates = 0; // sigs: fingerprints of the reviews seen in this run
-    const remember = async (complete) => { if (state && (got.length || Object.keys(state.open).length || Object.keys(sigs).length)) await saveState(target.channel, hid, state, got, { complete, runId, sources, sigs }); };
+    const sigs = new Map(); let changed = []; let updates = 0; // sigs: fingerprints of the reviews seen in this run
+    const remember = async (complete) => { if (state && (got.length || Object.keys(state.open).length || sigs.size)) await saveState(target.channel, hid, state, got, { complete, runId, sources, sigs }); };
     const flushUpdates = async () => {
         const rows = changed; changed = [];
         if (!rows.length) return;
         await Actor.pushData(rows); // no charge: the review itself was paid for when it was new
         updates += rows.length;
-        for (const row of rows) { sigs[row.reviewId] = signature(row); digest.update(row, raw); }
+        for (const row of rows) { sigs.set(row.reviewId, signature(row)); digest.update(row, raw); }
     };
     const flush = async () => {
         const rows = pending; pending = [];
@@ -253,7 +254,7 @@ async function processTarget(target, raw) {
             status.review(raw); health?.add(row);
             digest.add(row, raw);
             addForSummary(row, raw);
-            got.push(row); if (state) sigs[row.reviewId] = signature(row); perSource[row.source] = (perSource[row.source] || 0) + 1;
+            got.push(row); if (state) sigs.set(row.reviewId, signature(row)); perSource[row.source] = (perSource[row.source] || 0) + 1;
         }
         await remember(() => false);
     };
@@ -270,19 +271,20 @@ async function processTarget(target, raw) {
             yielded++;
             scanned[row.source] = (scanned[row.source] || 0) + 1;
             fillLanguage(row);
-            if (filter.active) {
-                if (!filter.pass(row)) { filteredOut[row.source] = (filteredOut[row.source] || 0) + 1; continue; }
-                if ((takenPer[row.source] || 0) >= maxReviews) { cutSources.add(row.source); continue; }
-            }
+            // Before the filters: a review that was delivered and no longer fits them has changed, too.
             if (state && state.ids.has(row.reviewId)) {
                 if (!includeUpdates) continue;
-                const now = signature(row); const what = changesOf(state.sigs[row.reviewId], now);
-                if (!what.length) { sigs[row.reviewId] = now; continue; }
-                if (!ledger.addReview(row)) { sigs[row.reviewId] = now; continue; } // an earlier start of this run gave it already
+                const now = signature(row); const what = changesOf(state.sigs.get(row.reviewId), now);
+                if (!what.length) { sigs.set(row.reviewId, now); continue; }
+                if (!ledger.addReview(row)) { sigs.set(row.reviewId, now); continue; } // an earlier start of this run gave it already
                 complete(row); row.changeType = 'updated'; row.changedFields = what;
                 changed.push(row);
                 if (changed.length >= BATCH) await flushUpdates();
                 continue;
+            }
+            if (filter.active) {
+                if (!filter.pass(row)) { filteredOut[row.source] = (filteredOut[row.source] || 0) + 1; continue; }
+                if ((takenPer[row.source] || 0) >= maxReviews) { cutSources.add(row.source); continue; }
             }
             if (cutoffs[row.source] != null && row.reviewDate && Date.parse(row.reviewDate) < cutoffs[row.source]) continue;
             if (!ledger.addReview(row)) continue;

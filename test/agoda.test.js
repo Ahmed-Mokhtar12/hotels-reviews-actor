@@ -154,7 +154,6 @@ test('sinceDate: new reviews in other languages are found behind the English par
     const rows = await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'], sinceDate: since }, ctx));
     const want = all.filter((c) => new Date(c.reviewDate) >= since).map((c) => `agoda:${c.hotelReviewId}`);
     assert.deepEqual(rows.map((r) => r.reviewId).sort(), want.sort());
-    assert.ok(rows.every((r, i) => !i || r.reviewDate <= rows[i - 1].reviewDate));
     assert.deepEqual(ctx.calls.map((c) => (c.json.filters.language.includes(1) ? 'en' : c.json.page)), [1, 2, 'en', 20, 21, 22, 23, 24]);
 });
 test('sinceDate: a list that does not start with the English part is read to the end', async () => {
@@ -219,4 +218,25 @@ test('network error counts as an attempt; BlockedError propagates', async () => 
     assert.equal(rows.length, 5);
     const ctx2 = mockCtx(() => { const e = new Error('blocked'); e.name = 'BlockedError'; throw e; });
     await assert.rejects(collect(agoda.fetchReviews({ hotelId: '1' }, { maxReviews: 5 }, ctx2)), /blocked/);
+});
+
+test('onlyNew after a run cut by the limit: the reviews below the delivered ones still come', async () => {
+    const { ctx, all } = byLanguage({ en: 151, others: [20] });
+    const known = new Set(all.slice(0, 100).map((c) => `agoda:${c.hotelReviewId}`));
+    const opts = { providers: ['agoda'], onlyNew: true, stopAtDate: new Date('2020-01-01'), resume: true, maxReviews: 100, knownIds: known };
+    const rows = await collect(agoda.fetchReviews({ hotelId: '1' }, opts, ctx));
+    assert.equal(rows.length, 71); assert.ok(rows.every((r) => !known.has(r.reviewId)));
+});
+test('a full limit ends the reading; a very long list of other languages is cut and said so', async () => {
+    const small = byLanguage({ en: 3000, others: [6000] });
+    const rows = await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'], maxReviews: 5, sinceDate: new Date('2026-12-01') }, small.ctx));
+    assert.equal(rows.length, 5); assert.equal(small.ctx.calls.length, 1);
+    const big = byLanguage({ en: 3000, others: [6000] });
+    await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'], onlyNew: true, stopAtDate: new Date('2026-12-01'), maxReviews: 1000 }, big.ctx));
+    assert.equal(big.ctx.calls.length, 2 + 1 + agoda.MAX_TAIL_PAGES); assert.match(big.ctx.partialReason, /other_languages/);
+});
+test('newest first without totals from Agoda: reads on until a page is not full', async () => {
+    const list = Array.from({ length: 201 }, (_, i) => ({ providerId: 332, hotelReviewId: 1 + i, rating: 8, reviewDate: '2026-12-01' }));
+    const ctx = mockCtx((b) => ({ comments: list.slice((b.page - 1) * 50, b.page * 50), providerList: [] }));
+    assert.equal((await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'], sinceDate: new Date('2026-01-01') }, ctx))).length, 201);
 });
