@@ -154,7 +154,7 @@ test('sinceDate: new reviews in other languages are found behind the English par
     const rows = await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'], sinceDate: since }, ctx));
     const want = all.filter((c) => new Date(c.reviewDate) >= since).map((c) => `agoda:${c.hotelReviewId}`);
     assert.deepEqual(rows.map((r) => r.reviewId).sort(), want.sort());
-    assert.deepEqual(ctx.calls.map((c) => (c.json.filters.language.includes(1) ? 'en' : c.json.page)), [1, 2, 'en', 20, 21, 22, 23, 24]);
+    assert.deepEqual(ctx.calls.map((c) => (c.json.filters.language.includes(1) ? 'en' : c.json.page)).sort(), [1, 2, 'en', 20, 21, 22, 23, 24].sort());
 });
 test('sinceDate: pages of other languages are asked ahead; empty answers in between lose nothing', async () => {
     const since = new Date('2026-12-01T00:00:00Z');
@@ -170,6 +170,41 @@ test('sinceDate: pages of other languages are asked ahead; empty answers in betw
     assert.deepEqual(rows.map((r) => r.reviewId).sort(), all.filter((c) => new Date(c.reviewDate) >= since).map((c) => `agoda:${c.hotelReviewId}`).sort());
     assert.ok(most > 1 && most <= agoda.TAIL_AHEAD, `open at once: ${most}`);
     assert.ok(!ctx.partial);
+});
+test('sinceDate: jumps over old reviews of one language and never over a new one (200 made-up hotels, two sources, empty answers)', async () => {
+    let seed = 7; const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+    const since = new Date('2026-12-01T00:00:00Z'); const start = Date.UTC(2026, 11, 29); let cut = 0;
+    const order = ['es', 'fr', 'de', 'ja', 'zh-TW', 'ko', 'zh-CN', 'ar', 'ru', 'zh-TW', null, 'en'];
+    for (let h = 0; h < 200; h++) {
+        let no = 0; const lists = new Map();
+        for (const providerId of [332, 3038]) {
+            const block = (lang, n) => { let d = start - rnd(60) * 864e5; return Array.from({ length: n }, () => { d -= rnd(4) * 864e5; return { providerId, hotelReviewId: ++no, rating: 8, translateSource: lang, reviewDate: new Date(d).toISOString() }; }); };
+            const en = block('en', rnd(300));
+            lists.set(providerId, { en, all: [...en, ...order.flatMap((l) => (rnd(3) ? block(l, rnd(4) ? rnd(40) : rnd(400)) : []))] });
+        }
+        const ctx = mockCtx((b) => {
+            const of = (l) => (b.filters.language.includes(1) ? l.en : l.all);
+            return { comments: [...lists.values()].flatMap((l) => of(l).slice((b.page - 1) * 50, b.page * 50)), providerList: [...lists].map(([id, l]) => ({ id, totalIndex: of(l).length })) };
+        });
+        const real = ctx.http.request;
+        ctx.http.request = async (u, o) => { const r = await real(u, o); for (let i = rnd(9); i > 0; i--) await new Promise((f) => setImmediate(f)); return rnd(3) ? r : { data: { comments: [] } }; };
+        const providers = [['agoda'], ['agoda', 'booking']][h % 2];
+        const rows = await collect(agoda.fetchReviews({ hotelId: '1' }, { providers, sinceDate: since }, ctx));
+        const want = [...lists].filter(([id]) => id === 332 || providers.length > 1).flatMap(([, l]) => l.all).filter((c) => new Date(c.reviewDate) >= since).map((c) => c.hotelReviewId).sort();
+        if (/read_to_page/.test(ctx.partialReason || '')) { cut++; continue; } // over the page limit, and said so
+        assert.deepEqual(rows.map((r) => Number(r.reviewId.split(':')[1])).sort(), want, `hotel ${h} ${ctx.partialReason}`);
+    }
+    assert.ok(cut < 20, `${cut} cut`);
+});
+test('sinceDate: a hotel with long lists in few languages needs few pages', async () => {
+    const day = (n) => new Date(Date.UTC(2026, 11, 29) - n * 864e5).toISOString(); let no = 0;
+    const block = (translateSource, n) => Array.from({ length: n }, (_, i) => ({ providerId: 332, hotelReviewId: ++no, rating: 8, translateSource, reviewDate: day(i) }));
+    const en = block('en', 2000); const all = [...en, ...[['es', 30], ['fr', 40], ['ja', 1300], ['ko', 900], ['zh-CN', 600], ['th', 200], ['ru', 20]].flatMap(([l, n]) => block(l, n))];
+    const ctx = mockCtx((b) => { const l = b.filters.language.includes(1) ? en : all; return { comments: l.slice((b.page - 1) * 50, b.page * 50), providerList: [{ id: 332, totalIndex: l.length }] }; });
+    const since = new Date('2026-12-01T00:00:00Z');
+    const rows = await collect(agoda.fetchReviews({ hotelId: '1' }, { providers: ['agoda'], sinceDate: since }, ctx));
+    assert.equal(rows.length, all.filter((c) => new Date(c.reviewDate) >= since).length);
+    assert.ok(ctx.calls.length < 38, `${ctx.calls.length} calls for ${Math.ceil(all.length / 50) - 40} pages of other languages`);
 });
 test('sinceDate: a list that does not start with the English part is read to the end', async () => {
     const { ctx } = byLanguage({ en: 200, others: [30], english: false });

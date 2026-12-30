@@ -283,9 +283,14 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
  * With a date to stop at, reviews are handed out page by page, and a full limit ends the reading (the next onlyNew run goes on).
  * Without one (first onlyNew run) all are collected first: the newest over all languages are the starting point.
  */
-// While one page of the other languages waits for an answer, the next ones are asked too. The pause between two calls to Agoda stays the
-// same for the whole run (hostDelays in main.js); only the waiting after an empty answer is shared.
+// While one page of the other languages waits for an answer, pages further on are asked too, four at most. The pause between two calls to
+// Agoda stays the same for the whole run (hostDelays in main.js); only the waiting after an empty answer is shared.
+// Each language is one block, newest first (30 Dec 2026: 25 blocks in 830 reviews). So when a page ends with an old review and a page
+// further on starts with an older one of the same language, everything between them is old too and is not read.
 export const TAIL_AHEAD = 4;
+const NEAR = [1, 2, 3, 4]; const FAR = [3, 8, 20];
+// These two tags stand for two blocks each (Hong Kong and Taiwan; English at the front and again at the end): never jump over them.
+const TWO_BLOCKS = new Set(['en', 'zh-TW']);
 export const MAX_TAIL_PAGES = 60; // other languages: at most 3,000 reviews per run and hotel; more is said in partialReason
 async function* newestFirst({ hotelId, providers, opts, ctx, meta, stats, max, includeReviewerNames }) {
     const cutoff = cutoffOf(opts);
@@ -297,13 +302,44 @@ async function* newestFirst({ hotelId, providers, opts, ctx, meta, stats, max, i
     const pagesOf = (s) => { const t = meta.totals[s.p.providerId]; return t === undefined ? s.end : Math.ceil(t / PAGE_SIZE); };
     const isOld = (row) => cutoff != null && Date.parse(row.reviewDate || '') < cutoff;
     /** Reads a page for the given sources. Returns Map source -> all its rows on the page, or null when nothing came. */
-    const early = new Map(); let gone = false; // pages asked ahead
+    const early = new Map(); const settled = new Map(); let pos = 0; let read_ = 0; // pages asked ahead; those answered; the page we are at; how many were read
     const ask = (page) => {
-        if (!early.has(page)) { const p = fetchMixedPage(ctx, hotelId, page, stats, ALL, () => gone); p.catch(() => {}); early.set(page, p); }
+        if (!early.has(page)) {
+            const p = fetchMixedPage(ctx, hotelId, page, stats, ALL, () => page < pos);
+            early.set(page, p);
+            p.then((r) => { if (early.has(page)) settled.set(page, r); }, () => {});
+        }
         return early.get(page);
     };
+    const forget = (page) => { early.delete(page); settled.delete(page); };
+    const edge = (r, s, at) => { const c = r.comments.filter((x) => Number(x.providerId) === s.p.providerId).at(at); return c && { lang: c.translateSource, date: Date.parse(c.reviewDate || '') }; };
+    /** True when all reviews between the end of page a and the start of page b are surely old. */
+    const jump = (from, r, to, r2) => cutoff != null && !r2.empty && all.every((s) => {
+        if (s.tail === Infinity || from > pagesOf(s)) return true; // this source is finished
+        if (from < s.tail || to > pagesOf(s)) return false;
+        const a = edge(r, s, -1); const b = edge(r2, s, 0);
+        return !!a?.lang && a.lang === b?.lang && !TWO_BLOCKS.has(a.lang) && a.date < cutoff && b.date <= a.date;
+    });
+    /** The next page to read after `page`: the furthest answered one that can be jumped to, otherwise the one behind it. */
+    const nextAfter = async (page, r) => {
+        const there = (p) => all.some((s) => meta.totals[s.p.providerId] !== undefined && s.tail <= p && p <= pagesOf(s)); // by Agoda's own total
+        const more = (steps) => { for (const d of steps) if (read_ + d <= MAX_TAIL_PAGES && [...early.keys()].filter((p) => !settled.has(p)).length < TAIL_AHEAD && there(page + d)) ask(page + d); };
+        // A page of one language only, all old at its end, is probably the middle of a long block: look further ahead first.
+        const middle = r && !r.empty && all.every((s) => s.tail > page || page > pagesOf(s) || (edge(r, s, 0)?.lang === edge(r, s, -1)?.lang && edge(r, s, -1)?.date < cutoff && !TWO_BLOCKS.has(edge(r, s, 0)?.lang)));
+        more(middle ? FAR : NEAR);
+        for (;;) {
+            let best = page + 1; let wall = !middle;
+            if (r && !r.empty) for (const [p, r2] of settled) if (p > page + 1) { if (jump(page, r, p, r2)) best = Math.max(best, p); else wall = true; }
+            if (best > page + 1 || settled.has(page + 1)) return best;
+            if (wall) more(NEAR);
+            const pending = [...early].filter(([p]) => p > page && !settled.has(p)).map(([, x]) => x);
+            if (!pending.length) return best;
+            await Promise.race(pending); // a blocked site ends the reading here, as it would on that page
+        }
+    };
+    let lastPage = null;
     const read = async (page, active) => {
-        const r = await ask(page); early.delete(page);
+        const r = await ask(page); forget(page); lastPage = r;
         const data = r.data || {};
         if (data.reviewPageUrl && !meta.url) meta.url = `${BASE}${data.reviewPageUrl}`;
         if (Array.isArray(data.providerList) && data.providerList.length) {
@@ -362,25 +398,21 @@ async function* newestFirst({ hotelId, providers, opts, ctx, meta, stats, max, i
             const english = Number((en.data?.providerList || []).find((x) => Number(x.id) === s.p.providerId)?.totalIndex) || 0;
             s.tail = Math.max(s.tail, Math.floor(Math.max(0, english - 5) / PAGE_SIZE) + 1);
         }
-        let read_ = 0;
         try {
-            for (let page = Math.min(...open().map((s) => s.tail)); !ended; page++) {
+            for (let page = Math.min(...open().map((s) => s.tail)); !ended;) {
+                pos = page;
+                for (const p of [...early.keys()]) if (p < page) forget(p);
                 const left = open().filter((s) => page <= pagesOf(s));
                 if (!left.length) break;
                 const now = left.filter((s) => page >= s.tail);
-                if (!now.length) continue;
+                if (!now.length) { page++; continue; }
                 if (++read_ > MAX_TAIL_PAGES) { ctx.partial = true; ctx.partialReason ||= `agoda_other_languages_read_to_page_${page - 1}`; break; }
-                // Ahead only where Agoda's own total says that the page exists.
-                for (let p = page, n = 0; n < TAIL_AHEAD && read_ + n <= MAX_TAIL_PAGES; p++) {
-                    const known = all.filter((s) => meta.totals[s.p.providerId] !== undefined && p <= pagesOf(s));
-                    if (!known.length) break;
-                    if (known.some((s) => p >= s.tail)) { ask(p); n++; }
-                }
                 await read(page, now);
                 yield* ready();
                 if (cutoff != null && full()) break;
+                if (!ended) page = await nextAfter(page, lastPage);
             }
-        } finally { gone = true; } // nothing asked ahead goes on after this point
+        } finally { pos = Infinity; } // nothing asked ahead goes on after this point
     }
     yield* rest();
 

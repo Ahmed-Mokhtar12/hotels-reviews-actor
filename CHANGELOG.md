@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.21 – not published yet (test version 0.11, tag `page`)
+## 0.21 – not published yet
 - **New first field `hotelPages`: the link of the hotel's own website, with its city next to it.** The hotel is found on Google first and read on every selected site. `hotels` works as before.
 - **No proof, no reading.** The website button of the hotel on Google must lead to the pasted page and the city must fit; when several hotels share the website, the name differs or the city is unclear, the page's street or coordinates must agree as well. Otherwise nothing is read or charged, and the hotels that may be meant come back in `suggestions` as links to paste.
 - **Clear answers:** `HOTEL_NOT_FOUND` ("This hotel does not exist or is not found."), `NOT_ENOUGH_INFO`, `CITY_DOES_NOT_FIT`, `SEVERAL_HOTELS_FIT`, `HOTEL_NOT_PROVEN`, `COULD_NOT_CHECK` (a site was down: says nothing about the hotel).
@@ -12,6 +12,7 @@
 ## 0.20 – not published yet (beta)
 - **Trip.com: the whole list.** The site folds away reviews it calls repeated; most are real ones. They are read now: 292 instead of 142 for one hotel, 762 instead of 675 for another.
 - **Agoda: new reviews in every language.** Agoda lists all English reviews first, then the other languages. With `sinceDate` or `onlyNew` the other languages were missed; now they are read too and come newest first. The list is also asked for in a way that is answered live: the old way came from Agoda's cache, days behind.
+- Agoda with a date is faster again: pages of the other languages are asked four at a time, and long blocks of old reviews in one language are jumped over.
 - **`onlyNew` waits longer for late reviews**: 30 days instead of 3 (Google 6, because it gives only "2 weeks ago"). A site sometimes shows a review weeks after its date.
 - **New: `includeUpdates`.** With `onlyNew`, a delivered review comes once more when the hotel has replied since, or its text or rating changed (`changeType: updated`, `changedFields`). Free of charge. The digest counts them.
 - New fields: `changeType`, `changedFields`, `datePrecision` (`estimated` when Google says only "2 weeks ago").

@@ -1,11 +1,22 @@
 # STATUS — Hotels Reviews Scraper (DigitLab)
 Updated: 2026-12-30 (Dubai)
 
-- **v0.21 (input page: hotel link + city) CODE READY, NOT PUBLISHED: branch `claude/project-thread-yf9cta`, own test version 0.11, tag `page`.** Plan approved by Ahmed 30 Dec 16:54 Dubai; publishing needs his own OK. Never use 0.10 / `beta` for it (frozen for the TrustYou comparison).
+- **v0.21 (input page: hotel link + city) CODE READY, NOT PUBLISHED: branch `claude/project-thread-yf9cta`, tested on the private Actor `hotels-reviews-link-probe` SFpB0Lx8Oe61b4auE build 0.0.12 QLACVqt4gdTpxZ3wb.** The Actor already has 10 versions, the most Apify allows, so there is no version 0.11. Plan approved by Ahmed 30 Dec 16:54 Dubai; publishing needs his own OK. Never use 0.10 / `beta` for it (frozen for the TrustYou comparison).
   - Flow: `src/pages.js` (rows, messages, saved links, limit) -> `src/hotelpage.js` (`findByPage`: search, proof) + `src/site.js` (pasted page, website button) -> `matchHub()` in `src/match.js`. `src/links.js`, `src/freelookups.js` = named stores in the customer's account.
   - Known limits: the daily limit is counted in the customer's own store, so deleting it resets the count; Booking.com / TripAdvisor / Google / Expedia links are not turned into all sites.
+  - Tests 221+. Small live check 30 Dec (about 80 rows, own websites and traps, $1.13 in all; most links were used in the study before, so this is no accuracy figure): 55 links proven, no wrong hotel seen among them; home pages of groups, made-up hotels and wrong cities refused; the rest offered for choosing or not found (Google shows Gewan Cairo and Naumi Dubai only now and then; Adlon, citizenM Schiphol, Sheraton New Delhi have another website on Google).
+  - A website that never finished answering held one run for 5 minutes: fixed with time limits (9 s for the page, 150 s for one search).
+  - Our cost, one hotel, new link (Vienna Sacher): $0.009 at 50 reviews, $0.010 at 100, $0.013 at 490. With Apify's 20% that is about 32%, 27% and 22% of the income. Not measured: 10 reviews (estimate about 80%), hotels on many more sites, days with many links that are not found (about $0.01 each).
+  - Saved link: second run of two hotels 13 s instead of 36 s, same hotels.
+  - Offline replay: `tools/replay-pages.mjs`. A test Actor must use other store names than the real one (each Actor opens only named stores it created).
   - Next: 40 new hotels + 10 that do not exist after 5 Jan (right answers written first; >= 36 right, 0 wrong), profit at 10 / 50 / 100 / 500 reviews.
-- **v0.20 (parity with TrustYou) READY ON BETA, NOT PUBLISHED: beta 0.10.67 RASZYKiGxzJBTG9ht, branch `claude/project-thread-6rz7km`.** Live stays 0.8.19. Target set by Ahmed 30 Dec: the Actor performs the same as the TrustYou platform. Publish needs his OK; he asked for one plan that also covers a new input page (hotel link or website, plus city, plus a clear "hotel not found").
+- **v0.20 (parity with TrustYou) ON BETA, NOT PUBLISHED, branch `claude/project-thread-6rz7km`.** Live stays 0.8.19. Plan approved by Ahmed 30 Dec 16:54 Dubai (https://claude.ai/artifact/5quVSZnyKjaDAUL7Eh7C6f); every publish still needs his own OK.
+  - Gate before publishing: 3 clean days (31 Dec, 1 and 2 Jan), no site worse than live on 10 hotels, no double, no other hotel's review, no failed run, at most 6 minutes for 8 hotels in 3 runs in a row.
+  - Test material: `/mnt/project-files/trustyou-study/compare10/` (start.py, cmp.py, rollback.py). Apify schedules: `reviews-compare10` W7LAlU93H2QzqOzKR (08:00 Dubai, switch off after 2 Jan), `reviews-parity-watch` GmfeUiUMRpbSCIb1V (every 6 hours, memory `parity-14d`, until 15 Jan). Builds are fixed by number there.
+  - First comparison (30 Dec, 10 hotels, reviews since 1 Dec): nothing missing against live; more on Agoda and Trip.com. **0.10.67 took 576 s for 8 hotels: over the limit.** Agoda reader changed after that (0.10.68: 388 s, 0.10.69: see CHANGELOG).
+  - Going back works: memory written by 0.10.67 was read by 0.8.19 and again by 0.10.67, no review twice (qNvzajJPSqSa0MBoD, Lc7AcPPfpQTMvQ0JT, Gz12fdEbiQIAaLJRL).
+  - TrustYou's terms do not settle automated reading, so there is none: Ahmed exports one file from the TrustYou Inbox after the 14 days. Notes: `/mnt/project-files/trustyou-study/terms.md`.
+  - The input page (field `hotelPages`) is built in its own thread (see 0.21 above).
   - What changed: CHANGELOG 0.20. Tests 198/198.
   - One hotel, reviews dated 1 Oct to 29 Dec 2026, TrustYou 253: live 242 (95.7%), beta 247 (97.6%). Trip.com 13/13 (live 12), Agoda 10/10 (live 6), TripAdvisor 12/12, Google 111/112, Booking.com 100/101 (matched by date + score), Expedia 1/5. The 4 Expedia reviews are never in its public list (22 request variants). One hotel is no proof for others.
   - Full lists: Trip.com 292 of 292 (was 142), Agoda 830 of 830. Agoda on 8 other hotels since 15 Nov: beta 58 reviews, live 25; slower (297 s against 83 s).
