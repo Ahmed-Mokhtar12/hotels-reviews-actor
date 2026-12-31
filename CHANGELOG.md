@@ -2,6 +2,7 @@
 
 ## 0.20 – not published yet (beta)
 - **Trip.com: the whole list.** The site folds away reviews it calls repeated; most are real ones. They are read now: 292 instead of 142 for one hotel, 762 instead of 675 for another.
+- Trip.com sometimes answers "no reviews" for a hotel that has them (31 Dec: 0 instead of more than 100). An empty answer is now asked again up to three times, and marked partial when reviews are announced but none come.
 - **Agoda: new reviews in every language.** Agoda lists all English reviews first, then the other languages. With `sinceDate` or `onlyNew` the other languages were missed; now they are read too and come newest first. The list is also asked for in a way that is answered live: the old way came from Agoda's cache, days behind.
 - Agoda with a date: hotels with many reviews in other languages are now read language by language (Agoda's own language filter), others in order with long blocks of old reviews jumped over. Quick repeats without cookies, the datacenter proxy only for two of the last tries (it often hung for 35 s), 500 ms between two calls instead of 800.
 - Switch back per site without new code: environment variable `OLD_WAY` of the Actor version (`agoda`, `tripcom` or both) and a new build, or the hidden input `oldWay` for one run.
