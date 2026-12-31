@@ -1,6 +1,13 @@
 # STATUS — Hotels Reviews Scraper (DigitLab)
 Updated: 2026-12-30 (Dubai)
 
+- **v0.22 BUILT, NOT ON BETA, NOT PUBLISHED (31 Dec), branch `claude/project-thread-ftd7kp` on top of `claude/project-thread-6rz7km`.** Beta stays frozen until its clean days (1 to 3 Jan) are over; this goes to beta only after 0.20 is published. What changed: CHANGELOG 0.22. Study: `/mnt/project-files/rival-study/findings.md`.
+  - Tested on the private probe Actor lrDVVeLMooanBxoyd, tag `v22` (push with `/mnt/project-files/rival-study/pushprobe.py`), without Agoda and Trip.com so as not to disturb the beta.
+  - 17 new hotel names, reviews since 1 Dec, 5 sites, against beta 0.10.82 at the same time (BbmNe3KZlYjEBdoWs, SkV8MZBdfag5fIZg9 / hbcg7cNFH2E7rfaGW, f0pNnDNyika1x9zly): 2,627 reviews against 2,622, none of the beta's missing, $0.042 against $0.166. Slower: 114 + 79 s against 77 + 59 s; cause not looked into.
+  - TripAdvisor: 72 of 72 translated reviews came with the original (beta: 0).
+  - Standard proxy: 195 requests, 17 refused, then read through the residential one.
+  - Exact Google dates: NOT possible so far. Google's Maps endpoint answered 403 to every try, and the time in the Travel answer is that of the request, not of the review.
+  - Open: speed, several days of runs, and long lists of names (the 300 MB limit now counts residential traffic only).
 - **v0.20 (parity with TrustYou) ON BETA, NOT PUBLISHED, branch `claude/project-thread-6rz7km`.** Live stays 0.8.19. Plan approved by Ahmed 30 Dec 16:54 Dubai (https://claude.ai/artifact/5quVSZnyKjaDAUL7Eh7C6f); every publish still needs his own OK.
   - Gate before publishing: 3 clean days (31 Dec, 1 and 2 Jan), no site worse than live on 10 hotels, no double, no other hotel's review, no failed run, at most 6 minutes for 8 hotels in 3 runs in a row.
   - Test material: `/mnt/project-files/trustyou-study/compare10/` (start.py, cmp.py, rollback.py). Apify schedules: `reviews-compare10` W7LAlU93H2QzqOzKR (08:00 Dubai, switch off after 2 Jan), `reviews-parity-watch` GmfeUiUMRpbSCIb1V (every 6 hours, memory `parity-14d`, until 15 Jan). Builds are fixed by number there.
