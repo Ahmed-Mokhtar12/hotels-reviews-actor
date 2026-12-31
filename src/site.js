@@ -44,7 +44,7 @@ function shortCode(u) {
     let x; try { x = new URL(u); } catch { return null; }
     const d = domain(host(u));
     if (d === 'ihg.com') return (/\/([a-z]{5})\/hoteldetail/i.exec(x.pathname)?.[1] || /-([A-Z]{5})$/.exec(x.searchParams.get('cm_mmc') || '')?.[1] || '').toLowerCase() || null;
-    return d === 'bestwestern.com' ? /\.(\d{5})\b/.exec(x.pathname)?.[1] || null : null;
+    return d === 'bestwestern.com' ? /(?:\.|\/)(\d{5})(?=[./]|$)/.exec(x.pathname)?.[1] || null : null;
 }
 const BRANDS = ['holiday inn express', 'holiday inn', 'crowne plaza', 'hotel indigo', 'staybridge suites', 'candlewood suites', 'even hotels', 'best western', 'la quinta', 'travelodge', 'days inn', 'super 8', 'four seasons', 'premier inn', 'comfort inn', 'quality inn', 'sleep inn', 'red roof'];
 /** "holidayinnexpress" -> "holiday inn express" */

@@ -10,7 +10,7 @@ import { codedWords, domain, domainWords, host, isPublic, linkNames, readSite, s
 
 export const MAX_SEARCHES = 3; export const MAX_CARDS = 10; // each opened Google page costs us money, found or not
 const NEAR_KM = 0.3;
-const NOISE = /\b(official (web)?site|official|best rates?|book (now|direct|online)|home ?page|home|welcome to|luxury|modern|\d[- ]stars?|hotel booking|site officiel)\b/gi;
+const NOISE = /\b(official (web)?site|official|best rates?|book (now|direct|online)|home ?page|home|welcome to|luxury|modern|\d[- ]stars?|hotel booking|site officiel|(?:h[oô]tel )?\d (?:étoiles|sterne|estrellas|stelle)|all - all)\b/gi;
 const LOOKS_HOTEL = /hotel|resort|\binn\b|suites|palace|riad|hilton|marriott|hyatt|ryokan|hostel|ibis|novotel|lodge|villa|ホテル|旅館|فندق|h[oô]tel/i;
 const plainText = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const clean = (s) => String(s || '').replace(NOISE, ' ').replace(/,\s*hotel in .*$/i, '').replace(/\s+/g, ' ').replace(/^[\s,.:-]+|[\s,.:-]+$/g, '').trim();
@@ -85,7 +85,9 @@ export function questions(url, page, city) {
     if (coded) return [...new Set([page?.name ? clean(page.name) : null, coded, `${coded} hotel`].filter(Boolean).map(add))].slice(0, MAX_SEARCHES);
     const names = [page?.name ? clean(page.name) : null, one, ...last.filter((n) => tokens(n).filter((w) => !tokens(place).includes(w)).length >= 2 || (ownWords(n).some((w) => !tokens(place).includes(w)) && segs(url).length < 3)), ...bits, tokens(path).every((w) => tokens(place).includes(w)) ? null : path, domainWords(url)].filter((x) => x && x.length > 3);
     const seen = new Set();
-    return names.map(add).filter((q) => { const k = [...new Set(tokens(q))].sort().join(' '); return k && !seen.has(k) && seen.add(k); }).slice(0, MAX_SEARCHES);
+    // Google shows nothing for some lines with the state in full and something for its short form, so the later lines use that.
+    const st = /^US-([A-Z]{2})$/.exec(typedPlace(`Zzq Zzq ${place}`)?.state || '')?.[1]; const full = st ? stateName(`US-${st}`) : null;
+    return names.map(add).map((q, i) => (i && full && q.endsWith(`, ${full}`) ? `${q.slice(0, -full.length)}${st}` : q)).filter((q) => { const k = [...new Set(tokens(q))].sort().join(' '); return k && !seen.has(k) && seen.add(k); }).slice(0, MAX_SEARCHES);
 }
 
 /** Opens the pasted page. state: ok | refused (the site does not want us) | gone (no such page or site) | down */

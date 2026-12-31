@@ -200,6 +200,9 @@ test('links that hold only a code: asked by brand and town, proven by the code',
     assert.equal(sameSite(u, 'https://www.ihg.com/holidayinnexpress/hotels/us/en/reservation?cm_mmc=GoogleMaps-_-EX-_-GB-_-BRSCT'), 'same');
     assert.equal(sameSite(u, u.replace('brsct', 'brsnt')), 'host');
     assert.equal(sameSite('https://www.bestwestern.com/en_US/book/hotel-rooms.38169.html', 'https://www.bestwestern.com/en_US/book/hotels-in-portland/x/propertyCode.38169.html?iata=1'), 'same');
+    assert.equal(sameSite('https://www.bestwestern.com/en_US/book/hotel-rooms.38169.html', 'https://www.bestwestern.com/en-us/book/hotel/38169?iata=00171880'), 'same');
+    assert.equal(sameSite('https://www.bestwestern.com/en_US/book/hotel-rooms.38169.html', 'https://www.bestwestern.com/en-us/book/hotel/38182?iata=00171880'), 'host');
+    assert.equal(questions('https://www.wyndhamhotels.com/laquinta/columbus-georgia/la-quinta-columbus-north', { name: 'La Quinta Inn Columbus North' }, 'Columbus, Georgia')[1], 'la quinta columbus north, GA');
     const hix = (n, e, c) => ({ name: `Holiday Inn Express Bristol ${n} by IHG`, entity: e, address: 'Bristol BS1 6NL, United Kingdom', site: u.replace('brsct', c) });
     const r = await find({ url: u, city: 'Bristol' }, world([hix('North', E2, 'brsnt'), hix('City Centre', E1, 'brsct')], { fail: new Error('HTTP 403') })); assert.deepEqual([r.status, r.hotel?.entity], ['found', E1]);
     const no = await find({ url: u.replace('brsct', 'zzzqq'), city: 'Bristol' }, world([hix('North', E2, 'brsnt'), hix('City Centre', E1, 'brsct')], { fail: new Error('HTTP 403') })); assert.notEqual(no.status, 'found');
