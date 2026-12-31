@@ -18,12 +18,24 @@ export const entityUrl = (entity) => `https://www.google.com/travel/hotels/entit
 /** A link we offered for a choice: the customer has seen the hotel and pasted it back. */
 export const chosenEntity = (url) => /^https?:\/\/www\.google\.[a-z.]+\/travel\/hotels\/(?:[^/]+\/)?entity\/(C[A-Za-z0-9_-]{10,})/.exec(String(url))?.[1] || null;
 
+// Cities people write in another language than Google's address does. Each line is one city.
+const CITY_NAMES = `gothenburg goteborg|copenhagen kobenhavn|cologne koln|munich munchen|nuremberg nurnberg|vienna wien|geneva geneve genf|zurich zuerich|brussels bruxelles brussel|antwerp antwerpen anvers|bruges brugge|ghent gent gand|the hague=den haag|lisbon lisboa|seville sevilla|florence firenze|venice venezia|rome roma|milan milano|naples napoli|turin torino|genoa genova|padua padova|prague praha|warsaw warszawa|krakow cracow|athens athina|thessaloniki salonica|bucharest bucuresti|belgrade beograd|moscow moskva москва|saint petersburg=st petersburg=санкт петербург|kyiv kiev|havana habana|mexico city=ciudad de mexico|marrakech marrakesh مراكش|fes fez فاس|casablanca الدار البيضاء|tangier tanger طنجة|cairo القاهرة|alexandria الإسكندرية|dubai دبي|abu dhabi=أبوظبي=أبو ظبي|sharjah الشارقة|doha الدوحة|riyadh الرياض|jeddah jiddah جدة|makkah mecca مكة|madinah medina المدينة المنورة|amman عمان|beirut بيروت|kuwait city=الكويت|manama المنامة|muscat مسقط|istanbul اسطنبول إسطنبول|seoul 서울|busan 부산|jeju 제주|tokyo 東京|osaka 大阪|kyoto 京都|sapporo 札幌|fukuoka 福岡|nagoya 名古屋|yokohama 横浜|hakone 箱根|beijing 北京|shanghai 上海|guangzhou canton 广州|shenzhen 深圳|hong kong=香港|taipei 台北|macau macao 澳門|bangkok กรุงเทพ|ho chi minh=saigon|mumbai bombay|chennai madras|kolkata calcutta|bengaluru bangalore`
+    .split('|').map((x) => (x.includes('=') ? x.split('=') : / المنورة| البيضاء/.test(x) ? x.replace(/ (?=المنورة|البيضاء)/, '_').split(' ').map((y) => y.replace('_', ' ')) : x.split(' ')).map(plainText));
+/** "Gothenburg" -> also "goteborg"; the rest of what was typed (state, country) stays. */
+const otherNames = (city) => { const [first, ...rest] = String(city).split(/[,،]/); const k = plainText(first); return (CITY_NAMES.find((l) => l.includes(k)) || []).filter((n) => n !== k && /^[a-z ]+$/.test(n)).map((n) => [n, ...rest].join(',')); };
+
 /** yes; part = only some of the typed words, or nothing to compare; no = the hotel stands elsewhere. */
 export function cityFits(city, name, address, more = '') {
+    const own = fitsAs(city, name, address, more);
+    return own !== 'yes' && otherNames(city).some((c) => fitsAs(c, name, address, more) === 'yes') ? 'yes' : own;
+}
+function fitsAs(city, name, address, more) {
     let raw = String(city || '').trim();
     if (!raw) return 'part';
     const at = readAddress(address);
-    if (at.state === 'US-WA') raw = raw.replace(/^(.*[^\s,])\s*,\s*washington$/i, '$1, Washington State'); // alone the word may also be the capital
+    // "Moses Lake, Washington", "Kingston, New York": alone the word may also be the city, the address tells.
+    const st = { 'US-WA': 'washington', 'US-NY': 'new york' }[at.state];
+    if (st) raw = raw.replace(new RegExp(`^(.*[^\\s,])\\s*,\\s*${st}$`, 'i'), `$1, ${at.state.slice(3)}`);
     const said = typedPlace(`Zzq Zzq ${raw}`);
     if (againstTyped(said, at, '')) return 'no';
     // "Columbus, Georgia": state or country, the address has told which.
@@ -84,12 +96,13 @@ export function questions(url, page, city) {
     // "nishimuraya.ne.jp/honkan": the group is in the address, the house in the path. Neither says enough alone.
     const own = domainWords(url); const one = segs(url).length === 1 && last[0] && !/ /.test(last[0]) && !own.includes(last[0]) && !last[0].includes(own.split(' ')[0]) && !tokens(place).includes(tokens(last[0])[0]) ? `${own} ${last[0]}` : null;
     const coded = codedWords(url);
-    if (coded) return [...new Set([page?.name ? clean(page.name) : null, coded, `${coded} hotel`].filter(Boolean).map(add))].slice(0, MAX_SEARCHES);
-    const names = [page?.name ? clean(page.name) : null, one, ...last.filter((n) => tokens(n).filter((w) => !tokens(place).includes(w)).length >= 2 || (ownWords(n).some((w) => !tokens(place).includes(w)) && segs(url).length < 3)), ...bits, tokens(path).every((w) => tokens(place).includes(w)) ? null : path, domainWords(url)].filter((x) => x && x.length > 3);
+    // Some of these links spell the hotel out next to its number: "/best-western-rochester-marketplace-inn/33132".
+    const spelled = coded && segs(url).map((x) => x.replace(/[-_+]+/g, ' ')).find((x) => /^best western .*\w+ \w+/.test(x));
+    const names = coded ? [page?.name ? clean(page.name) : null, spelled || coded, spelled || coded, `${spelled || coded} hotel`].filter(Boolean) : [page?.name ? clean(page.name) : null, one, ...last.filter((n) => tokens(n).filter((w) => !tokens(place).includes(w)).length >= 2 || (ownWords(n).some((w) => !tokens(place).includes(w)) && segs(url).length < 3)), ...bits, tokens(path).every((w) => tokens(place).includes(w)) ? null : path, domainWords(url)].filter((x) => x && x.length > 3);
     const seen = new Set();
     // Google shows nothing for some lines with the state in full and something for its short form, so the later lines use that.
     const st = /^US-([A-Z]{2})$/.exec(typedPlace(`Zzq Zzq ${place}`)?.state || '')?.[1]; const full = st ? stateName(`US-${st}`) : null;
-    return names.map(add).map((q, i) => (i && full && q.endsWith(`, ${full}`) ? `${q.slice(0, -full.length)}${st}` : q)).filter((q) => { const k = [...new Set(tokens(q))].sort().join(' '); return k && !seen.has(k) && seen.add(k); }).slice(0, MAX_SEARCHES);
+    return names.map(add).map((q, i) => (i && full && q.endsWith(`, ${full}`) ? `${q.slice(0, -full.length)}${st}` : q)).filter((q) => { const k = coded ? q : [...new Set(tokens(q))].sort().join(' '); return k && !seen.has(k) && seen.add(k); }).slice(0, MAX_SEARCHES);
 }
 
 /** Opens the pasted page. state: ok | refused (the site does not want us) | gone (no such page or site) | down */

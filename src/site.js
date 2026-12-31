@@ -48,7 +48,7 @@ function shortCode(u) {
 }
 const BRANDS = ['holiday inn express', 'holiday inn', 'crowne plaza', 'hotel indigo', 'staybridge suites', 'candlewood suites', 'even hotels', 'best western', 'la quinta', 'travelodge', 'days inn', 'super 8', 'four seasons', 'premier inn', 'comfort inn', 'quality inn', 'sleep inn', 'red roof'];
 /** "holidayinnexpress" -> "holiday inn express" */
-export const spaced = (s) => { const b = BRANDS.find((x) => x.replace(/ /g, '') === s); return b || s; };
+export const spaced = (s) => { const b = BRANDS.find((x) => x.replace(/ /g, '') === s); return b || { staybridge: 'staybridge suites', candlewood: 'candlewood suites' }[s] || s; };
 /** The words of a link that name brand and town when the hotel itself is only a code in it: "holiday inn express bristol". */
 export function codedWords(u) {
     const c = shortCode(u); if (!c) return null;

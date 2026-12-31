@@ -23,7 +23,7 @@ test('website button against the pasted link', () => {
 
 test('city: right, wrong, unclear', () => {
     const t = [['Dubai', 'Sheikh Zayed Rd - Dubai - United Arab Emirates', 'yes'], ['Dubai', 'Philharmoniker Str. 4, 1010 Wien, Austria', 'no'], ['Vienna', 'Philharmoniker Str. 4, 1010 Wien, Austria', 'yes'], ['Springfield, Ohio', '3370 E Montclair St, Springfield, MO 65804', 'no'],
-        ['Springfield, Missouri', '3370 E Montclair St, Springfield, MO 65804', 'yes'], ['Singapore', '1 Fullerton Sq, Singapore 049178', 'yes'], ['', 'Dubai', 'part'], ['دبي', 'x - Dubai - United Arab Emirates', 'part'], ['Paris, France', '1 Main St, Paris, TX 75460', 'no']];
+        ['Springfield, Missouri', '3370 E Montclair St, Springfield, MO 65804', 'yes'], ['Singapore', '1 Fullerton Sq, Singapore 049178', 'yes'], ['', 'Dubai', 'part'], ['دبي', 'x - Dubai - United Arab Emirates', 'yes'], ['أبها', 'x, Abha, Saudi Arabia', 'part'], ['Paris, France', '1 Main St, Paris, TX 75460', 'no']];
     for (const [c, a, r] of t) assert.equal(cityFits(c, '', a), r, `${c} / ${a}`);
 });
 
@@ -251,4 +251,23 @@ test('a town in Washington state, the state written in full', () => {
     assert.equal(cityFits('Moses Lake, Washington', 'Wingate by Wyndham Moses Lake', at), 'yes');
     assert.notEqual(cityFits('Spokane, Washington', 'Wingate by Wyndham Moses Lake', at), 'yes');
     assert.notEqual(cityFits('Georgetown, Washington', 'X Hotel', '1 M St NW, Washington, DC 20007'), 'no');
+});
+
+test('a town in New York state, and cities with a name in another language', () => {
+    const ny = '1307 Ulster Ave, Kingston, NY 12401';
+    assert.equal(cityFits('Kingston, New York', 'Hampton Inn Kingston', ny), 'yes');
+    assert.notEqual(cityFits('Albany, New York', 'Hampton Inn Kingston', ny), 'yes');
+    assert.equal(cityFits('Kingston, Ontario', 'Hampton Inn Kingston', ny), 'no');
+    assert.equal(cityFits('New York', 'X Hotel', '1 W 50th St, New York, NY 10020'), 'yes');
+    assert.equal(cityFits('Gothenburg', 'Scandic Opalen', 'Engelbrektsgatan 73, 402 23 G\u00f6teborg, Sweden'), 'yes');
+    assert.equal(cityFits('\uc11c\uc6b8', 'Park Hyatt', '606 Teheran-ro, Gangnam District, Seoul, South Korea'), 'yes');
+    assert.equal(cityFits('Havana', 'Hotel Nacional', 'Calle 21 y O, Vedado, Plaza La Habana, 10400, Cuba'), 'yes');
+    assert.equal(cityFits('\u0627\u0644\u0642\u0627\u0647\u0631\u0629', 'X Hotel', '5 Nile St, Cairo, Egypt'), 'yes');
+    assert.equal(cityFits('Gothenburg, Nebraska', 'Scandic Opalen', 'Engelbrektsgatan 73, 402 23 G\u00f6teborg, Sweden'), 'no');
+    assert.notEqual(cityFits('\uc11c\uc6b8', 'Park Hyatt', '1 Haeundae, Busan, South Korea'), 'yes');
+});
+
+test('chain links with a code: the hotel spelled out in the link comes first, then the short state', () => {
+    assert.equal(questions('https://www.bestwestern.com/en-us/book/hotel-rooms/rochester/best-western-rochester-marketplace-inn/33132', null, 'Rochester, New York')[0], 'best western rochester marketplace inn, New York');
+    assert.deepEqual(questions('https://www.ihg.com/staybridge/hotels/us/en/wilmington/ilmsb/hoteldetail', null, 'Wilmington, North Carolina'), ['staybridge suites wilmington, North Carolina', 'staybridge suites wilmington, NC', 'staybridge suites wilmington hotel, NC']);
 });
