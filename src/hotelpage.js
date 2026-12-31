@@ -178,7 +178,7 @@ export async function findByPage({ url, city }, { http, resi, tape = null, log =
     }
     // Google's button may hold the hotel's old address, which leads on to the pasted page. Asked once, for the one hotel that fits.
     if (!differs) {
-        const near = [...cards.values()].filter((x) => x.link === 'no' && x.p.site && x.named && x.fits === 'yes' && fitsLink(best, page, x.name));
+        const near = [...cards.values()].filter((x) => x.link === 'no' && x.p.site && x.named && x.fits === 'yes' && fitsLink(best, page, x.name, city));
         if (near.length === 1 && isPublic(new URL(near[0].p.site))) {
             const to = await openPage(near[0].p.site, http);
             if (to.state === 'ok' && domain(host(to.url)) !== domain(host(near[0].p.site)) && same(to.url) === 'same') { cards.set(near[0].entity, judge({ ...near[0], link: 'same' })); const r = decide(); if (r) return r; }
@@ -196,7 +196,7 @@ export async function findByPage({ url, city }, { http, resi, tape = null, log =
     }
     const all = [...cards.values()].filter((x) => x.fits !== 'no');
     const group = !deep && (all.some((x) => x.link === 'host') || (page && page.hotels > 1));
-    const like = all.filter((x) => x.link === 'same' || (x.second && x.named) || (x.named && (x.exact || fitsLink(best, page, x.name))));
+    const like = all.filter((x) => x.link === 'same' || (x.second && x.named) || (x.named && (x.exact || fitsLink(best, page, x.name, city))));
     // The hotels of the same website before those of another, and of these the ones closest to the link.
     const near = like.some((x) => x.link !== 'no') ? like.filter((x) => x.link !== 'no') : like; const top = Math.max(0, ...near.map((x) => fit(x.name)));
     const close = near.filter((x) => x.link === 'same' || fit(x.name) === top);
@@ -210,5 +210,6 @@ export async function findByPage({ url, city }, { http, resi, tape = null, log =
     return { status: 'not_found' };
 }
 // All own words of the listed hotel are in the link or on the page: near enough to be offered, never to be read.
-const fitsLink = (url, page, name) => { const own = ownWords(headName(name)); const have = tokens([...linkNames(url), domainWords(url), page?.name, page?.title].filter(Boolean).join(' ')); return (own.length > 0 && own.every((w) => have.includes(w))) || linkNames(url).some((n) => matchScore(n, name) >= 0.85); };
+// The town alone is no likeness: "Hilton Garden Inn Columbus" is not offered for a La Quinta in Columbus.
+const fitsLink = (url, page, name, city) => { const own = ownWords(headName(name)).filter((w) => !tokens(city).includes(w)); const have = tokens([...linkNames(url), domainWords(url), page?.name, page?.title].filter(Boolean).join(' ')); return (own.length > 0 && own.every((w) => have.includes(w))) || linkNames(url).some((n) => matchScore(n, name) >= 0.85); };
 export const siteOfLink = (url) => domain(host(url));

@@ -7,6 +7,7 @@
 - **Proven links are saved** in the customer's account (store `hotels-reviews-links`) and looked at again after 30 days or when a site shows another name. Column `fix` corrects one site (`booking:263509`, `agoda:none`); `forgetSavedLinks` searches again.
 - **50 free hotel searches a day per customer** (store `hotels-reviews-free-lookups`), for `hotelPages` and `matchOnly`. Searches whose reviews were read do not count.
 - A review-site link in `hotelPages` reads that site only, and the run says so before it reads (`ONE_SITE_ONLY`).
+- Links that hold only a hotel code (IHG, Best Western) are searched by brand and town and proven by the code. A city typed in Japanese letters, the address in the page's text, and an old address behind Google's button that leads to the pasted page are understood.
 - New free row `hotelFound`: name and address of the hotel a link belongs to.
 
 ## 0.20 – not published yet (beta)

@@ -231,3 +231,8 @@ test("Google's button holds an old address that leads to the pasted page", async
     assert.equal((await find({ url, city: 'Oslo' }, w(url))).status, 'found');
     assert.equal((await find({ url, city: 'Oslo' }, w('https://www.thon-x.com/hotels/norway/oslo/another-house/'))).status, 'choose');
 });
+
+test('another brand in the same town is not offered', async () => {
+    const r = await find({ url: 'https://www.wyndhamhotels.com/laquinta/columbus-georgia/la-quinta-columbus-north', city: 'Columbus, Georgia' }, world([{ name: 'Hilton Garden Inn Columbus', entity: E1, address: '1500 Bradley Lake Blvd, Columbus, GA 31904', site: 'https://www.hilton.com/en/hotels/csgghgi-hilton-garden-inn-columbus/' }], { fail: new Error('HTTP 403') }));
+    assert.equal(r.status, 'not_found');
+});
