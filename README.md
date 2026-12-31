@@ -229,7 +229,7 @@ In the second table, each hotel and site gets a free **summary row** (`rowType: 
 | MakeMyTrip / Goibibo | – | Not supported yet (bot protection) |
 | obnovlenie.ru | – | Not a hotel review site (tour-agency reviews of trips), so not included |
 
-**Proxy note:** Booking.com direct, TripAdvisor, HolidayCheck, Expedia, Google and Traveloka are read through residential proxies, included in the price. `maxProxyMB` caps proxy traffic per run (1 MB ≈ 1,000 reviews).
+**Proxy note:** Booking.com direct, TripAdvisor, HolidayCheck, Expedia, Google and Traveloka are read through Apify's proxies, included in the price: the standard one first, the residential one when a site refuses it. `maxProxyMB` caps residential traffic per run (1 MB ≈ 1,000 reviews).
 
 **Booking.com note:** a normal Booking.com hotel URL, `booking:<id>` or a hotel name all give the full Booking.com feed (`via: "booking"`). Only when Booking.com's own search cannot find the hotel (for example a very old page address) are the Booking.com reviews published on Agoda used (`via: "agoda"`).
 

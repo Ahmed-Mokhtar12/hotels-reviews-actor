@@ -52,7 +52,9 @@ export function recheckFrom(state, source) {
 }
 
 const hash = (...parts) => { const t = parts.filter(Boolean).join('\n').replace(/\s+/g, ' ').trim(); return t ? createHash('sha1').update(t).digest('base64').slice(0, 8) : ''; };
-export const signature = (r) => [r.rating10 ?? '', hash(r.title, r.text, r.positives, r.negatives), hash(r.hotelReply)].join('|');
+// A TripAdvisor text that came with a translation is left out: the original is fetched apart and can be missing in one run, which is no edit.
+const textPart = (r) => (r.source === 'tripadvisor' && r.textTranslated ? '' : hash(r.title, r.text, r.positives, r.negatives));
+export const signature = (r) => [r.rating10 ?? '', textPart(r), hash(r.hotelReply)].join('|');
 const PARTS = ['rating', 'text', 'hotelReply'];
 /** What changed since the review was delivered: ['hotelReply'], ... A value that is missing now is not a change: sites leave fields out at times. */
 export function changesOf(before, now) {

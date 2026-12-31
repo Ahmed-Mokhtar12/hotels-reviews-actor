@@ -137,6 +137,40 @@ test('httpResi: retries on new sessions, then BlockedError; challenge detection'
     assert.equal(resi2.stats.sessions, 3);
 });
 
+test('httpResi: standard proxy first, residential after a refusal, Expedia never on the standard one', async () => {
+    const used = []; let refuse = () => false;
+    const deps = { CookieJar: class {}, newProxyUrl: async (c, id, plain) => (plain ? 'plain' : 'resi'),
+        Impit: class { constructor(o) { this.p = o.proxyUrl; } async fetch(url) { used.push(this.p); return { status: this.p === 'plain' && refuse() ? 403 : 200, text: async () => '{"ok":1}' }; } } };
+    const resi = await createResiHttp({ minDelayMs: 0, deps, maxProxyMB: 1 });
+    const c = resi.client(); await c.request('https://a.com/1'); await c.request('https://a.com/2');
+    assert.deepEqual(used.splice(0), ['plain', 'plain']); assert.equal(resi.stats.bytes, 0); assert.equal(resi.stats.sessions, 0);
+    refuse = () => true;
+    assert.deepEqual((await c.request('https://a.com/3')).data, { ok: 1 }); await c.request('https://a.com/4');
+    assert.deepEqual(used.splice(0), ['plain', 'resi', 'resi']); // stays residential for this hotel
+    await resi.client().request('https://a.com/5'); await resi.client().request('https://a.com/6');
+    assert.deepEqual(used.splice(0), ['plain', 'resi', 'plain', 'resi']);
+    await resi.client().request('https://a.com/7'); // three refusals in a row: not asked again
+    await resi.client().request('https://euro.expedia.net/x');
+    assert.deepEqual(used.splice(0), ['resi', 'resi']);
+    const old = await createResiHttp({ minDelayMs: 0, deps, plainFirst: false });
+    await old.client().request('https://b.com/'); assert.deepEqual(used, ['resi']);
+});
+
+test('tripadvisor: originals from the German site, only when needed, and never at the cost of a review', async () => {
+    const mk = (id, lang, mt, text) => ({ id, rating: 5, title: `t-${text}`, text, language: lang, translationInfo: { translationType: mt ? 'MACHINE' : 'NONE', originalLanguage: lang } });
+    const wrap = (reviews) => ({ data: [{ data: { ReviewsProxy_getPublishedReviewsForLocation: [{ result: { totalCount: 2, reviews } }] } }] });
+    const go = async (en, de) => { const resi = fakeResi((url) => { if (url.includes('.de/')) { if (!de) throw new Error('down'); return wrap(de); } return wrap(en); });
+        return { rows: await collect(ta.fetchReviews({ channel: 'tripadvisor', hotelId: '1', extra: {} }, { maxReviews: 9 }, { resi })), calls: resi.calls }; };
+    const en = [mk(1, 'en', false, 'Good'), mk(2, 'it', true, 'Beautiful')];
+    const a = await go(en, [mk(2, 'it', false, 'Bello'), mk(1, 'en', true, 'Gut')]);
+    assert.deepEqual(a.rows.map((r) => [r.reviewId, r.title, r.text, r.textTranslated, r.language]), [['1', 't-Good', 'Good', null, 'en'], ['2', 't-Bello', 'Bello', 'Beautiful', 'it']]);
+    const b = await go(en, null);
+    assert.deepEqual(b.rows.map((r) => [r.text, r.textTranslated]), [['Good', null], [null, 'Beautiful']]);
+    assert.equal((await go([en[0]], null)).calls.length, 1);
+    const { signature, changesOf } = await import('../src/state.js');
+    assert.deepEqual(changesOf(signature(b.rows[1]), signature(a.rows[1])), []);
+});
+
 test('rakuten parses SSR review cards and pages', async () => {
     const { readFileSync: rf } = await import('node:fs');
     const rk = await import('../src/channels/rakuten.js');

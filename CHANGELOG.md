@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22 – not published yet
+- **TripAdvisor in the guest's own words.** Reviews in other languages came only in TripAdvisor's machine translation. `text` (and `title`) now hold the original, `textTranslated` the English translation. If the original cannot be read, the row has the translation only, as before. With `includeUpdates`, an edited text of such a translated review is not noticed.
+- **Standard proxy first.** Booking.com, Google, TripAdvisor and HolidayCheck are asked through the standard Apify proxy and only after a refusal through the residential one; after three refusals in a row the rest of the run uses the residential one for that site. Expedia and Traveloka always refuse the standard proxy and are not asked through it. Only residential traffic counts for `maxProxyMB`, so long lists of names get further. Switch back: `OLD_WAY=proxy`.
+
 ## 0.20 – not published yet (beta)
 - **Trip.com: the whole list.** The site folds away reviews it calls repeated; most are real ones. They are read now: 292 instead of 142 for one hotel, 762 instead of 675 for another.
 - Trip.com sometimes answers "no reviews" for a hotel that has them (31 Dec: 0 instead of more than 100). An empty answer is now asked again up to three times, and marked partial when reviews are announced but none come.

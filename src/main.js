@@ -39,7 +39,7 @@ const autoMatchOn = input.autoMatch !== false;
 const matchOnly = input.matchOnly === true; // which hotel each site has for every line, free, no reviews
 const MATCH_ONLY_MAX = input.recordAnswers ? 250 : 25; // we pay for the searches
 // Switch back per site, without new code: the way of reading before v0.20, for "agoda" (one cached list) and "tripcom" (folded reviews hidden).
-// For everyone: environment variable OLD_WAY of the Actor version ("agoda,tripcom"), then build again. For one run: hidden input oldWay.
+// For everyone: environment variable OLD_WAY of the Actor version ("agoda,tripcom,proxy"; proxy = residential proxy from the start), then build again. For one run: hidden input oldWay.
 const OLD_WAY = new Set([...String(process.env.OLD_WAY || '').split(','), ...[input.oldWay || []].flat()].map((x) => String(x).trim()).filter(Boolean));
 const tape = input.recordAnswers ? createTape() : null;
 const filter = makeFilter({ ...input, languages: settings.languages, language: undefined });
@@ -89,7 +89,7 @@ let offerFull = false;
 const http = await createHttp({ useDatacenterProxy: input.useDatacenterProxy !== false, minDelayMs: 350, hostDelays: { 'www.agoda.com': Number(input.agodaDelayMs) || 500, 'www.hrs.de': 1500, 'tophotels.ru': 2000, 'www.votpusk.ru': 1500 } });
 
 let resi = null;
-const getResi = async () => (resi ||= await createResiHttp({ maxProxyMB: Number(input.maxProxyMB) > 0 ? Number(input.maxProxyMB) : 300 }));
+const getResi = async () => (resi ||= await createResiHttp({ maxProxyMB: Number(input.maxProxyMB) > 0 ? Number(input.maxProxyMB) : 300, plainFirst: !OLD_WAY.has('proxy') }));
 // Run-level circuit breaker for residential channels: after 3+ hotels, >50% blocked => skip that channel for the rest of the run.
 const breaker = {};
 const tripped = (ch) => { const b = breaker[ch]; return b && b.tried >= 3 && b.blocked / b.tried > 0.5; };
@@ -382,7 +382,7 @@ if ((input.slackWebhookUrl || input.webhookUrl) && !runState.digestSent) {
     await sendDigest(dg, { slackWebhookUrl: input.slackWebhookUrl, webhookUrl: input.webhookUrl, log, onlyIfNew: input.notifyOnlyIfNew !== false });
     await markRun('digestSent');
 }
-log.info(`Done. Review rows pushed: ${charged}.${resi ? ` Residential: ${resi.stats.requests} requests, ~${(resi.stats.bytes / 1048576).toFixed(1)} MB, ${resi.stats.sessions} sessions, ${resi.stats.blocked} blocked responses.` : ''}`);
+log.info(`Done. Review rows pushed: ${charged}.${resi ? ` Standard proxy: ${resi.stats.plain} requests, ${resi.stats.plainRefused} refused. Residential: ${resi.stats.requests - resi.stats.plain} requests, ~${(resi.stats.bytes / 1048576).toFixed(1)} MB, ${resi.stats.sessions} sessions, ${resi.stats.blocked} blocked responses.` : ''}`);
 let outcome = matchOnly ? status.endMatch({ hotels: hotels.length }) : status.end({ reviews: charged, hotels: hotels.length });
 if (health) {
     const h = health.result();
