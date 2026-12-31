@@ -271,3 +271,9 @@ test('chain links with a code: the hotel spelled out in the link comes first, th
     assert.equal(questions('https://www.bestwestern.com/en-us/book/hotel-rooms/rochester/best-western-rochester-marketplace-inn/33132', null, 'Rochester, New York')[0], 'best western rochester marketplace inn, New York');
     assert.deepEqual(questions('https://www.ihg.com/staybridge/hotels/us/en/wilmington/ilmsb/hoteldetail', null, 'Wilmington, North Carolina'), ['staybridge suites wilmington, North Carolina', 'staybridge suites wilmington, NC', 'staybridge suites wilmington hotel, NC']);
 });
+
+test('a second question looks at hotels the first one did not open', async () => {
+    const all = Array.from({ length: 7 }, (_, i) => ({ name: `Alpha Hotel ${['Mitte', 'West', 'Nord', 'Park', 'Dom', 'Zoo', 'Spree'][i]}`, entity: `${E1.slice(0, -1)}${'abcdefg'[i]}`, address: `Main Street ${i + 5}, 10115 Berlin, Germany`, site: `https://alphahotels.com/berlin/alpha-hotel-${'abcdefg'[i]}` }));
+    const r = await find({ url: 'https://alphahotels.com/berlin/alpha-hotel-g', city: 'Berlin' }, world(all));
+    assert.equal(r.status, 'found'); assert.match(r.hotel.name, /Spree/);
+});

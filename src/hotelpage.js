@@ -179,7 +179,7 @@ export async function findByPage({ url, city }, { http, resi, tape = null, log =
     for (const q of questions(best, page, city)) {
         let s = null;
         try { asked++; s = await g.search(q); answered++; } catch (e) { if (e?.name === 'BudgetError') throw e; log?.warning?.(`Google search for the hotel page: ${e.message}`); continue; }
-        const list = s.hotel ? [s.hotel] : s.list.map((c) => [fit(c.name), c]).sort((a, b) => b[0] - a[0]).map(([n, c], i) => (n || i < 2 ? c : null)).filter(Boolean).slice(0, 5);
+        const list = s.hotel ? [s.hotel] : s.list.filter((c) => !cards.has(c.entity)).map((c) => [fit(c.name), c]).sort((a, b) => b[0] - a[0]).map(([n, c], i) => (n || i < 2 ? c : null)).filter(Boolean).slice(0, 5);
         for (const c of list) {
             if (cards.has(c.entity) || cards.size >= MAX_CARDS) continue;
             let x = c;
