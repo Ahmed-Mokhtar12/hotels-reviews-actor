@@ -4,10 +4,10 @@
   "schemaVersion": 1,
   "properties": {
     "hotelPages": {
-      "title": "Hotel link and city",
+      "title": "Hotel link and city (experimental)",
       "type": "array",
       "editor": "schemaBased",
-      "description": "Paste the page of the hotel on its own website and write its city next to it. The hotel is found first (name and address, free) and then read on every selected review site. If it cannot be proven which hotel the link belongs to, nothing is read and nothing is charged: you get a clear message and, where possible, links to choose from. Note: a link from a review site (a Booking.com link, for example) reads only that site for now.",
+      "description": "Paste the page of the hotel on its own website and write its city next to it. The hotel is found first (name and address, free) and then read on every selected review site. If it cannot be proven which hotel the link belongs to, nothing is read and nothing is charged: you get a clear message and, where possible, links to choose from. Experimental: in our tests about 4 of 5 hotel links were found at the first try; for the others type the name and city in \"hotels\". Note: a link from a review site (a Booking.com link, for example) reads only that site for now.",
       "items": {
         "type": "object",
         "properties": {

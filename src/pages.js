@@ -8,7 +8,7 @@ import { isPublic } from './site.js';
 
 const pick = (o, names) => { for (const [k, v] of Object.entries(o)) if (names.includes(k.toLowerCase()) && v != null && String(v).trim()) return String(v).trim(); return ''; };
 const FREE = 'Nothing was read or charged.';
-const NOT_FOUND = 'This hotel does not exist or is not found.';
+const NOT_FOUND = 'We could not find this hotel.'; // never "does not exist": Google sometimes shows nothing for a real hotel
 
 /** "booking:263509, agoda:none" -> Map(channel -> 'booking:263509' | null) */
 function readFix(text) {
@@ -57,7 +57,7 @@ export function answerFor(f, p) {
     if (f.status === 'page_only') return { code: 'HOTEL_NOT_PROVEN', message: `The page is there, but the search does not show its hotel now, so it is not proven which hotel this is. Run it again later, or put the name "${f.name}" in "hotels". ${FREE}`, suggestions: [f.name] };
     if (f.status === 'not_one_hotel') return say('NOT_ENOUGH_INFO', `The link does not say which hotel it is${list.length ? '; it is the website of several hotels' : ''}. Open the page of the hotel itself and paste that address${list.length ? `, or ${take}` : ', or type the hotel name with its city in "hotels"'}.${noCity}`);
     if (f.status === 'unavailable') return say('COULD_NOT_CHECK', `The hotel could not be checked now, because ${f.site ? `${f.site} did not answer` : 'the search did not answer'}. This does not mean that the hotel does not exist. Run it again in a few minutes.`);
-    return say('HOTEL_NOT_FOUND', `${NOT_FOUND}${f.gone ? ' The page of this link does not exist either.' : ''} Check the link and the city, or type the hotel name with its city in "hotels".${noCity}`);
+    return say('HOTEL_NOT_FOUND', `${NOT_FOUND}${f.gone ? ' The page of this link does not exist.' : ''} Try its name and city in the field "hotels", or check the link and the city.${noCity}`);
 }
 
 const LOOKUP_MS = 150000; // one search takes 5 to 60 seconds

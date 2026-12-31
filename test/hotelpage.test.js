@@ -83,7 +83,7 @@ test('no website on Google: a like name is offered, never read', async () => {
 test('not found, not there and could not check are three answers', async () => {
     const gone = Object.assign(new Error('fetch failed'), { cause: { code: 'ENOTFOUND' } }); const row = { url: 'https://no-such-hotel-zz.com/', city: 'Vienna' };
     const a = await find(row, world([], { fail: gone })); assert.deepEqual(a, { status: 'not_found', gone: true });
-    assert.match(answerFor(a, row).message, /^This hotel does not exist or is not found\./);
+    assert.match(answerFor(a, row).message, /^We could not find this hotel\. .*name and city/);
     const b = await find(row, world([], { fail: new Error('HTTP 502') })); assert.equal(b.status, 'unavailable'); assert.match(answerFor(b, row).message, /does not mean that the hotel does not exist/);
     assert.equal((await find(row, world([], { down: true }))).status, 'unavailable');
     assert.equal((await find({ url: 'https://www.bigchain.com/', city: 'Vienna' }, world([]))).status, 'not_one_hotel');
