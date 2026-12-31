@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.21 – not published yet
+- **New first field `hotelPages`: the link of the hotel's own website, with its city next to it.** The hotel is found on Google first and read on every selected site. `hotels` works as before.
+- **No proof, no reading.** The website button of the hotel on Google must lead to the pasted page and the city must fit; when several hotels share the website, the name differs or the city is unclear, the page's street or coordinates must agree as well. Otherwise nothing is read or charged, and the hotels that may be meant come back in `suggestions` as links to paste.
+- **Clear answers:** `HOTEL_NOT_FOUND` ("We could not find this hotel. Try its name and city ..."), `NOT_ENOUGH_INFO`, `CITY_DOES_NOT_FIT`, `SEVERAL_HOTELS_FIT`, `HOTEL_NOT_PROVEN`, `COULD_NOT_CHECK` (a site was down: says nothing about the hotel).
+- **Proven links are saved** in the customer's account (store `hotels-reviews-links`) and looked at again after 30 days or when a site shows another name. Column `fix` corrects one site (`booking:263509`, `agoda:none`); `forgetSavedLinks` searches again.
+- **50 free hotel searches a day per customer** (store `hotels-reviews-free-lookups`), for `hotelPages` and `matchOnly`. Searches whose reviews were read do not count.
+- A review-site link in `hotelPages` reads that site only, and the run says so before it reads (`ONE_SITE_ONLY`).
+- Links that hold only a hotel code (IHG, Best Western) are searched by brand and town and proven by the code. A city typed in Japanese letters, the address in the page's text, and an old address behind Google's button that leads to the pasted page are understood.
+- New free row `hotelFound`: name and address of the hotel a link belongs to.
+
 ## 0.20 – not published yet (beta)
 - **Trip.com: the whole list.** The site folds away reviews it calls repeated; most are real ones. They are read now: 292 instead of 142 for one hotel, 762 instead of 675 for another.
 - Trip.com sometimes answers "no reviews" for a hotel that has them (31 Dec: 0 instead of more than 100). An empty answer is now asked again up to three times, and marked partial when reviews are announced but none come.

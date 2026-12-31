@@ -116,6 +116,12 @@
 }
 ```
 
+### By the hotel's own website
+```json
+{ "hotelPages": [{ "url": "https://www.atlantis.com/dubai/atlantis-the-palm", "city": "Dubai" }], "maxReviewsPerHotel": 100 }
+```
+Paste the page of the hotel itself, not the home page of its chain, and write the city next to it (with state or country if needed: `Springfield, Missouri`). You get a free `hotelFound` row with the name and address, then the reviews of all selected sites. If it is not certain which hotel the link belongs to, nothing is read or charged: the row says why, and `suggestions` holds links to paste instead. Proven links are saved in your account, so later runs read the same hotel at once. A link from a review site reads only that site.
+
 ## Monitor hotel reviews in Slack
 
 Save preset 4 as a task, add a schedule (daily or weekly), and each run returns and charges only the new reviews. The free digest goes to Slack or any webhook (Make, Zapier, n8n):
