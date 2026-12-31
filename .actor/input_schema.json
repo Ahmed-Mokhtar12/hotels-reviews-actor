@@ -333,7 +333,7 @@
     "maxProxyMB": {
       "title": "Proxy traffic limit per run (MB)",
       "type": "integer",
-      "description": "Safety limit for proxy traffic in one run (Booking.com, Google, TripAdvisor, Expedia, HolidayCheck, Traveloka). About 1 MB covers 1,000+ reviews.",
+      "description": "Safety limit for residential proxy traffic in one run (Booking.com, Google, TripAdvisor, Expedia, HolidayCheck, Traveloka). About 1 MB covers 1,000+ reviews.",
       "minimum": 10,
       "default": 300
     }
