@@ -20,9 +20,11 @@ export const chosenEntity = (url) => /^https?:\/\/www\.google\.[a-z.]+\/travel\/
 
 /** yes; part = only some of the typed words, or nothing to compare; no = the hotel stands elsewhere. */
 export function cityFits(city, name, address, more = '') {
-    const raw = String(city || '').trim();
+    let raw = String(city || '').trim();
     if (!raw) return 'part';
-    const said = typedPlace(`Zzq Zzq ${raw}`); const at = readAddress(address);
+    const at = readAddress(address);
+    if (at.state === 'US-WA') raw = raw.replace(/^(.*[^\s,])\s*,\s*washington$/i, '$1, Washington State'); // alone the word may also be the capital
+    const said = typedPlace(`Zzq Zzq ${raw}`);
     if (againstTyped(said, at, '')) return 'no';
     // "Columbus, Georgia": state or country, the address has told which.
     const bare = said?.orCountry && (at.state === said.state || at.country === said.orCountry) ? raw.replace(/[\s,]+[^\s,]+\s*$/, '') : null;

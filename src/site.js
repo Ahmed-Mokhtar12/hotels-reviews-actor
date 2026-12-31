@@ -56,11 +56,17 @@ export function codedWords(u) {
 }
 const code = (s) => (/^[a-z0-9]{5,7}-/.test(s) ? s.split('-')[0] : null);
 
+// One chain, two addresses, the very same path that spells the hotel out: "leonardo-hotels.com/munich/leonardo-hotel-munchen-city-center" and ".de/...".
+function sister(u, v) {
+    const brand = (x) => domain(host(x)).split('.')[0].split('-')[0]; const A = segs(u); const B = segs(v);
+    return brand(u) === brand(v) && A.join('/') === B.join('/') && (A.at(-1) || '').split('-').filter((w) => /[a-z]/.test(w)).length >= 4;
+}
+
 /** same = this very page; host = the same website, another page; no; none = Google shows no website. */
 export function sameSite(given, panel) {
     if (!panel) return 'none';
     const a = host(given); const b = host(panel);
-    if (!a || domain(a) !== domain(b)) return 'no';
+    if (!a || domain(a) !== domain(b)) return a && sister(given, panel) ? 'same' : 'no';
     const [ca, cb] = [shortCode(given), shortCode(panel)]; if (ca && cb) return ca === cb ? 'same' : 'host';
     const A = segs(given); const B = segs(panel);
     if (!A.length && !B.length) return a === b ? 'same' : 'host';

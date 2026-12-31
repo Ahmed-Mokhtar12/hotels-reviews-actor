@@ -236,3 +236,19 @@ test('another brand in the same town is not offered', async () => {
     const r = await find({ url: 'https://www.wyndhamhotels.com/laquinta/columbus-georgia/la-quinta-columbus-north', city: 'Columbus, Georgia' }, world([{ name: 'Hilton Garden Inn Columbus', entity: E1, address: '1500 Bradley Lake Blvd, Columbus, GA 31904', site: 'https://www.hilton.com/en/hotels/csgghgi-hilton-garden-inn-columbus/' }], { fail: new Error('HTTP 403') }));
     assert.equal(r.status, 'not_found');
 });
+
+test('sister addresses of one chain with the very same hotel path are the same page', () => {
+    assert.equal(sameSite('https://www.leonardo-hotels.com/munich/leonardo-hotel-munchen-city-center', 'https://www.leonardo-hotels.de/munich/leonardo-hotel-munchen-city-center?utm_source=gmb'), 'same');
+    assert.equal(sameSite('https://www.nh-collection.com/en/hotel/nh-collection-madrid-gran-via', 'https://www.nh-hotels.com/en/hotel/nh-collection-madrid-gran-via'), 'same');
+    assert.equal(sameSite('https://www.leonardo-hotels.com/munich/leonardo-hotel-munchen-city-center', 'https://www.leonardo-hotels.de/munich/leonardo-hotel-munich-city-east'), 'no');
+    assert.equal(sameSite('https://www.grand-hotel.com/rooms', 'https://www.grand-hotel.de/rooms'), 'no');
+    assert.equal(sameSite('https://www.leonardo-hotels.com/', 'https://www.leonardo-hotels.de/'), 'no');
+    assert.equal(sameSite('https://www.agoda.com/leonardo-hotel-munchen-city-center', 'https://www.leonardo-hotels.de/leonardo-hotel-munchen-city-center'), 'no');
+});
+
+test('a town in Washington state, the state written in full', () => {
+    const at = '1735 Kittelson Rd, Moses Lake, WA 98837';
+    assert.equal(cityFits('Moses Lake, Washington', 'Wingate by Wyndham Moses Lake', at), 'yes');
+    assert.notEqual(cityFits('Spokane, Washington', 'Wingate by Wyndham Moses Lake', at), 'yes');
+    assert.notEqual(cityFits('Georgetown, Washington', 'X Hotel', '1 M St NW, Washington, DC 20007'), 'no');
+});
