@@ -22,7 +22,8 @@ export function readSite(html) {
         street: names.length === 1 ? text(typeof a === 'string' ? a : a?.streetAddress) || null : null, city: names.length === 1 ? text(a?.addressLocality) || null : null,
         region: names.length === 1 ? text(a?.addressRegion) || null : null, country: names.length === 1 ? text(a?.addressCountry?.name ?? a?.addressCountry) || null : null,
         geo: names.length === 1 && lat && lng ? { lat, lng } : null,
-        title: dec((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1]).slice(0, 200), ogTitle: meta('og:title').slice(0, 200), siteName: meta('og:site_name').slice(0, 100) };
+        title: dec((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1]).slice(0, 200), ogTitle: meta('og:title').slice(0, 200), siteName: meta('og:site_name').slice(0, 100),
+        text: dec(html.replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]*>/g, ' ')).slice(0, 200000) };
 }
 
 /** Google's hotel panel: the address behind its "Website" button. */
@@ -38,6 +39,21 @@ const FILLER = /^([a-z]{2}([-_][a-z]{2})?|hotels?|resorts?|index|home|homepage|d
 export const segs = (u) => { try { return new URL(u).pathname.toLowerCase().split('/').map((s) => s.replace(/\.(s?html?|aspx?|php|jsp)$/, '').replace(/^index\.[a-z]{2}$/, 'index')).filter((s) => s && !FILLER.test(s)); } catch { return []; } };
 // Chains that put a hotel's code in front of its name: "dxbae-...", "sgfsshx-hampton-springfield-southeast".
 const CODED = /(^|\.)(hilton|marriott|ritzcarlton|hyatt)\.com$/;
+// Chains whose link holds only the hotel's number or letters: "ihg.com/.../bristol/brsct/hoteldetail", "bestwestern.com/.../hotel-rooms.38169.html".
+function shortCode(u) {
+    let x; try { x = new URL(u); } catch { return null; }
+    const d = domain(host(u));
+    if (d === 'ihg.com') return (/\/([a-z]{5})\/hoteldetail/i.exec(x.pathname)?.[1] || /-([A-Z]{5})$/.exec(x.searchParams.get('cm_mmc') || '')?.[1] || '').toLowerCase() || null;
+    return d === 'bestwestern.com' ? /\.(\d{5})\b/.exec(x.pathname)?.[1] || null : null;
+}
+const BRANDS = ['holiday inn express', 'holiday inn', 'crowne plaza', 'hotel indigo', 'staybridge suites', 'candlewood suites', 'even hotels', 'best western', 'la quinta', 'travelodge', 'days inn', 'super 8', 'four seasons', 'premier inn', 'comfort inn', 'quality inn', 'sleep inn', 'red roof'];
+/** "holidayinnexpress" -> "holiday inn express" */
+export const spaced = (s) => { const b = BRANDS.find((x) => x.replace(/ /g, '') === s); return b || s; };
+/** The words of a link that name brand and town when the hotel itself is only a code in it: "holiday inn express bristol". */
+export function codedWords(u) {
+    const c = shortCode(u); if (!c) return null;
+    return [...new Set([domain(host(u)) === 'bestwestern.com' ? 'best western' : null, ...segs(u).filter((s) => s !== c && !s.includes(c) && s !== 'book').map((s) => spaced(s).replace(/[-_+]+/g, ' '))].filter(Boolean))].join(' ');
+}
 const code = (s) => (/^[a-z0-9]{5,7}-/.test(s) ? s.split('-')[0] : null);
 
 /** same = this very page; host = the same website, another page; no; none = Google shows no website. */
@@ -45,6 +61,7 @@ export function sameSite(given, panel) {
     if (!panel) return 'none';
     const a = host(given); const b = host(panel);
     if (!a || domain(a) !== domain(b)) return 'no';
+    const [ca, cb] = [shortCode(given), shortCode(panel)]; if (ca && cb) return ca === cb ? 'same' : 'host';
     const A = segs(given); const B = segs(panel);
     if (!A.length && !B.length) return a === b ? 'same' : 'host';
     if (!A.length || !B.length) return 'host';
@@ -55,7 +72,7 @@ export function sameSite(given, panel) {
 
 /** Words of the link that may be the hotel's name, the last part first: ".../sgfsshx-hampton-springfield-southeast/". */
 export const linkNames = (u) => segs(u).map((s) => { try { s = decodeURIComponent(s); } catch { /* keep */ } return (CODED.test(host(u)) ? s.replace(/^[a-z0-9]{5,7}-/, '') : s).replace(/[-_+]+/g, ' ').trim(); }).filter((s) => /\p{L}{4}/u.test(s)).slice(-2).reverse();
-export const domainWords = (u) => host(u).split('.').slice(0, -1).filter((x) => !/^(com|co|org|net)$/.test(x)).join(' ').replace(/-/g, ' ');
+export const domainWords = (u) => host(u).split('.').slice(0, -1).filter((x) => !/^(com|co|org|net|ne|or|ac)$/.test(x)).join(' ').replace(/-/g, ' ');
 
 /** Only addresses on the public internet are opened. */
 export function isPublic(u) {

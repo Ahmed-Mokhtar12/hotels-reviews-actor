@@ -192,3 +192,39 @@ test('corrections of the customer win', async () => {
     const r = await applyFix([{ channel: 'agoda', hotelId: '1' }, { channel: 'booking', hotelId: '2' }, { channel: 'google', hotelId: '3' }], fix, async (l) => ({ channel: 'booking', hotelId: l.split(':')[1] }));
     assert.deepEqual(r.map((t) => [t.channel, t.hotelId]), [['google', '3'], ['booking', '5']]);
 });
+
+test('links that hold only a code: asked by brand and town, proven by the code', async () => {
+    const u = 'https://www.ihg.com/holidayinnexpress/hotels/us/en/bristol/brsct/hoteldetail';
+    assert.equal(questions(u, null, 'Bristol')[0], 'holiday inn express bristol');
+    assert.equal(questions('https://www.bestwestern.com/en_US/book/hotel-rooms.38169.html', null, 'Portland, Oregon')[0], 'best western, Portland, Oregon');
+    assert.equal(sameSite(u, 'https://www.ihg.com/holidayinnexpress/hotels/us/en/reservation?cm_mmc=GoogleMaps-_-EX-_-GB-_-BRSCT'), 'same');
+    assert.equal(sameSite(u, u.replace('brsct', 'brsnt')), 'host');
+    assert.equal(sameSite('https://www.bestwestern.com/en_US/book/hotel-rooms.38169.html', 'https://www.bestwestern.com/en_US/book/hotels-in-portland/x/propertyCode.38169.html?iata=1'), 'same');
+    const hix = (n, e, c) => ({ name: `Holiday Inn Express Bristol ${n} by IHG`, entity: e, address: 'Bristol BS1 6NL, United Kingdom', site: u.replace('brsct', c) });
+    const r = await find({ url: u, city: 'Bristol' }, world([hix('North', E2, 'brsnt'), hix('City Centre', E1, 'brsct')], { fail: new Error('HTTP 403') })); assert.deepEqual([r.status, r.hotel?.entity], ['found', E1]);
+    const no = await find({ url: u.replace('brsct', 'zzzqq'), city: 'Bristol' }, world([hix('North', E2, 'brsnt'), hix('City Centre', E1, 'brsct')], { fail: new Error('HTTP 403') })); assert.notEqual(no.status, 'found');
+});
+
+test('Georgia is a state and a country', () => {
+    for (const [c, a, r] of [['Columbus, Georgia', '1711 Rollins Way, Columbus, GA 31904', 'yes'], ['Columbus, Georgia', '1 High St, Columbus, OH 43215', 'no'], ['Atlanta, Georgia', '1711 Rollins Way, Columbus, GA 31904', 'no'], ['Tbilisi, Georgia', '1 Rustaveli Ave, Tbilisi 0108, Georgia', 'yes']]) assert.equal(cityFits(c, '', a), r, `${c} / ${a}`);
+});
+
+test('a city in Japanese letters is read from the hotel page itself, and only there', async () => {
+    const h = { name: 'Kyoto Century Hotel', entity: E1, address: '680 Higashishiokojicho, Kyoto, 600-8216, Japan', site: 'https://www.keihan-x.co.jp/kyoto-centuryhotel/?utm=1' }; const url = 'https://www.keihan-x.co.jp/kyoto-centuryhotel/';
+    const w = world([h], { page: '<title>京都センチュリーホテル｜JR京都駅</title>' });
+    assert.equal((await find({ url, city: '京都' }, w)).status, 'found'); assert.notEqual((await find({ url, city: '東京' }, w)).status, 'found');
+});
+
+test('the address in the text of the page: number, street and postal code together', () => {
+    const p = (text, hotels = 1) => ({ hotels, text }); const at = { address: '17 E Monroe St, Chicago, IL 60603' };
+    assert.equal(secondProof(p('Call us. 17 East Monroe Street, Chicago, IL 60603'), at), 'address');
+    for (const t of ['19 East Monroe Street, Chicago, IL 60603', '17 East Monroe Street, Chicago', '17 rooms near Monroe', 'Chicago 60603']) assert.equal(secondProof(p(t), at), null, t);
+    assert.equal(secondProof(p('17 East Monroe Street, Chicago, IL 60603', 3), at), null);
+});
+
+test("Google's button holds an old address that leads to the pasted page", async () => {
+    const h = { name: 'Hotel Bristol Fjord', entity: E1, address: 'Kristian gate 7, 0164 Oslo, Norway', site: 'https://bristolfjord.no/?utm=1' }; const url = 'https://www.thon-x.com/hotels/norway/oslo/hotel-bristol-fjord/';
+    const w = (to) => { const x = world([h]); x.http = { async request(u) { return { url: u.includes('bristolfjord.no') ? to : u, text: '<title>x</title>' }; } }; return x; };
+    assert.equal((await find({ url, city: 'Oslo' }, w(url))).status, 'found');
+    assert.equal((await find({ url, city: 'Oslo' }, w('https://www.thon-x.com/hotels/norway/oslo/another-house/'))).status, 'choose');
+});
