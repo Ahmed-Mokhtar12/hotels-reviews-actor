@@ -180,7 +180,7 @@ const PROXY_FROM = 20; // through the datacenter proxy a call often hangs (35 s 
 
 const served = new WeakMap(); // reading of one hotel (its stats object) -> list -> page -> review ids
 /** True when this is another page of the same list once more, or the whole list in place of the language asked for. */
-function isRepeat(stats, languages, page, raw) {
+function isRepeat(stats, languages, page, raw, totals) {
     if (!stats) return false;
     if (!served.has(stats)) served.set(stats, new Map());
     const lists = served.get(stats); const list = String(languages);
@@ -188,8 +188,9 @@ function isRepeat(stats, languages, page, raw) {
     const ids = raw.map((c) => `${c.providerId}:${c.hotelReviewId}`);
     const like = (other) => other && ids.filter((x) => other.has(x)).length > 0.8 * Math.max(ids.length, other.size);
     const front = !languages.includes(0) && !languages.includes(1) ? lists.get(String(ALL))?.get(1) : null; // the whole list starts with the English one
-    if (like(front) || [...lists.get(list)].some(([p, other]) => p !== page && like(other))) return true;
-    lists.get(list).set(page, new Set(ids));
+    // Translated English reviews can fill a language's first page too; then Agoda's totals are those of the language, not of the whole list.
+    if ((front?.totals === totals && like(front)) || [...lists.get(list)].some(([p, other]) => p !== page && like(other))) return true;
+    lists.get(list).set(page, Object.assign(new Set(ids), { totals }));
     return false;
 }
 
@@ -198,7 +199,7 @@ function outline(data, raw) {
     const blocks = [];
     for (const c of raw) if (Number(c.providerId) === PROVIDERS.agoda.providerId) {
         const day = String(c.reviewDate).slice(2, 10); const b = blocks.at(-1);
-        if (b?.lang === c.translateSource) { b.n++; b.to = day; } else blocks.push({ lang: c.translateSource, n: 1, from: day, to: day });
+        if (b && b.lang === c.translateSource) { b.n++; b.to = day; } else blocks.push({ lang: c.translateSource, n: 1, from: day, to: day });
     }
     return `totals ${(data?.providerList || []).map((x) => x.totalIndex)} ${blocks.length > 8 ? `${blocks.length} blocks ${blocks[0].from}..${blocks.at(-1).to}` : blocks.map((b) => `${b.lang}:${b.n}:${b.from}..${b.to}`).join(' ')}`;
 }
@@ -229,7 +230,7 @@ async function fetchMixedPage(ctx, hotelId, page, stats, languages = ALL, { gone
         ctx.trace?.(`agoda ${hotelId} [${languages.length > 4 ? `${languages.slice(0, 3)}..${languages.length}` : languages}] page ${page} try ${attempt}: ${raw.length || '-'} ${Date.now() - t0} ms, ${outline(data, raw)}`);
         // After some 250 calls from one address (30 Dec 2026) Agoda answers every later page with page 1, for at least 5 minutes; page 1 of
         // any list stays right. Taken for real, that hides all reviews behind page 1. So: ask slower, and do without later pages.
-        if (raw.length && isRepeat(stats, languages, page, raw)) {
+        if (raw.length && isRepeat(stats, languages, page, raw, String((data.providerList || []).map((x) => `${x.id}:${x.totalIndex}`).sort()))) {
             if (stats) stats.repeats = (stats.repeats || 0) + 1;
             ctx.http.slower?.(new URL(REVIEWS_URL).hostname, 1000);
             if (++repeats >= 3) return { comments: [], data, empty: true, limited: true };
@@ -374,7 +375,13 @@ async function byLanguage({ ctx, meta, hotelId, stats, srcs, keep, full, lost, e
         }
     };
     const got = new Map();
-    await pool(often, async (l) => { const r = await get([l], 1, 4); if (!r.empty) got.set(l, r); });
+    // The more calls fail at the moment, the more tries before silence counts for something.
+    const silent = () => Math.min(0.85, Math.max(0.3, stats.empty / Math.max(1, stats.calls)));
+    const patience = (miss) => Math.min(MAX_TRIES, Math.ceil(Math.log(miss) / Math.log(silent())));
+    const single = (miss) => pool(often.filter((l) => !got.has(l)), async (l) => { const r = await get([l], 1, patience(miss)); if (!r.empty) got.set(l, r); });
+    await single(0.25);
+    // Most of them have reviews here: then the silent ones probably have too, and asking them once more is cheaper than the groups below.
+    if (got.size >= often.length * 0.65) await single(0.1);
     // Agoda ignoring the filter would show as the same total for everything.
     const same = [...got.values()].filter((r) => srcs.every((s) => total(r, s) >= (meta.totals[s.p.providerId] ?? 0)));
     if (!got.size || (got.size > 1 && same.length === got.size && !limited)) return false;
@@ -390,14 +397,14 @@ async function byLanguage({ ctx, meta, hotelId, stats, srcs, keep, full, lost, e
         };
         if (r.empty) { if (langs.length > 1) await split(); else lost(`language${langs[0]}/1`); return null; }
         if (srcs.every((s) => total(r, s) <= total(base, s))) return sums; // nothing there
-        if (langs.length === 1) {
+        if (langs.length === 1 && pages(r) > 1) {
             const one = await get(langs, 1);
             if (one.empty) lost(`language${langs[0]}/1`); else await readList(langs, one);
         } else if (pages(r) > (limited ? 1 : pages(base) + 1) || await readList([anchor, ...langs], r) === 'limited') await split();
         return sums;
     };
     const quiet = often.filter((l) => !got.has(l)); const groups = [];
-    for (const [langs, size] of [[quiet, 6], [SELDOM.filter((n) => n < 50), 8], [SELDOM.filter((n) => n >= 50), 40]]) for (let i = 0; i < langs.length; i += size) groups.push(langs.slice(i, i + size));
+    for (const [langs, size] of [[quiet, 9], [SELDOM.filter((n) => n < 50), 8], [SELDOM.filter((n) => n >= 50), 40]]) for (let i = 0; i < langs.length; i += size) groups.push(langs.slice(i, i + size));
     await pool([...[...got].map(([l, r]) => () => readList([l], r)), ...groups.map((g) => () => group(g))], (job) => job());
     return true;
 }
