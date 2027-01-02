@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.20 – not published yet (beta)
+- **Trip.com: the whole list.** The site folds away reviews it calls repeated; most are real ones. They are read now: 292 instead of 142 for one hotel, 762 instead of 675 for another.
+- Trip.com sometimes answers "no reviews" for a hotel that has them (31 Dec: 0 instead of more than 100). An empty answer is now asked again up to three times, and marked partial when reviews are announced but none come.
+- **Agoda: new reviews in every language.** Agoda lists all English reviews first, then the other languages. With `sinceDate` or `onlyNew` the other languages were missed; now they are read too and come newest first. The list is also asked for in a way that is answered live: the old way came from Agoda's cache, days behind.
+- Agoda with a date: hotels with many reviews in other languages are now read language by language (Agoda's own language filter), others in order with long blocks of old reviews jumped over. Quick repeats without cookies, the datacenter proxy only for two of the last tries (it often hung for 35 s), 500 ms between two calls instead of 800.
+- Switch back per site without new code: environment variable `OLD_WAY` of the Actor version (`agoda`, `tripcom` or both) and a new build, or the hidden input `oldWay` for one run.
+- After some 250 calls from one address Agoda gives page 1 in place of every later page, for at least 5 minutes. Taken for real, that hid new reviews. It is now recognised: calls get slower (1 s apart) and, with a date, page 1 of every language is read instead, which holds the last weeks. What stays out of reach is named in `partialReason`. The same check catches answers where one source is missing. Live 0.8.19 has this weakness in long runs.
+- Fewer Agoda calls when many go unanswered: the number of tries per language follows the share of failed calls.
+- When Agoda refuses 20 connections in a row, the hotel ends there with what was read and is marked partial (`agoda_stopped_answering`). Before, one hotel could go on for 15 minutes.
+- **`onlyNew` waits longer for late reviews**: 30 days instead of 3 (Google 6, because it gives only "2 weeks ago"). A site sometimes shows a review weeks after its date.
+- **New: `includeUpdates`.** With `onlyNew`, a delivered review comes once more when the hotel has replied since, or its text or rating changed (`changeType: updated`, `changedFields`). Free of charge. The digest counts them.
+- New fields: `changeType`, `changedFields`, `datePrecision` (`estimated` when Google says only "2 weeks ago").
+- hotel.de links are read as HRS (same hotels and reviews).
+
 ## 0.19 – 28 December 2026
 - **One result, one hotel.** Country, state, city, street and coordinates that the sites give are compared before anything is read. A site that has another hotel of the same name is left out. "Gulf Hotel Bahrain" no longer brings the "Jumeirah Gulf of Bahrain".
 - **It asks instead of guessing.** When a name fits several hotels ("Hampton Inn Springfield", two branches of a chain in one town), nothing is read or charged. The free row `SEVERAL_HOTELS_FIT` lists the choices as lines to paste. Some short names that were read before now get this question: add the state or the district once.

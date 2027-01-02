@@ -200,7 +200,7 @@ In the second table, each hotel and site gets a free **summary row** (`rowType: 
 - **Apify API, JavaScript and Python clients:** start runs and read results from your own code.
 - **Make, Zapier, n8n:** send new reviews to Google Sheets, Slack, a CRM or a BI tool.
 - **AI agents (MCP):** call this Actor from Claude, ChatGPT or any MCP client through the Apify MCP server.
-- **Schedules and webhooks:** run daily or weekly with `onlyNew: true`.
+- **Schedules and webhooks:** run daily or weekly with `onlyNew: true`. Add `includeUpdates: true` to get a delivered review once more, free, when the hotel replies later or its text or rating changes (`changeType: "updated"`).
 
 ## Supported sites
 

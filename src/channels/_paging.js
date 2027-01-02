@@ -15,6 +15,8 @@ export const isLast = (items, perPage, page, total) => (total ? (page + 1) * per
  * proves nothing: reading ends only after `oldPages` full pages in a row hold nothing but old reviews.
  * opts.resume = the last run was cut short (limit, failed page): delivered reviews are skipped but do not count as old,
  * because the missing reviews lie below them; only the date (opts.stopAtDate) ends the reading.
+ * Same when there is a date to stop at: sites add reviews days or weeks late, below the ones already delivered.
+ * opts.recheck = hand out delivered reviews as well, so that the caller can see what changed (late hotel reply, edited text).
  */
 export function stopRule(opts = {}, { oldPages = 1 } = {}) {
     const cutoff = cutoffOf(opts);
@@ -31,8 +33,9 @@ export function stopRule(opts = {}, { oldPages = 1 } = {}) {
             const tooOld = cutoff != null && ts < cutoff;
             // No date to judge by: below a delivered review it is an older one the customer did not ask for.
             const undatedOld = Number.isNaN(ts) && sawKnown && !opts.resume;
-            if (!tooOld && !undatedOld && (!isKnown || opts.resume)) current++;
-            return !(tooOld || undatedOld || isKnown);
+            const dated = cutoff != null && !Number.isNaN(ts);
+            if (!tooOld && !undatedOld && (!isKnown || opts.resume || dated)) current++;
+            return !(tooOld || undatedOld || (isKnown && !opts.recheck));
         },
         /** call after each page; true = stop reading */
         pageEnd() {

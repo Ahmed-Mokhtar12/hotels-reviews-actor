@@ -13,6 +13,8 @@ const API_HEADERS = { origin: 'https://hotels.ctrip.com', referer: 'https://hote
 export const DEFAULT_ORDER_BY = 1;
 export const DEFAULT_PAGE_SIZE = 50; // verified live 14 Dec (50 ok)
 const MAX_PAGES = 2000;
+export const EMPTY_TRIES = 4;
+const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CN_OFFSET_MS = 8 * 3600 * 1000;
 
 const ZERO_WIDTH = /[\u200B-\u200F\u2028-\u202F\u2060-\u206F\uFEFF\u00AD]/g;
@@ -63,9 +65,11 @@ export function parseTarget(input) {
     return null;
 }
 
-export function buildBody(hotelId, pageIndex, { pageSize = DEFAULT_PAGE_SIZE, orderBy = DEFAULT_ORDER_BY, locale = 'en-US' } = {}) {
+// repeatComment 1 hides what Ctrip folds away as "repeated": 150 of 292 reviews of one hotel, 87 of 762 of another, most of them
+// real ones (30 Dec 2026). With 0 the list holds every review the site counts.
+export function buildBody(hotelId, pageIndex, { pageSize = DEFAULT_PAGE_SIZE, orderBy = DEFAULT_ORDER_BY, locale = 'en-US', oldWay = false } = {}) {
     return {
-        hotelId: Number(hotelId), pageIndex, pageSize, repeatComment: 1, needStaticInfo: false,
+        hotelId: Number(hotelId), pageIndex, pageSize, repeatComment: oldWay ? 1 : 0, needStaticInfo: false,
         functionOptions: ['integratedTopComment'], orderBy,
         head: { platform: 'PC', cver: '0', bu: 'HBU', group: 'ctrip', locale, timezone: '8', currency: 'USD', pageId: '102003', isSSR: false },
     };
@@ -167,9 +171,15 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
     for (let page = 1; page <= Math.min(totalPages, MAX_PAGES); page++) {
         let res;
         try {
-            res = await ctx.http.request(API_URL, { method: 'POST', headers: API_HEADERS, json: buildBody(t.hotelId, page, { pageSize, orderBy, locale }) });
-            const ack = res.data?.ResponseStatus?.Ack;
-            if (!res.data || (ack && ack !== 'Success') || !res.data.data) throw new Error(`ctrip API Ack=${ack || 'none'}`);
+            // Now and then the answer is "Success" with nothing in it, once even with "0 reviews" for a hotel that had 101 new ones in the
+            // same minute (31 Dec 2026). So an empty answer is believed only when it comes again and again.
+            for (let ask = 1; ; ask++) {
+                res = await ctx.http.request(API_URL, { method: 'POST', headers: API_HEADERS, json: buildBody(t.hotelId, page, { pageSize, orderBy, locale, oldWay: opts.oldWay === true }) });
+                const ack = res.data?.ResponseStatus?.Ack;
+                if (!res.data || (ack && ack !== 'Success') || !res.data.data) throw new Error(`ctrip API Ack=${ack || 'none'}`);
+                if (res.data.data.commentList?.length || ask >= EMPTY_TRIES) break;
+                await (ctx.sleep || realSleep)(1500 * ask);
+            }
         } catch (err) {
             if (page === 1) {
                 log.warning?.(`tripcom: API failed (${err.message}); falling back to SSR first page`);
@@ -189,7 +199,11 @@ export async function* fetchReviews(target, opts = {}, ctx = {}) {
             if (forPage != null) totalPages = Math.max(1, Math.ceil(forPage / pageSize));
         }
         const list = d.commentList || [];
-        if (!list.length) break;
+        if (!list.length) {
+            // Reviews are announced here, but none came in any try: say so.
+            if (page === 1 ? ctx.hotelMeta.totalReviews > 0 : page < totalPages) { ctx.partial = true; ctx.partialReason = `tripcom_page_${page}_empty`; }
+            break;
+        }
 
         for (const c of list) {
             const rid = String(c.id);

@@ -6,9 +6,9 @@ import { NAME_SEARCH, LOCAL_PARTNERS } from './match.js';
 
 // Fields of .actor/input_schema.json (a test keeps the two lists equal) and the ones only support uses.
 export const FIELDS = ['hotels', 'searchLocation', 'maxHotels', 'onlyHotels', 'minHotelReviews', 'autoMatch', 'channels', 'matchOnly', 'maxReviewsPerHotel', 'sinceDate', 'untilDate', 'maxReviewsTotal',
-    'includeReviewerNames', 'tophotelsFullText', 'minRating', 'maxRating', 'languages', 'keywords', 'excludeKeywords', 'travelerTypes', 'onlyWithText', 'onlyWithHotelReply', 'onlyNew', 'stateKey',
+    'includeReviewerNames', 'tophotelsFullText', 'minRating', 'maxRating', 'languages', 'keywords', 'excludeKeywords', 'travelerTypes', 'onlyWithText', 'onlyWithHotelReply', 'onlyNew', 'includeUpdates', 'stateKey',
     'alertBelowRating', 'slackWebhookUrl', 'webhookUrl', 'notifyOnlyIfNew', 'aiSummary', 'anthropicApiKey', 'resetState', 'filterScanFactor', 'maxConcurrency', 'channelConcurrency', 'useDatacenterProxy', 'maxProxyMB'];
-const HIDDEN = ['searchLocations', 'language', 'agodaDelayMs', 'agodaWarmup', 'healthCheck', 'recordAnswers'];
+const HIDDEN = ['searchLocations', 'language', 'agodaDelayMs', 'agodaWarmup', 'healthCheck', 'recordAnswers', 'oldWay'];
 // Names other scrapers use for the same thing. A wrong name would run with our default instead, and could cost more than meant.
 const ALIAS = {
     hotels: ['hotel', 'hotelname', 'hotelnames', 'hotelurl', 'hotelurls', 'url', 'urls', 'starturl', 'starturls', 'query', 'queries', 'search', 'searchterms', 'searchstrings', 'searchqueries', 'names', 'name', 'links', 'propertyurls', 'placeurls', 'hotelids', 'hotelid'],

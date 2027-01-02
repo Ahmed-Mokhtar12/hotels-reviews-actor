@@ -63,7 +63,7 @@ test('fetchReviews: request shape, paging, maxReviews, meta', async () => {
     assert.equal(c0.url, 'https://m.ctrip.com/restapi/soa2/33278/getHotelCommentList');
     assert.equal(c0.method, 'POST');
     assert.equal(c0.headers.origin, 'https://hotels.ctrip.com');
-    assert.equal(c0.json.hotelId, 984964); assert.equal(c0.json.pageIndex, 1); assert.equal(http.calls[1].json.pageIndex, 2);
+    assert.equal(c0.json.hotelId, 984964); assert.equal(c0.json.pageIndex, 1); assert.equal(c0.json.repeatComment, 0, 'folded reviews must be in the list'); assert.equal(http.calls[1].json.pageIndex, 2);
     assert.equal(ctx.hotelMeta.totalReviews, 25);
     assert.equal(ctx.hotelMeta.hotelName, 'Atlantis The Palm Dubai');
     assert.ok(!ctx.partial);
@@ -72,8 +72,17 @@ test('fetchReviews: request shape, paging, maxReviews, meta', async () => {
 test('fetchReviews: stops at total pages and on empty list', async () => {
     const list = fixture.data.commentList;
     const http = mockHttp((url, o, n) => pageResp(n <= 2 ? list.map((c) => ({ ...c, id: c.id + n })) : [], 100));
-    const rows = await collect(ch.fetchReviews({ channel: 'tripcom', hotelId: '1', extra: {} }, { pageSize: 10 }, { http }));
-    assert.equal(rows.length, 20); assert.equal(http.calls.length, 3);
+    const rows = await collect(ch.fetchReviews({ channel: 'tripcom', hotelId: '1', extra: {} }, { pageSize: 10 }, { http, sleep: async () => {} }));
+    assert.equal(rows.length, 20); assert.equal(http.calls.length, 2 + ch.EMPTY_TRIES);
+});
+test('fetchReviews: an empty answer is asked again; empty every time is said when reviews are announced', async () => {
+    const list = fixture.data.commentList; const target = { channel: 'tripcom', hotelId: '1', extra: {} }; const sleep = async () => {};
+    const once = { http: mockHttp((url, o, n) => (n === 1 ? pageResp([], 0) : pageResp(list, 10))), sleep };
+    assert.equal((await collect(ch.fetchReviews(target, {}, once))).length, 10); assert.ok(!once.partial); assert.equal(once.hotelMeta.totalReviews, 10);
+    const none = { http: mockHttp(() => pageResp([], 0)), sleep };
+    assert.equal((await collect(ch.fetchReviews(target, {}, none))).length, 0); assert.ok(!none.partial); assert.equal(none.http.calls.length, ch.EMPTY_TRIES);
+    const hidden = { http: mockHttp(() => pageResp([], 50)), sleep };
+    await collect(ch.fetchReviews(target, { sinceDate: new Date('2026-01-01') }, hidden)); assert.equal(hidden.partialReason, 'tripcom_page_1_empty');
 });
 
 test('fetchReviews: sinceDate with unsorted order skips old, stops when a page has nothing new', async () => {
@@ -131,4 +140,8 @@ test('fetchReviews: BlockedError on later page propagates without retry', async 
     const out = [];
     await assert.rejects(async () => { for await (const r of ch.fetchReviews({ channel: 'tripcom', hotelId: '1', extra: {} }, {}, { http })) out.push(r); }, BlockedError);
     assert.equal(out.length, 10); assert.equal(http.calls.length, 2);
+});
+test('oldWay hides folded reviews again', async () => {
+    const { buildBody } = await import('../src/channels/tripcom.js');
+    assert.equal(buildBody('1', 1).repeatComment, 0); assert.equal(buildBody('1', 1, { oldWay: true }).repeatComment, 1);
 });

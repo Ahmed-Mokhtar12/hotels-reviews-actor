@@ -14,6 +14,8 @@ export async function createHttp({ useDatacenterProxy = false, minDelayMs = 400,
     }
     let last = 0; let session = 0; // eslint-disable-line no-unused-vars
     const hostNext = new Map();
+    // For a site that shows it is asked too much: a longer gap for the rest of the run.
+    const slower = (host, gapMs) => { hostDelays[host] = Math.max(hostDelays[host] ?? minDelayMs, gapMs); };
     const jar = new Map(); // host -> Map(name -> value); plain cookie handling like any HTTP client
     const cookieHeader = (host) => { const m = jar.get(host); return m && m.size ? [...m].map(([k, v]) => `${k}=${v}`).join('; ') : null; };
     const storeCookies = (host, res) => {
@@ -23,7 +25,7 @@ export async function createHttp({ useDatacenterProxy = false, minDelayMs = 400,
         for (const c of list) { const [kv] = c.split(';'); const i = kv.indexOf('='); if (i > 0) m.set(kv.slice(0, i).trim(), kv.slice(i + 1).trim()); }
         jar.set(host, m);
     };
-    async function request(url, { method = 'GET', headers = {}, json, body, rotate = false, timeoutMs = 30000 } = {}) {
+    async function request(url, { method = 'GET', headers = {}, json, body, rotate = false, cookies = true, timeoutMs = 30000 } = {}) {
         const h = new URL(url).hostname;
         // Per-host pacing shared by all parallel hotels (polite: one request per interval per host).
         const gap = hostDelays[h] ?? minDelayMs;
@@ -34,7 +36,7 @@ export async function createHttp({ useDatacenterProxy = false, minDelayMs = 400,
         let dispatcher;
         if (rotate && proxyConfig) dispatcher = new ProxyAgent(await proxyConfig.newUrl(`s${++session}`));
         const host = new URL(url).hostname;
-        const ck = cookieHeader(host);
+        const ck = cookies ? cookieHeader(host) : null;
         const send = async () => {
             const r = await fetch(url, { method, dispatcher, signal: AbortSignal.timeout(timeoutMs),
                 headers: { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9', ...(json ? { 'content-type': 'application/json' } : {}), ...(ck ? { cookie: ck } : {}), ...headers },
@@ -44,7 +46,7 @@ export async function createHttp({ useDatacenterProxy = false, minDelayMs = 400,
         // A dropped connection is not an answer from the site: ask once more after a short pause.
         let res; let buf;
         try { [res, buf] = await send(); } catch { await sleep(1500); [res, buf] = await send(); }
-        storeCookies(host, res);
+        if (cookies) storeCookies(host, res);
         const cs = ((res.headers.get('content-type') || '').match(/charset=([^;\s]+)/i) || [])[1] || 'utf-8';
         let text; try { text = new TextDecoder(/31j|sjis|shift/i.test(cs) ? 'shift_jis' : cs).decode(buf); } catch { text = buf.toString('utf8'); }
         if (BLOCK_STATUS.has(res.status) || (res.status === 202 && text.length < 8000)) throw new BlockedError(`${new URL(url).host} returned ${res.status}`, res.status);
@@ -52,5 +54,5 @@ export async function createHttp({ useDatacenterProxy = false, minDelayMs = 400,
         let data = null; try { data = JSON.parse(text); } catch { /* html */ }
         return { status: res.status, text, data, url: res.url };
     }
-    return { request, hasProxy: !!proxyConfig };
+    return { request, slower, hasProxy: !!proxyConfig };
 }

@@ -57,6 +57,7 @@ export function relDate(s, now = Date.now()) {
     const n = /^\d+$/.test(m[1]) ? Number(m[1]) : 1;
     return new Date(now - n * UNIT[m[2].toLowerCase()]).toISOString();
 }
+const exactDay = (s) => /\b(?:second|minute|hour|day)s?\s+ago/i.test(String(s || ''));
 
 export function buildFreq(entity, token, size = PER_PAGE) {
     // GetHotelReviews request: 4 page size, 5 sort (2 = most recent), 6 sources ([-1] = Google), 9 entity, 10 page token
@@ -99,7 +100,7 @@ export function mapReview(r, t, opts = {}, now = Date.now()) {
         reviewId: b[8], reviewUrl: contrib,
         rating: b[2]?.[0], ratingScale: b[2]?.[1] || 5,
         text, textTranslated, tags,
-        reviewDate: relDate(b[1], now),
+        reviewDate: relDate(b[1], now), datePrecision: exactDay(b[1]) ? 'day' : 'estimated',
         reviewerName: b[0]?.[0] || null,
         hotelReply: reply ? clean((reply[0] || []).join('\n')) : null,
         hotelReplyDate: reply ? relDate(reply[1], now) : null,

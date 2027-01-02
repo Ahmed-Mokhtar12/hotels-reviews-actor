@@ -238,6 +238,12 @@
       "description": "Remember the reviews already returned per hotel and return only newer ones on the next run. The first run is the starting point and returns the latest reviews. A run cut short by a limit or a failing site is made up for in the next one. Ideal for schedules.",
       "default": false
     },
+    "includeUpdates": {
+      "title": "Also changed reviews (late hotel replies, edits)",
+      "type": "boolean",
+      "description": "With onlyNew: reviews of the last 30 days are compared again. When the hotel has replied since, or the guest changed the text or the rating, the review comes once more with changeType \"updated\" and changedFields. These rows are free.",
+      "default": false
+    },
     "stateKey": {
       "title": "Memory name (stateKey)",
       "type": "string",
